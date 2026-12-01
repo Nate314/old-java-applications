@@ -1,7 +1,7 @@
 import { clipMode, embedded } from './skin';
 import { keepOffline, toolbar } from './install';
 import { centerWindows, stageEdge } from './stage';
-import { keepScreenFloor } from './screen-floor';
+import { followFrame, keepScreenFloor } from './screen-floor';
 import { bringBack } from './pop-out';
 import { replay, setReplay, startReplay } from './replay';
 import { setPhotoDesk } from './photo-booth';
@@ -67,6 +67,7 @@ export function init() {
     // them as a group while a shape grows in, one window at a time, would slide the whole group about.
     if (!document.documentElement.hasAttribute('data-shot') && !body.hasAttribute('data-own-layout')) centerWindows(desktop);
     else if (embedded) keepScreenFloor(desktop);
+    followFrame(desktop);
     if (body.hasAttribute('data-tab-title') && !embedded) followTitle(desktop);
     var saverMode = document.documentElement.hasAttribute('data-saver');
     if (embedded && window.parent !== window && !saverMode) padInPlayer();

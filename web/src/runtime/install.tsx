@@ -198,11 +198,14 @@ let controlledAtLoad = true;
 
 export function init() {
   // ---- installable and offline: the web app manifest, icons and the service worker (sw.js) ----
-  // Every page links them, so the arcade can be installed from any page and every page can be kept offline.
+  // Every page links them, so every page can be installed and kept offline.
   siteRoot = new URL(/* @vite-ignore */ '..', import.meta.url).href;   // this module is assets/boot.js
-  headLink('manifest', 'manifest.webmanifest');
-  headLink('icon', 'icons/icon.svg', 'image/svg+xml');
-  headLink('apple-touch-icon', 'icons/apple-touch-icon.png');
+  // An app's own page links the app's own (vite/pages.ts appManifest, web/icons.mjs), so the browser's Install there
+  // installs that app alone; its Then page and every other page install the arcade.
+  var own = document.body.hasAttribute('data-then') ? null : document.body.getAttribute('data-app');
+  headLink('manifest', own ? own + '/manifest.webmanifest' : 'manifest.webmanifest');
+  headLink('icon', own ? 'icons/apps/' + own + '.svg' : 'icons/icon.svg', 'image/svg+xml');
+  headLink('apple-touch-icon', own ? 'icons/apps/' + own + '-maskable-512.png' : 'icons/apple-touch-icon.png');
   theme = document.createElement('meta');
   theme.name = 'theme-color';
   theme.content = '#170a2e';

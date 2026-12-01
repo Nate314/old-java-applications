@@ -38,6 +38,25 @@ export function screenFloor(desktop: HTMLElement): Floor {
   return { k: k, fit: 'translate(' + (fw - w) / 2 + 'px, ' + (fh - h) / 2 + 'px) scale(' + k + ')' };
 }
 
+// These apps pick a phone or a desktop layout once, from the screen they start on, so a resized frame only scaled
+// what they had drawn: a phone turned upright kept the desktop layout at half size. A frame whose screen (#desktop,
+// floored above) has crossed the line most of them draw between the two starts the app again, at its new size.
+const PHONE = 600;
+
+/** ?embed&full: once a resize has settled, starts the app again if its screen went from phone to desktop or back. */
+export function followFrame(desktop: HTMLElement) {
+  if (!document.documentElement.hasAttribute('data-full')) return;
+  var phone: boolean | null = null, timer = 0;
+  var read = function () { return desktop.clientWidth < PHONE; };
+  // shortcut: a restart loses the game in play (saved files are kept), upgrade when the apps lay out again on a resize
+  addEventListener('resize', function () {
+    if (phone === null) return;
+    clearTimeout(timer);
+    timer = window.setTimeout(function () { if (read() !== phone) location.reload(); }, 400);
+  });
+  requestAnimationFrame(function () { phone = read(); });   // after centerWindows' first floor
+}
+
 function unfloored(desktop: HTMLElement): Floor {
   var s = desktop.style;
   s.width = s.height = s.right = s.bottom = '';

@@ -25,5 +25,7 @@ export function registerAfterLoad(root = '') {
 function sendLoaded() {
   const sw = navigator.serviceWorker;
   if (!sw.controller) { sw.addEventListener('controllerchange', sendLoaded, { once: true }); return; }
-  sw.controller.postMessage({ oldjavaKeep: [location.href].concat(performance.getEntriesByType('resource').map(e => e.name)) });
+  // the manifest and icon it links too: the browser fetched them itself, so they are not among the page's resources
+  const linked = [...document.querySelectorAll<HTMLLinkElement>('link[rel="manifest"], link[rel="icon"]')].map(l => l.href);
+  sw.controller.postMessage({ oldjavaKeep: [location.href].concat(linked, performance.getEntriesByType('resource').map(e => e.name)) });
 }

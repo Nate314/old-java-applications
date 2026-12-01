@@ -310,6 +310,39 @@ export function Story() {
             </p>
           </div>
         </section>
+        <section className="chapter" id="own" aria-labelledby="h-own">
+          <div className="words">
+            <p className="kicker">Chapter 8</p>
+            <h2 id="h-own">Apps of their own</h2>
+            <p>
+              Until December 2026 the site installed as one app, the arcade. One more pull request let each of the 20 be installed by itself, from its own page, with the browser's Install or Add to Home Screen.
+            </p>
+            <p>
+              Each has its own icon: the arcade's purple tile and magenta monitor, with a sign for the app on the screen where the arcade has its coffee cup.
+            </p>
+            <p>
+              An installed app opens with no page around it. The program fills the window, lays itself out for a phone on a phone, and starts again in its other layout when the window is turned or resized between phone and desktop width. Once played, it starts with no connection.
+            </p>
+          </div>
+          <div className="show">
+            <div className="panel">
+              <div className="panel-head"><strong>Twenty icons</strong><span>one for each app</span></div>
+              <div className="icons20" aria-label="The icon of each of the 20 apps">
+                {APPS.map(a => (
+                  <a key={a.id} href={a.id + '/index.html'}>
+                    <img src={'icons/apps/' + a.id + '.svg'} width="64" height="64" alt="" loading="lazy" />
+                    {a.name}
+                  </a>
+                ))}
+              </div>
+            </div>
+            <p className="caption">
+              {"Open an app's own page and use the browser's Install (Add to Home Screen on a phone). The arcade still installs from the home page. More in "}
+              <a href="https://github.com/Nate314/old-java-applications/blob/master/HISTORY.md#apps-of-their-own">HISTORY.md</a>
+              .
+            </p>
+          </div>
+        </section>
         <section className="finale" aria-labelledby="h-finale">
           <h2 id="h-finale">Now it's your turn</h2>
           <p>

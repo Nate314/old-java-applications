@@ -40,7 +40,8 @@ type Page = { page: string; program: string; own: string[] };
 // An app with a Then page (its first restored version, one tap away on its page) is saved with it, and with the
 // README that page reads its known quirks from (then-and-now.tsx).
 function pagesOf(id: string): Page[] {
-  const pages: Page[] = [{ page: 'index.html', program: 'classes.js', own: [] }];
+  // with its own manifest and icon, which its page links (runtime/install.tsx): it installs by itself
+  const pages: Page[] = [{ page: 'index.html', program: 'classes.js', own: ['manifest.webmanifest', '../icons/apps/' + id + '.svg'] }];
   if (APPS.find(a => a.id === id)?.then) pages.push({ page: 'then.html', program: 'then.js', own: ['then-source/README.md'] });
   return pages;
 }

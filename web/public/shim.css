@@ -184,6 +184,16 @@
   touch-action: none;
 }
 
+/* ?embed&full as the page itself (an installed app's window, or its address opened on a phone): there is no page
+   around it to scroll, so every swipe is the app's, and none pulls the page down to reload it. */
+:root[data-full="page"] {
+  overscroll-behavior: none;
+}
+
+:root[data-full="page"] .window {
+  touch-action: none;
+}
+
 /* Thumbnail mode (web/shots.ps1 crops the windows out of a flat magenta desktop). */
 :root[data-skin][data-shot] {
   --desk: #ff00ff;

@@ -137,6 +137,18 @@ A final pull request on top of #173 adds this section and the story page's chapt
 
 As for the first two runs, these are the usage numbers Claude Code recorded, not a bill.
 
+## Apps of their own
+
+On December 1, 2026 one pull request, [#176](https://github.com/Nate314/old-java-applications/pull/176), made each of the 20 apps installable by itself. Until then the site installed as one app, the arcade, from any page.
+
+- **A manifest per app**: the build writes `<App>/manifest.webmanifest` for each app, and the app's own page links it instead of the arcade's, so the browser's Install (Add to Home Screen on a phone) there installs that app alone. Its scope is the app's folder, and it opens `<App>/index.html?embed&full`: the program filling the window, with no title screen, toolbar or page around it. The home page and every other page still install the arcade.
+- **An icon per app**: `web/icons.mjs` draws 20 icons in the arcade icon's look (the purple tile and the magenta monitor with scanlines) with a sign for each app on the screen, where the arcade has its coffee cup, and renders them with headless Chrome. An app's page shows its own icon in the browser tab too.
+- **One service worker**: the site's `sw.js` already controls every app's folder and keeps a page with everything it names, so an installed app starts with no connection once it has been played. No app has a worker of its own.
+- **Following the window**: the apps pick a phone or a desktop layout once, from the screen they start on, so in `?embed&full` a resized window only scaled what was drawn. Now, when the screen crosses 600 px in width (a phone turned, a browser window dragged narrow or wide), the app starts again in its other layout. A game in play is lost by that restart; saved files are kept.
+- **Touch**: as the page itself, `?embed&full` keeps every swipe for the app, so none pulls the page down to reload it. Inside another page it still lets an up or down swipe scroll that page.
+
+The story page gained a chapter for it, with the 20 icons. The change was made by one Claude Code session on Claude Fable 5.2 (model id `claude-fable-5-2`); its usage numbers are not recorded here.
+
 ## Original art
 
 Some of the pictures the apps loaded were not their own. FlappyBird's bird, pipes, sky and ground were the original Flappy Bird game's art, and BibleDownloader's icon was the YouVersion Bible App's icon. NathaNOS's desktop icons included Chrome's dinosaur (for DinoGame), a Windows Minesweeper mine and an unused Windows logo; its mouse pointer was a pointing hand from an icon set; and its other icons (Clock, NumberGuess, StockChecker, SynthesizerKeyboard, UltimateTicTacToe, plus unused calculator, converter and ping pong pictures) were clip art of unknown origin. Dino Game's pixel dinosaur and bird, drawn in its code, were modeled closely on Chrome's.

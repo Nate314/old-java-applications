@@ -1,6 +1,6 @@
 // Checks that every app in src/shared/apps.json is wired into each place an app must be, with Node's built-ins only.
 // Since round 66 a new app needs an entry in several files, and lists kept by hand drift. For each app: its folder,
-// thumbnail (png, webp, 240 px webp), share card, preview clip exactly when "clip" is set, one TeaVM compile (an
+// thumbnail (png, webp, 240 px webp), share card, own icon (svg and two png), preview clip exactly when "clip" is set, one TeaVM compile (an
 // apps-js part, or nathanos for NathaNOS), one Then compile exactly when "then" is set, its Source viewer copy
 // (apps/pom.xml) and its jar (jars/pom.xml). For NathaNOS's desktop: the jars nathanos/pom.xml makes, the jars
 // AppPage.tsx gives NathaNOS's page (and the Then pair), every other assets/ file that page names, and the start
@@ -39,6 +39,9 @@ for (const app of apps) {
   expect(app.shot === `shots/${id}.png`, `${id}: shot is "${app.shot}", not shots/${id}.png`);
   for (const f of [`shots/${id}.png`, `shots/${id}.webp`, `shots/${id}-240.webp`, `cards/${id}.jpg`]) {
     expect(existsSync(join(web, 'public', f)), `${id}: no web/public/${f} (shots.ps1, cards.ps1)`);
+  }
+  for (const f of [`${id}.svg`, `${id}-512.png`, `${id}-maskable-512.png`]) {   // its own manifest names them (vite/pages.ts)
+    expect(existsSync(join(web, 'public/icons/apps', f)), `${id}: no web/public/icons/apps/${f} (icons.mjs)`);
   }
   expect(!!app.clip === existsSync(join(web, 'public/clips', id + '.mp4')),
     `${id}: "clip" is ${!!app.clip} but web/public/clips/${id}.mp4 ${app.clip ? 'is missing' : 'exists'}`);

@@ -188,7 +188,7 @@ export function paintSkin(): SkinStart {
   if (embed) html.setAttribute('data-embed', '');
   if (embed && /[?&]shot(=|&|$)/.test(location.search)) html.setAttribute('data-shot', '');
   if (embed && /[?&]saver(=|&|$)/.test(location.search)) html.setAttribute('data-saver', '');
-  if (embed && /[?&]full(=|&|$)/.test(location.search)) html.setAttribute('data-full', '');
+  if (embed && /[?&]full(=|&|$)/.test(location.search)) html.setAttribute('data-full', window.top === window ? 'page' : '');   // 'page': no page around it (an installed app)
   return window.__oldjavaSkinStart = { skin: skin, style: style, offer: offer };
 }
 
