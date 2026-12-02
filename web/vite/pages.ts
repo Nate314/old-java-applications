@@ -113,10 +113,12 @@ function thenReadme(id: string): string {
  * An app's own manifest (<App>/manifest.webmanifest, which boot.js links on the app's page), so each app installs as an
  * app of its own beside the arcade: its folder is its scope, its icon is web/icons.mjs's, and it opens filling its
  * window with no page around it (?embed&full). The site's one service worker (sw.js, whose scope holds every app's)
- * keeps its page, so it starts with no connection once it has been played.
+ * keeps its page, so it starts with no connection once it has been played. No "id": a browser resolves one against the
+ * site's origin, not the manifest, so './' named every app (and the arcade) as one and only one could be installed.
+ * Without it the id is start_url, which is the app's own.
  */
 const appManifest = (app: App) => JSON.stringify({
-  name: app.name, short_name: app.name, description: app.hint, id: './', start_url: './index.html?embed&full', scope: './',
+  name: app.name, short_name: app.name, description: app.hint, start_url: './index.html?embed&full', scope: './',
   display: 'standalone', background_color: '#170a2e', theme_color: '#170a2e',
   icons: [
     { src: '../icons/apps/' + app.id + '-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
