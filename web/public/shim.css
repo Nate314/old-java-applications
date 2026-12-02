@@ -3953,6 +3953,51 @@ html[data-saver] * {
   display: none;
 }
 
+/* ---- the title screen's Install row (title-install.tsx): the app as an app of its own. Its room is kept by the page's
+   early card (AppPage.tsx), so one line, never wrapped. ---- */
+
+.shim-title-install {
+  max-width: 100%;
+  min-height: 34px;
+}
+
+.shim-title-install button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  max-width: 100%;
+  height: 34px;
+  padding: 0 12px 0 5px;
+  border: 1px solid var(--card-border);
+  border-radius: 9px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.shim-title-install button:hover:enabled {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.shim-title-install img {
+  flex: none;
+  border-radius: 6px;
+}
+
+.shim-title-install p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  opacity: 0.85;
+}
+
 .shim-watch {
   position: fixed;
   top: calc(var(--bar-h, 0px) + 10px);
