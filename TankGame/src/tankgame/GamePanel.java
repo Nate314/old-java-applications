@@ -543,10 +543,11 @@ public class GamePanel extends JPanel
                                         SMALL, DIM),
                         new Line("Round " + battle.round() + ": " + battle.arena().name(), SMALL, DIM),
                         new Line(red.name() + " " + battle.redWins() + " - " + battle.greenWins() + " " + green.name(), MEDIUM,
-                                        Color.YELLOW) }, 2, 300, 52);
+                                        Color.YELLOW) }, boxTop(), 300, 52);
         Rectangle go = new Rectangle(box.x + 10, box.y + box.height - 50, box.width - 20, 44);
         play(g, go, "Go on", getWidth() >= 440 ? "P, Q or M, or a click" : "P, Q or M, or a tap", red, battle::resume);
-        if (!battle.watching()) controls(g, battle.vsComputer() ? null : "green's keys");
+        // On an upright field the box is in the middle, where the tanks fight, and says how to go on.
+        if (!battle.watching() && !upright()) controls(g, battle.vsComputer() ? null : "green's keys");
     }
 
     /** After a pause: 3, 2, 1 over the still field, then the match moves again. */
@@ -731,7 +732,7 @@ public class GamePanel extends JPanel
     private void menu(Graphics2D g, Line[] lines, boolean ready)
     {
         // Top and bottom margins kept tight so a box with the record line still clears the tanks' top tracks.
-        Rectangle box = panel(g, lines, 2, 380, ready ? 52 : 0);
+        Rectangle box = panel(g, lines, boxTop(), 380, ready ? 52 : 0);
         if (!ready) return;
         int gap = 10;
         int bw = (box.width - gap * 3) / 2;
@@ -740,7 +741,19 @@ public class GamePanel extends JPanel
                         () -> battle.startMatch(true));
         play(g, new Rectangle(box.x + gap * 2 + bw, by, bw, 44), "2 players", "one keyboard: M", battle.green(),
                         () -> battle.startMatch(false));
-        settings(g);
+        settings(g, box.y + box.height + 8);
+    }
+
+    /** True on a field fought upright (Arena.upright): the tanks start at the bottom and the top, not left and right. */
+    private boolean upright()
+    {
+        return Arena.upright(getHeight());
+    }
+
+    /** Where the title, match-over and pause boxes go: along the top, or (negative) in the middle of an upright field. */
+    private int boxTop()
+    {
+        return upright() ? -1 : 2;
     }
 
     /** A big button in a tank's color: what it starts, and its key. */
@@ -765,8 +778,11 @@ public class GamePanel extends JPanel
         g.drawString(text, b.x + (b.width - g.getFontMetrics().stringWidth(text)) / 2, baseline);
     }
 
-    /** Crates, sound, your battlefield and watch along the bottom: four in a row, or two by two when narrow. */
-    private void settings(Graphics2D g)
+    /**
+     * Crates, sound, your battlefield and watch along the bottom: four in a row, or two by two when narrow. On an
+     * upright field red is at the bottom, so they go under the box instead.
+     */
+    private void settings(Graphics2D g, int underBox)
     {
         String[] keys = { "X", "V", "B", "C" };
         String[] labels = { battle.supplies() ? "Crates on" : "Crates off", battle.sound() ? "Sound on" : "Sound off",
@@ -776,7 +792,7 @@ public class GamePanel extends JPanel
         int cols = getWidth() >= 440 ? 4 : 2;
         int gap = 8;
         int cw = (getWidth() - gap * (cols + 1)) / cols;
-        int top = getHeight() - keys.length / cols * 36 - 4;
+        int top = upright() ? underBox : getHeight() - keys.length / cols * 36 - 4;
         for (int i = 0; i < keys.length; i++)
         {
             Rectangle b = new Rectangle(gap + i % cols * (cw + gap), top + i / cols * 36, cw, 30);
@@ -806,9 +822,22 @@ public class GamePanel extends JPanel
      */
     private void controls(Graphics2D g, String greenNote)
     {
+        if (upright())
+        {
+            // A phone's field: one line each, behind the tank, clear of its barrel and the box in the middle.
+            note(g, battle.red(), "touch the field, or W A S D and Q");
+            if (greenNote != null) note(g, battle.green(), "arrows and M: " + greenNote);
+            return;
+        }
         keys(g, battle.red(), new String[] { "W", "A", "S", "D" }, "Q",
                         getWidth() >= 440 ? "or hold to drive, tap to fire" : "or touch the field");
         if (greenNote != null) keys(g, battle.green(), null, "M", greenNote);
+    }
+
+    private void note(Graphics2D g, Tank tank, String text)
+    {
+        boolean below = tank.y() > getHeight() / 2;
+        outlined(g, text, SMALL, light(tank), tank.x(), (int) tank.y() + (below ? Tank.SIZE + 24 : -Tank.SIZE - 12), 255);
     }
 
     /** Four driving keys (letters, or arrows when null) in a T, the fire key beside them and a note under them. */

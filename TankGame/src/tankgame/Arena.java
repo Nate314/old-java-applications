@@ -21,17 +21,26 @@ public class Arena
         final String     name;
         final double[][] walls;
         final boolean    fractional;
+        /** The walls on an upright field (see {@link Arena#upright}), where the tanks start at the bottom and the top. */
+        final double[][] upright;
 
         Layout(String name, double[]... walls)
         {
-            this(name, false, walls);
+            this(name, false, walls, walls);
         }
 
-        Layout(String name, boolean fractional, double[]... walls)
+        Layout(String name, boolean fractional, double[][] walls, double[][] upright)
         {
             this.name = name;
             this.fractional = fractional;
             this.walls = walls;
+            this.upright = upright;
+        }
+
+        /** The same layout with its own walls for an upright field. */
+        Layout upright(double[]... upright)
+        {
+            return new Layout(name, fractional, walls, upright);
         }
 
         public String name()
@@ -98,13 +107,21 @@ public class Arena
 
     public static final List<Layout> LAYOUTS = Collections.unmodifiableList(Arrays.asList(
                     new Layout("Stepping Stones", new double[] { 0.5, 0.17, 54, 54 }, new double[] { 0.5, 0.5, 54, 54 },
-                                    new double[] { 0.5, 0.83, 54, 54 }),
+                                    new double[] { 0.5, 0.83, 54, 54 }).upright(new double[] { 0.07, 0.25, 54, 54 },
+                                                    new double[] { 0.5, 0.5, 54, 54 }, new double[] { 0.93, 0.75, 54, 54 }),
                     new Layout("The Bunker", new double[] { 0.5, 0.5, 26, 160 }, new double[] { 0.27, 0.18, 36, 36 },
-                                    new double[] { 0.73, 0.82, 36, 36 }),
+                                    new double[] { 0.73, 0.82, 36, 36 }).upright(new double[] { 0.5, 0.5, 130, 26 },
+                                                    new double[] { 0.18, 0.3, 36, 36 }, new double[] { 0.82, 0.7, 36, 36 }),
                     new Layout("Gates", new double[] { 0.5, 0.1, 26, 120 }, new double[] { 0.5, 0.9, 26, 120 },
-                                    new double[] { 0.3, 0.2, 44, 44 }, new double[] { 0.7, 0.8, 44, 44 }),
+                                    new double[] { 0.3, 0.2, 44, 44 }, new double[] { 0.7, 0.8, 44, 44 })
+                                                    .upright(new double[] { 0.1, 0.5, 120, 26 }, new double[] { 0.9, 0.5, 120, 26 },
+                                                                    new double[] { 0.2, 0.3, 44, 44 },
+                                                                    new double[] { 0.8, 0.7, 44, 44 }),
                     new Layout("Trenches", new double[] { 0.5, 0.29, 130, 26 }, new double[] { 0.5, 0.71, 130, 26 },
-                                    new double[] { 0.2, 0.18, 40, 40 }, new double[] { 0.8, 0.82, 40, 40 })));
+                                    new double[] { 0.2, 0.18, 40, 40 }, new double[] { 0.8, 0.82, 40, 40 })
+                                                    .upright(new double[] { 0.25, 0.5, 26, 130 }, new double[] { 0.75, 0.5, 26, 130 },
+                                                                    new double[] { 0.18, 0.27, 40, 40 },
+                                                                    new double[] { 0.82, 0.73, 40, 40 })));
 
     /** A field with no walls, as the game was before walls. */
     public static final List<Layout> OPEN  = Collections.singletonList(new Layout("Open Field"));
@@ -112,6 +129,27 @@ public class Arena
 
     /** The player's own battlefield is laid on a grid of this many cells across and down the field. */
     public static final int          GRID  = 12;
+
+    /** The narrowest and shortest screen that gets an upright field: its walls need 360 px across to leave a way through. */
+    public static final int          UPRIGHT_WIDTH  = 360;
+    public static final int          UPRIGHT_HEIGHT = 700;
+
+    /**
+     * Whether a field this tall is fought upright (a phone held upright, where the game can be an app of its own): red
+     * starts at the bottom and green at the top, and each layout places its upright walls. The classic field is 500 px
+     * tall at most.
+     */
+    public static boolean upright(int height)
+    {
+        return height >= UPRIGHT_HEIGHT;
+    }
+
+    /** Where red and green start on a field of this size and where they face: x, y and degrees (0 is up) for each. */
+    public static int[][] starts(int width, int height)
+    {
+        if (upright(height)) return new int[][] { { width / 2, height - 110, 0 }, { width / 2, 110, 180 } };
+        return new int[][] { { 100, 250, 90 }, { width - 120, 250, 270 } };
+    }
 
     private final Layout             layout;
     private final List<Wall>         walls;
@@ -126,7 +164,7 @@ public class Arena
     public static Arena build(Layout layout, int width, int height, Tank... tanks)
     {
         List<Wall> walls = new ArrayList<>();
-        for (double[] w : layout.walls)
+        for (double[] w : upright(height) ? layout.upright : layout.walls)
         {
             double cx = w[0] * width;
             double cy = w[1] * height;
@@ -211,7 +249,8 @@ public class Arena
                                 1.0 / GRID });
                 col = end;
             }
-        return new Layout("Your Battlefield", true, walls.toArray(new double[0][]));
+        double[][] all = walls.toArray(new double[0][]);
+        return new Layout("Your Battlefield", true, all, all);
     }
 
     /** The grid as text for the record file: rows of {@code #} (wall) and {@code .} joined by {@code /}. */
