@@ -1,7 +1,9 @@
 package numberguess;
 
 import java.awt.BorderLayout;
+import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.GridLayout;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
 import java.awt.event.ActionEvent;
@@ -22,7 +24,8 @@ import javax.swing.event.DocumentListener;
 /**
  * The window: the {@link Board} above, and below it the original text field and SUBMIT button for typing a guess,
  * or (in You pick) Lower, That's it and Higher for answering the computer's guess (and a switch to allow one lie), or (in Magic) Yes and No for
- * each card, then How it works and Again.
+ * each card, then How it works and Again. On an upright phone a number pad sits between the two, so a guess needs no
+ * phone keyboard.
  */
 @SuppressWarnings("serial")
 public class Main extends JFrame implements ActionListener {
@@ -40,6 +43,12 @@ public class Main extends JFrame implements ActionListener {
 	private final JButton how = new JButton("How it works");
 	private final JButton again = new JButton("Again");
 	private final JButton send = new JButton("Challenge a friend");
+	/** The number pad's keys, in two rows. */
+	private static final String[] PAD_KEYS = { "1", "2", "3", "4", "5", "⌫", "6", "7", "8", "9", "0", "Enter" };
+	/** Under the board on an upright phone: the digits, a backspace and Enter, typing into the field. */
+	private final JPanel pad = new JPanel(new GridLayout(2, 6, 6, 6));
+	/** The pad with its margins; null where there is no room for it. */
+	private JPanel padRow;
 	private final Board board;
 	/** The page the game runs on (the browser build passes it), for the links it sends; null on the desktop. */
 	private final String page;
@@ -68,7 +77,11 @@ public class Main extends JFrame implements ActionListener {
 		panel.add(again);
 		panel.add(send);
 		this.add(board, BorderLayout.CENTER);
-		this.add(panel, BorderLayout.SOUTH);
+		if (board.hasPad()) {
+			addPad();
+		} else {
+			this.add(panel, BorderLayout.SOUTH);
+		}
 		textField.setColumns(5);
 		dress();
 		button.addActionListener(this);
@@ -133,6 +146,10 @@ public class Main extends JFrame implements ActionListener {
 		how.setText(board.isExplaining() ? "Hide how" : "How it works");
 		again.setVisible(read);
 		send.setVisible(typing && board.canChallenge());
+		if (padRow != null) {
+			// You pick and Magic are answered with their own buttons, so the board takes the pad's room.
+			padRow.setVisible(typing);
+		}
 		// In Duel the first number hides yours, so the row says so.
 		prompt.setText(board.isHiding() ? "Your number" : "Your guess");
 		button.setText(board.isHiding() ? "HIDE" : "SUBMIT");
@@ -144,6 +161,51 @@ public class Main extends JFrame implements ActionListener {
 			board.requestFocusInWindow();
 		} else {
 			textField.requestFocusInWindow();
+		}
+	}
+
+	/** Builds the number pad between the board and the row under it. */
+	private void addPad() {
+		for (String key : PAD_KEYS) {
+			JButton each = new JButton(key);
+			boolean go = key.equals("Enter"); // named as the board's lines name it ("Enter guesses 37")
+			each.setBackground(go ? Board.POSSIBLE : Board.SELECTED);
+			each.setForeground(go ? Board.BACKGROUND : Board.TEXT);
+			each.setFont(new Font("SansSerif", Font.BOLD, go ? 13 : 20));
+			each.setToolTipText(go ? "Guess the number typed" : Character.isDigit(key.charAt(0)) ? null : "Delete the last digit");
+			each.addActionListener(event -> padKey(key));
+			pad.add(each);
+		}
+		pad.setBackground(Board.CARD);
+		padRow = new JPanel(new BorderLayout());
+		padRow.setBackground(Board.CARD);
+		padRow.add(margin(12, 8), BorderLayout.NORTH);
+		padRow.add(margin(12, 8), BorderLayout.WEST);
+		padRow.add(margin(12, 8), BorderLayout.EAST);
+		padRow.add(pad, BorderLayout.CENTER);
+		padRow.setPreferredSize(new Dimension(board.getPreferredSize().width, Board.PAD_HEIGHT));
+		JPanel south = new JPanel(new BorderLayout());
+		south.add(padRow, BorderLayout.CENTER);
+		south.add(panel, BorderLayout.SOUTH);
+		this.add(south, BorderLayout.SOUTH);
+	}
+
+	private static JPanel margin(int width, int height) {
+		JPanel margin = new JPanel();
+		margin.setBackground(Board.CARD);
+		margin.setPreferredSize(new Dimension(width, height));
+		return margin;
+	}
+
+	/** A key of the number pad: a digit goes on the end of the field, the backspace takes one off (seven are enough for 1,000,000). */
+	private void padKey(String key) {
+		String text = textField.getText();
+		if (key.equals("Enter")) {
+			actionPerformed(null);
+		} else if (!Character.isDigit(key.charAt(0))) {
+			textField.setText(text.isEmpty() ? "" : text.substring(0, text.length() - 1));
+		} else if (text.length() < 7) {
+			textField.setText(text + key);
 		}
 	}
 

@@ -38,6 +38,8 @@ public final class Board extends JPanel {
 	static final int NARROW_MIN_HEIGHT = HEIGHT + NARROW_SHIFT - 16;
 	/** Room the window's title bar and the row under the board take on the screen. */
 	private static final int WINDOW_EXTRA = 80;
+	/** The number pad under a narrow board: two rows of keys, so a phone needs no keyboard of its own to guess. */
+	static final int PAD_HEIGHT = 112;
 
 	static final Color BACKGROUND = new Color(22, 25, 36);
 	static final Color CARD = new Color(36, 40, 56);
@@ -150,11 +152,22 @@ public final class Board extends JPanel {
 	 * short even for that (a small embedded frame) gets the wide board, scaled to fit.
 	 */
 	static Dimension boardSize(int screenWidth, int screenHeight) {
-		int tall = Math.min(NARROW_HEIGHT, screenHeight - WINDOW_EXTRA);
+		int tall = Math.min(NARROW_HEIGHT, screenHeight - WINDOW_EXTRA - (padFits(screenWidth, screenHeight) ? PAD_HEIGHT : 0));
 		if (screenWidth - 24 >= WIDTH || tall < NARROW_MIN_HEIGHT) {
 			return new Dimension(WIDTH, HEIGHT);
 		}
 		return new Dimension(Math.max(340, screenWidth - 24), tall);
+	}
+
+	/** True on a screen for the narrow board with room under it for the number pad too (an upright phone, but not a short one). */
+	static boolean padFits(int screenWidth, int screenHeight) {
+		return screenWidth - 24 < WIDTH && screenHeight - WINDOW_EXTRA - PAD_HEIGHT >= NARROW_MIN_HEIGHT;
+	}
+
+	/** True when the window should put the number pad under this board. */
+	public boolean hasPad() {
+		Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
+		return padFits(screen.width, screen.height);
 	}
 
 	// ---- state ----
