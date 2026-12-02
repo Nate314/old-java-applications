@@ -1,0 +1,92 @@
+# Checks, in headless Chrome over the DevTools protocol (web/cdp.ps1), what an installed app (?embed&full as the page
+# itself) does when its phone is turned (followFrame in src/runtime/screen-floor.ts): an app nobody has touched
+# starts again in its other layout by itself; a touched one goes on and asks with a toast, the toast goes when the
+# phone is turned back, and its Start again button restarts the app. Prints one PASS or FAIL line per step and exits 1
+# when any fails. Sound is off (--mute-audio, new AudioContexts suspended) and Chrome's profile is a throwaway folder
+# under -ProfileRoot. Build first, then run from the repo root:
+#   ./web/turn.ps1 -Port 8107 -DebugPort 9307 -ProfileRoot C:\some\scratch   (no defaults for these three)
+param(
+    [string]$App = 'NumberGuess',
+    [int]$Port = $(throw '-Port is required (no default: two runs must never share a port)'),
+    [int]$DebugPort = $(throw '-DebugPort is required (no default: two runs must never share a port)'),
+    [string]$Chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
+    [string]$Site = (Join-Path $PSScriptRoot 'target/site'),
+    [string]$ProfileRoot = $(throw '-ProfileRoot is required (no default: keep Chrome profiles in your own scratch folder)'),
+    [string]$Shots   # a folder: saves a picture of the toast upright and on its side there
+)
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'cdp.ps1')
+New-Item -ItemType Directory -Force $ProfileRoot | Out-Null
+$ProfileRoot = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($ProfileRoot).ShortPath   # see smoke.ps1
+
+# Runs in every page before its own scripts: no sound, and a count of the times the page has loaded in this tab.
+$Guard = @'
+(function () {
+  ['AudioContext', 'webkitAudioContext'].forEach(function (n) {
+    var A = window[n]; if (!A) return;
+    window[n] = function (o) { var c = new A(o); c.suspend(); c.resume = function () { return Promise.resolve(); }; return c; };
+    window[n].prototype = A.prototype;
+  });
+  if (location.protocol === 'http:') sessionStorage.setItem('turn.loads', String(+(sessionStorage.getItem('turn.loads') || 0) + 1));
+})();
+'@
+$Loads = "+sessionStorage.getItem('turn.loads')"
+$Up = "!!document.querySelector('#desktop > *')"
+$Toast = "!!document.querySelector('.shim-toast:not(.gone) button.shim-toast-go')"
+
+function Wait-For([string]$expr, [int]$ms = 8000) {
+    for ($i = 0; $i -lt $ms / 200; $i++) { Start-Sleep -Milliseconds 200; try { if (Invoke-Js $expr) { return $true } } catch { } }
+    $false
+}
+function Turn([bool]$upright) {
+    $w, $h = if ($upright) { 390, 800 } else { 800, 390 }
+    Invoke-Cdp 'Emulation.setDeviceMetricsOverride' @{ width = $w; height = $h; deviceScaleFactor = 1; mobile = $true } | Out-Null
+}
+function Save-Shot([string]$name) {
+    if (-not $Shots) { return }
+    New-Item -ItemType Directory -Force $Shots | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $Shots "$name.png"), [Convert]::FromBase64String((Invoke-Cdp 'Page.captureScreenshot' @{ format = 'png' }).data))
+}
+$script:failed = $false
+function Check([string]$name, [bool]$ok) {
+    Write-Host ("{0}  {1}" -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $name)
+    if (-not $ok) { $script:failed = $true }
+}
+
+$session = Start-Headless $Site $Port $DebugPort $Chrome 'turn' -Width 390 -Height 800 -ProfileRoot $ProfileRoot
+try {
+    Invoke-Cdp 'Page.enable' | Out-Null
+    Invoke-Cdp 'Page.addScriptToEvaluateOnNewDocument' @{ source = $Guard } | Out-Null
+    Turn $true
+    Check "$App starts upright" (Open-App "http://127.0.0.1:$Port/$App/index.html?embed&full" $Up)
+    $wide = 'document.getElementById("desktop").clientWidth >= 600'
+    Check 'upright is the phone layout' (-not (Invoke-Js $wide))
+
+    Turn $false
+    Check 'untouched: turned on its side, it starts again by itself' (Wait-For "$Loads === 2 && $Up")
+    Check 'on its side is the desktop layout' ([bool](Invoke-Js $wide))
+
+    Send-Click 400 195   # a press on the app: from here a restart could lose something
+    Turn $true
+    Check 'touched: turned upright, it asks with a toast' (Wait-For $Toast)
+    Check 'touched: it did not start again' ((Invoke-Js $Loads) -eq 2)
+    Save-Shot 'toast-upright'
+
+    Turn $false
+    Check 'turned back: the toast goes' (Wait-For "!document.querySelector('.shim-toast')")
+    Check 'turned back: it did not start again' ((Invoke-Js $Loads) -eq 2)
+
+    Turn $true
+    Check 'turned again: it asks again' (Wait-For $Toast)
+    Invoke-Js "document.querySelector('.shim-toast button.shim-toast-go').click()" | Out-Null
+    Check 'Start again restarts it' (Wait-For "$Loads === 3 && $Up")
+    Check 'and it is in the phone layout' (-not (Invoke-Js $wide))
+
+    Invoke-Js 'document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }))' | Out-Null   # as the on-screen keys send one
+    Turn $false
+    Check 'a key counts as a touch' (Wait-For $Toast)
+    Save-Shot 'toast-on-its-side'
+} finally {
+    Stop-Headless $session
+}
+exit [int]$script:failed   # always set: taskkill in Stop-Headless leaves its own exit code behind

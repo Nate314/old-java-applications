@@ -1,3 +1,6 @@
+import { createElement } from 'react';
+import { floatToast } from './passport';
+
 // ---- screen floor: ?embed&full in a frame smaller than an old screen ----
 // These apps were made for screens of 640 x 480 and up, and many size their windows from the screen they are
 // given (the shim reports #desktop as the screen). ?embed&full is an app page put straight into someone else's
@@ -46,15 +49,30 @@ const PHONE = 600;
 /** ?embed&full: once a resize has settled, starts the app again if its screen went from phone to desktop or back. */
 export function followFrame(desktop: HTMLElement) {
   if (!document.documentElement.hasAttribute('data-full')) return;
-  var phone: boolean | null = null, timer = 0;
+  var timer = 0, touched = false, ask: { remove(): void } | null = null;
   var read = function () { return desktop.clientWidth < PHONE; };
-  // shortcut: a restart loses the game in play (saved files are kept), upgrade when the apps lay out again on a resize
+  // Read now, as the app is about to (its screen was floored just above): read a frame later, a resize while the
+  // page was still loading, or in a tab not being drawn, went unseen and left the wrong shape as the first one.
+  var phone = read();
+  var restart = function () { location.reload(); };
+  // A restart loses what is in play (saved files are kept), so only an app nobody has touched since it started
+  // restarts by itself. A touched one is asked, and goes on scaled to fit until the visitor says so.
+  var touch = function () { touched = true; };
+  ['pointerdown', 'mousedown', 'keydown'].forEach(function (type) { addEventListener(type, touch, true); });   // mousedown, keydown: a controller's, the on-screen keys'
   addEventListener('resize', function () {
-    if (phone === null) return;
     clearTimeout(timer);
-    timer = window.setTimeout(function () { if (read() !== phone) location.reload(); }, 400);
+    timer = window.setTimeout(function () {
+      if (ask) ask.remove();   // the screen moved again: the question is asked anew, or (back in its first shape) not at all
+      ask = null;
+      if (read() === phone) return;
+      if (!touched) { restart(); return; }
+      var icon = document.querySelector<HTMLLinkElement>('link[rel~="icon"]');
+      // shortcut: the question goes by itself after the toast's 9 seconds, and turning the screen again asks again; upgrade when the apps lay out again on a resize
+      ask = floatToast(icon ? icon.href : '', 'This screen changed shape', 'Starting again fits the app to it, and ends what is in play.', null, function () {
+        return createElement('button', { type: 'button', className: 'shim-toast-go', onClick: restart }, 'Start again ›');
+      });
+    }, 400);
   });
-  requestAnimationFrame(function () { phone = read(); });   // after centerWindows' first floor
 }
 
 function unfloored(desktop: HTMLElement): Floor {
