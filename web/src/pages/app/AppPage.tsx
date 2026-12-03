@@ -163,6 +163,7 @@ function EarlyTitle({ app, quirks }: { app: App; quirks?: string[][] }) {
           <p className="shim-title-stamp" style={{ visibility: 'hidden' }}>{'New: playing it adds stamp 1 of ' + APPS.length + ' to your passport'}</p>
           {app.id === 'ScreenSaver' && !then && <p className="shim-title-saver" style={{ visibility: 'hidden' }}>Also this site’s screen saver, after 3 minutes away. Turn off</p>}
           {WATCH[app.id] && !then && <a className="shim-title-watch" href="?watch">Watch the computer play it first</a>}
+          {!then && <div className="shim-title-install" aria-hidden="true" />}
           <details className="shim-title-more" style={{ visibility: 'hidden' }} aria-hidden="true"><summary>{'More: ' + moreParts(app, then)}</summary></details>
         </div>
         <span className="shim-meter shim-title-meter" />
