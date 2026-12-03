@@ -5,6 +5,8 @@
 # when any fails. Sound is off (--mute-audio, new AudioContexts suspended) and Chrome's profile is a throwaway folder
 # under -ProfileRoot. Build first, then run from the repo root:
 #   ./web/turn.ps1 -Port 8107 -DebugPort 9307 -ProfileRoot C:\some\scratch   (no defaults for these three)
+# -App picks the app (NumberGuess by default). Not Windows: the step's press in the middle of the screen lands on its
+# Windows key, which opens NathaNOS, so the page under test is gone. The other 19 apps pass (round 86).
 param(
     [string]$App = 'NumberGuess',
     [int]$Port = $(throw '-Port is required (no default: two runs must never share a port)'),
