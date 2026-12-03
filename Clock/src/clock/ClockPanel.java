@@ -68,21 +68,30 @@ public final class ClockPanel extends JPanel implements MouseListener, MouseMoti
       int stripHeight = Math.max(24, Math.min(40, this.getHeight() / 11));
       int hintHeight = Math.max(12, Math.min(18, this.getHeight() / 26));
 
-      this.tabBoxes = Ui.row(new Rectangle(pad, pad, this.getWidth() - 2 * pad, stripHeight), MODES.length, pad / 2);
+      // On a phone the tabs sit at the bottom, under the thumbs (and tall enough for one when it is upright), with the
+      // help line over them.
+      boolean thumbs = this.clock.phone;
+      boolean upright = thumbs && this.getHeight() > this.getWidth();
+      if (upright) {
+         stripHeight = 48;
+      }
+      this.tabBoxes = Ui.row(new Rectangle(pad, thumbs ? this.getHeight() - pad - stripHeight : pad, this.getWidth() - 2 * pad, stripHeight), MODES.length, pad / 2);
       int current = this.current();
       for (int i = 0; i < this.tabs.length; i++) {
          Ui.button(g2, this.tabBoxes[i], this.tabs[i].label(now), i == current);
       }
 
       Tab tab = this.tabs[current];
-      int top = pad * 2 + stripHeight;
-      Rectangle area = new Rectangle(pad, top, this.getWidth() - 2 * pad, this.getHeight() - top - hintHeight - pad * 2);
+      // The top edge of a phone's screen is left to whatever the device or the page hangs there.
+      int top = thumbs ? pad + 16 : pad * 2 + stripHeight;
+      int hintTop = this.getHeight() - pad - hintHeight - (thumbs ? stripHeight + pad : 0);
+      Rectangle area = new Rectangle(pad, top, this.getWidth() - 2 * pad, hintTop - pad - top);
       tab.paint(g2, area, now);
 
       g2.setColor(Ui.FAINT);
       String hint = tab.hint();
       Ui.center(g2, hint, Ui.fit(g2, Ui.LABELS, hint, this.getWidth() - 2 * pad, hintHeight, hintHeight),
-            new Rectangle(pad, this.getHeight() - pad - hintHeight, this.getWidth() - 2 * pad, hintHeight));
+            new Rectangle(pad, hintTop, this.getWidth() - 2 * pad, hintHeight));
    }
 
    private void changed() {

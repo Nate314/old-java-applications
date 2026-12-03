@@ -104,18 +104,25 @@ final class WorldView implements Tab {
       Rectangle rows = new Rectangle(area.x, status.y - gap - rowHeight * zones.size(), area.width, rowHeight * zones.size());
       Rectangle top = new Rectangle(area.x, area.y, area.width, rows.y - gap - area.y);
 
+      // With height to spare (an upright phone) the picture has the whole width and the time here goes under it.
+      boolean stacked = top.height >= top.width;
+      int infoHeight = clamp(top.height / 4, 70, 120);
+      int room = top.height - infoHeight - gap;
       if (this.clock.state.worldMap) {
          // The map, twice as wide as high, leaving the time here at least a third of the width.
-         int width = Math.max(80, Math.min(top.height * 2, top.width * 66 / 100));
-         this.picture = new Rectangle(top.x, top.y + (top.height - width / 2) / 2, width, width / 2);
+         int width = stacked ? Math.min(top.width, room * 2) : Math.max(80, Math.min(top.height * 2, top.width * 66 / 100));
+         this.picture = stacked ? new Rectangle(top.x + (top.width - width) / 2, top.y + (room - width / 2) / 2, width, width / 2)
+               : new Rectangle(top.x, top.y + (top.height - width / 2) / 2, width, width / 2);
          this.map.paint(g, this.picture, zones, COLORS, t);
       } else {
-         int side = Math.max(40, Math.min(top.height, top.width * 55 / 100));
-         this.picture = new Rectangle(top.x, top.y + (top.height - side) / 2, side, side);
+         int side = stacked ? Math.min(top.width, room) : Math.max(40, Math.min(top.height, top.width * 55 / 100));
+         this.picture = stacked ? new Rectangle(top.x + (top.width - side) / 2, top.y + (room - side) / 2, side, side)
+               : new Rectangle(top.x, top.y + (top.height - side) / 2, side, side);
          this.paintDial(g, this.picture, zones, t);
       }
       int infoX = this.picture.x + this.picture.width + gap;
-      this.paintInfo(g, new Rectangle(infoX, top.y, top.x + top.width - infoX, top.height), t, now);
+      this.paintInfo(g, stacked ? new Rectangle(top.x, this.picture.y + this.picture.height + gap, top.width, infoHeight)
+            : new Rectangle(infoX, top.y, top.x + top.width - infoX, top.height), t, now);
 
       boolean[] together = together(zones, Zone.HERE.midnight(t), WORK_FROM, WORK_TO);
       this.paintRows(g, rows, zones, t, together);

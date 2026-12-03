@@ -199,6 +199,14 @@ public class TimerCheck {
          check(!inked(dial, knobX - 13, knobY - 13, knobX + 13, knobY + 13), "the alarm knob at " + hour + " o'clock is clear of the numbers");
       }
 
+      // A phone's screen: the tabs go under the thumb upright only, and the dial shares a long area with the figures.
+      check(Main.phone(390, 800) && Main.phone(800, 390) && !Main.phone(640, 520) && !Main.phone(1366, 768),
+            "a phone's screen is told from a desktop's, upright and on its side");
+      java.awt.Rectangle square = new java.awt.Rectangle(10, 50, 460, 400);
+      check(ClockFace.dialBox(square) == square, "the square window's dial has the whole area");
+      check(ClockFace.dialBox(new java.awt.Rectangle(9, 9, 372, 700)).equals(new java.awt.Rectangle(9, 9, 372, 372)), "an upright phone's dial is the square at the top");
+      check(ClockFace.dialBox(new java.awt.Rectangle(9, 60, 782, 300)).equals(new java.awt.Rectangle(9, 60, 300, 300)), "a phone on its side has it at the left");
+
       // The stopwatch dial: a 10 s best lap and 15 s into the next, which began at 10 s on the dial. The band is green
       // for the 10 s the best lap took, red for the 5 s lost since, and the rest of the rim is bare.
       Stopwatch race = new Stopwatch();
