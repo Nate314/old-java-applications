@@ -219,6 +219,7 @@ Adding an app takes its sources and a jar entry in `nathanos/pom.xml`, a line in
 - `art.ps1`: renders the apps' own pictures (FlappyBird's images, BibleDownloader's icon, NathaNOS's icons and cursor) from their SVG sources in each app's `art/` folder with headless Chrome, to the PNG and JPEG files the Java code loads: `./web/art.ps1 -ProfileRoot <a scratch folder>` (`-Only bird,bible` for some files only). `-ProfileRoot` is required, as in the other harness scripts: Chrome's throwaway profile and the raw screenshots go there, and the profile is deleted afterwards. The SVGs are original art for this repo; they replaced pictures taken from the apps these imitate (see [HISTORY.md](../HISTORY.md#original-art)).
 - `public/agents-timeline.svg`: the timeline of the agents that made the 100 attempts, shown on the story page and in HISTORY.md.
 - `public/continued-timeline.svg`: the same for the continued run's 150 attempts (#97 to #134), drawn from the session's transcripts.
+- `public/third-timeline.svg` and `public/fourth-timeline.svg`: the same for the third run's 250 attempts (#138 to #173) and the fourth run's 21 (#177 to #179).
 
 ## Home page
 
@@ -733,7 +734,7 @@ Ctrl+K (Cmd+K on a Mac) on any page, / on the home page, the toolbar's Find butt
 
 ## The story
 
-`story.html` tells [HISTORY.md](../HISTORY.md) on the site, in eight chapters (the five below, then The continued run, The third run and Apps of their own, which shows each app's own icon), with the things each chapter talks about beside the words. A link under the home page's intro and a "The story" entry in Find lead to it. Before it, a visitor met 20 apps with no word on where they came from, and the history lived only in the repo.
+`story.html` tells [HISTORY.md](../HISTORY.md) on the site, in nine chapters (the five below, then The continued run, The third run, Apps of their own, which shows each app's own icon, and The fourth run), with the things each chapter talks about beside the words. A link under the home page's intro and a "The story" entry in Find lead to it. Before it, a visitor met 20 apps with no word on where they came from, and the history lived only in the repo.
 
 - **The originals**: the 2016 quotes Stock Checker saved, read from `StockChecker/stockCheck.csv` (its five real quotes, and a note for the 95 empty rows after them), and all 20 apps grouped by where each was recovered from, linking to their pages.
 - **The recovery**: Flappy Bird's `Bird` class as decompiled (`b.java` in the first commit, 4fea701) and as #1 renamed it (`Bird.java`). Both files are in the page; split on identifiers they line up token for token, so Rename turns each obfuscated name into its English one in place, one name at a time, and Show decompiled turns them back.

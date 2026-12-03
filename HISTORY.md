@@ -149,6 +149,42 @@ On December 1, 2026 one pull request, [#176](https://github.com/Nate314/old-java
 
 The story page gained a chapter for it, with the 20 icons. The change was made by one Claude Code session on Claude Fable 5.2 (model id `claude-fable-5-2`); its usage numbers are not recorded here.
 
+## The fourth run (#177 to #179)
+
+On December 2, 2026 (local time), in the session that had made #176, the user asked to continue the chain from that pull request "with 7 concurrent workers", this time on the Fable model, and for fewer attempts: "just attempt 21", "since Fable costs more". The 21 attempts, numbered 501 to 521, ran in three rounds, rounds 86 to 88, with one pull request per round: [#177](https://github.com/Nate314/old-java-applications/pull/177) (round 86, based on #176's branch `per-app-pwa`, which was not merged), [#178](https://github.com/Nate314/old-java-applications/pull/178) (round 87) and [#179](https://github.com/Nate314/old-java-applications/pull/179) (round 88), each based on the round before. As in the third run, a round had seven builders at once, one per lane A to G, each committing to a local branch `link<N>` in its own worktree, and an integrator that merged the branches in the main checkout in the order G, F, E, D, A, B, C, ran `npm ci` and the type check, the apps' self-checks, the full build, the wiring, smoke and offline tests and the run's own new checks, looked at the round's changes in Chrome and opened the round's pull request. The run did not pause for review after its first round.
+
+Three things differed from the third run:
+
+- **The model**: every agent and the orchestrator ran on Claude Fable 5.2. The three earlier runs were on Claude Opus 5.5.
+- **The brief**: the earlier runs' shared brief and counting scripts were gone from their scratch folder, so the orchestrator wrote the brief again from [`prompt.md`](prompt.md) and this file. The count of attempts per app that lane C had gone by was lost with it, so the orchestrator named the apps for lanes A, B and C in each round by judgment: TankGame, MusicTheoryExpert and NumberGuess in round 86, CircleSpawner, SimpleAlgorithms and BibleDownloader in round 87, FlappyBird, GroupCreator and SynthesizerKeyboard in round 88.
+- **The usage limit**: during round 87 the account's usage limit was reached while the integrator was running, 107 seconds in, after it had merged the seven branches and before any of its checks had finished. The orchestrator stopped it. When the user said to continue, 3 hours 26 minutes later, a second integrator checked the merges and finished the round. So the three rounds have four integrators, one of them stopped.
+
+The brief gained one rule along the way: an app page opened from a page of the same site (a frame a test injects, a link it clicks) skips its title screen and starts at once, so the sound stub goes in before the frame loads, or the frame is loaded with no referrer (round 86's lane D started three apps this way before its stub was in; the builder believed no sound played and could not prove it). Two things went wrong that no rule came from: from round 87 on a "New Tab" that no agent could claim sat in the agents' Chrome tab group, and in round 88 three builders (lanes A, B and E) had their Chrome tab or tab group closed mid-run by something else. Each made a new one and finished.
+
+Most of the work followed from #176, toward each app feeling right as an installed app of its own:
+
+1. **The apps on a phone** (Lanes A, B and C): TankGame's tall battlefield and NumberGuess's number pad on an upright phone, and MusicTheoryExpert saving a song as a MIDI file (#177); paints on CircleSpawner's Draw pad, a Draw view with a live forecast for SimpleAlgorithms' Sorting race, and BibleDownloader's reader filling an upright phone (#178); a pause button in FlappyBird's corner, GroupCreator sharing a round as a read-only link, and SynthesizerKeyboard filling a phone (#179).
+2. **An installed app's own window** (Lanes D and F): the title screen's "Install as its own app" row, and a turned phone no longer ending a game in play (#177); the installed arcade opening on a grid of the 20 icons, and the screen staying on while an app is moving (#178); a Menu tab with how to play, Start again, Share and the other apps, and one Start again question that stays until answered (#179).
+3. **The platform** (Lane E): an installed app answered from the cache first (#177) and moved to a newer build on the first launch after it (#178), and NathaNOS's page no longer downloading pictures its program never opens (#179).
+4. **Tests and code health** (Lane G, and checks the other lanes brought): `web/installs.mjs`, which asks Chrome that each app installs under its own id, and `web/turn.ps1` (#177); one Chrome harness, `web/harness.mjs`, for three test scripts, and `web/awake.ps1` (#178); `web/ownmenu.mjs`, and a port option for the speed check's before build (#179).
+
+No change of the run was seen on a real phone or in a really installed app: the browser checks were all Chrome on a desktop, headless or in frames. What was still open at the end is listed at the bottom of [#179](https://github.com/Nate314/old-java-applications/pull/179): among others, the Menu tab covers part of a control in SynthesizerKeyboard and NumberGuess on a phone on its side, the Start again question lies over the bottom controls of four apps until it is answered, and `TankGame.BattleCheck` failed one try and passed the next.
+
+### The fourth run in numbers
+
+A final pull request on top of #179 adds this section and the story page's chapter for it.
+
+![Timeline of the fourth run: three rounds of seven builders and an integrator, the stretch with no agent running after the usage limit was reached, and the output tokens of each pull request](web/public/fourth-timeline.svg)
+
+- **Model**: every agent, and the orchestrator session that started them and read their reports, ran on Claude Fable 5.2 (model id `claude-fable-5-2`) in Claude Code.
+- **Agents**: 25 agents: 21 builders (attempts 501 to 521) and 4 round integrators (rounds 86 to 88, two for round 87, of which the first was stopped and is counted with what it had used). The agent making this final pull request is not counted.
+- **Tokens of the 25 agents**, summed once per model response in their transcripts: 981,946 output tokens; 2,392 input tokens not served from the prompt cache; 5,643,434 tokens written to the prompt cache; 151,483,066 tokens read from the prompt cache. That is 158,110,838 in all. By pull request, the output tokens are 279,296 for #177, 317,333 for #178 and 385,317 for #179.
+- **The orchestrator's own tokens**, counted the same way from its session (from the request at 23:21 UTC on December 2 to 06:18 UTC on December 3, when it started the final pull request), are not in the numbers above: 47,691 output tokens; 154 uncached input tokens; 288,233 written to and 7,404,853 read from the prompt cache; 7,740,931 in all. With them the whole run comes to 1,029,637 output tokens and 165,851,769 tokens in all.
+- **Tool calls**: 1,745 by the 25 agents and 55 by the orchestrator, counted from the transcripts.
+- **Time**: the run went from the first builder's start on December 2, 2026 at 23:24 UTC to the last integrator's finish on December 3 at 06:17 UTC, about 6.9 hours. The time with no agent running adds up to 210 minutes, with one gap over 10 minutes: the 206 minutes (3 hours 26 minutes) from 01:15 to 04:41 UTC after the usage limit was reached, until the user said to continue. The other five gaps, the orchestrator's bookkeeping, add up to about 4 minutes. The agents' own working time adds up to about 10.7 hours.
+
+As for the first three runs, these are the usage numbers Claude Code recorded, not a bill.
+
 ## Original art
 
 Some of the pictures the apps loaded were not their own. FlappyBird's bird, pipes, sky and ground were the original Flappy Bird game's art, and BibleDownloader's icon was the YouVersion Bible App's icon. NathaNOS's desktop icons included Chrome's dinosaur (for DinoGame), a Windows Minesweeper mine and an unused Windows logo; its mouse pointer was a pointing hand from an icon set; and its other icons (Clock, NumberGuess, StockChecker, SynthesizerKeyboard, UltimateTicTacToe, plus unused calculator, converter and ping pong pictures) were clip art of unknown origin. Dino Game's pixel dinosaur and bird, drawn in its code, were modeled closely on Chrome's.

@@ -3,7 +3,7 @@
 // them. No CSS import and nothing that needs a browser at import time: the build reads this file in Node.
 import { ShareStory } from './ShareStory';
 
-export const CHAPTERS = [['#originals', 'The originals'], ['#recovery', 'The recovery'], ['#restoration', 'The first restoration'], ['#chain', 'The chain'], ['#numbers', 'In numbers'], ['#continued', 'Continued'], ['#third', 'Third run'], ['#own', 'Own apps']];
+export const CHAPTERS = [['#originals', 'The originals'], ['#recovery', 'The recovery'], ['#restoration', 'The first restoration'], ['#chain', 'The chain'], ['#numbers', 'In numbers'], ['#continued', 'Continued'], ['#third', 'Third run'], ['#own', 'Own apps'], ['#fourth', 'Fourth run']];
 
 /** The bar at the top: the chapters, the one you're in marked (at, once the page has measured it), and how far down you are. */
 export function TopBar({ at }: { at: { chapter: number; read: number } | null }) {
@@ -44,6 +44,7 @@ export function Hero() {
         <li><a href="#continued">The continued run</a></li>
         <li><a href="#third">The third run</a></li>
         <li><a href="#own">Apps of their own</a></li>
+        <li><a href="#fourth">The fourth run</a></li>
       </ol>
     </header>
   );

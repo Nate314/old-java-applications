@@ -343,6 +343,56 @@ export function Story() {
             </p>
           </div>
         </section>
+        <section className="chapter" id="fourth" aria-labelledby="h-fourth">
+          <div className="words">
+            <p className="kicker">Chapter 9</p>
+            <h2 id="h-fourth">The fourth run</h2>
+            <p>
+              Then the chain went on from there for 21 more attempts, numbered 501 to 521, this time on Claude Fable 5.2. They became pull requests #177 to #179: three rounds in which seven agents built at once, each in a lane of its own, and an integrator merged, tested and opened one pull request per round.
+            </p>
+            <p>
+              In the second round the account's usage limit was reached just after the integrator had merged the seven branches. It was stopped, and a second integrator checked its merges and finished the round when the run went on, 3 hours 26 minutes later.
+            </p>
+            <ol className="phases">
+              <li>
+                <b>The apps on a phone</b>
+                a tall battlefield for Tank Game, a number pad for Number Guess, a Bible reader and a piano that fill the screen, a pause button in Flappy Bird's corner, and Group Creator sharing a round as a link.
+              </li>
+              <li>
+                <b>An installed app's own window</b>
+                a Menu tab, the arcade opening on its 20 icons, a turned phone no longer ending a game, one Start again question, and a screen that stays on while an app is moving.
+              </li>
+              <li>
+                <b>The platform and the tests</b>
+                an installed app answered from the device first and moved to a newer build on the first launch after it, and checks that each app installs as its own, survives a turn and has its menu.
+              </li>
+            </ol>
+          </div>
+          <div className="show">
+            <div className="panel">
+              <div className="panel-head"><strong>Who worked when</strong><a href="fourth-timeline.svg">Full size</a></div>
+              <a className="timeline" href="fourth-timeline.svg">
+                <img src="fourth-timeline.svg" width="1200" height="710" loading="lazy" alt="Timeline from December 2 to 3, 2026: three rounds of seven builders and an integrator, 3 hours 26 minutes with no agent running after the usage limit was reached, and the output tokens of each pull request, all on Claude Fable 5.2" />
+              </a>
+            </div>
+            <div className="panel" style={{ marginTop: "14px" }}>
+              <div className="panel-head"><strong>Tokens</strong><span>from the session's transcripts</span></div>
+              <ul className="usage">
+                <li><span>Agents (21 builders, 4 integrators)</span><b>981,946 output</b></li>
+                <li><span>Agents, all tokens incl. cache reads</span><b>158,110,838</b></li>
+                <li><span>Orchestrator</span><b>47,691 output</b></li>
+                <li><span>Orchestrator, all tokens incl. cache reads</span><b>7,740,931</b></li>
+                <li><span>Tool calls by the agents</span><b>1,745</b></li>
+                <li><span>From the first attempt to the last</span><b>about 6.9 hours</b></li>
+              </ul>
+            </div>
+            <p className="caption">
+              {"All on Claude Fable 5.2, December 2 to 3, 2026 (UTC). The 6.9 hours include the 3 hours 26 minutes with no agent running. The breakdown is in "}
+              <a href="https://github.com/Nate314/old-java-applications/blob/master/HISTORY.md#the-fourth-run-177-to-179">HISTORY.md</a>
+              .
+            </p>
+          </div>
+        </section>
         <section className="finale" aria-labelledby="h-finale">
           <h2 id="h-finale">Now it's your turn</h2>
           <p>
