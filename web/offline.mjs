@@ -22,32 +22,18 @@
 // Build first (mvn -f web/pom.xml package), then run from the repo root:
 //   node web/offline.mjs -Port 8107 -DebugPort 9307 -ProfileRoot C:\some\scratch   (no defaults for these three)
 //   node web/offline.mjs -Site <site> -Port 8107 -DebugPort 9307 -ProfileRoot C:\some\scratch
-import { spawn, execFileSync, execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { appendFileSync, cpSync, existsSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
+import { connect, devtools, discard, here, kill, launch, options, serve as serveSite, sleep, stubs, workFolder } from './harness.mjs';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const opt = { Site: join(here, 'target/site'), Port: '', DebugPort: '', ProfileRoot: '',
-  Chrome: join(process.env.ProgramFiles || 'C:\\Program Files', 'Google\\Chrome\\Application\\chrome.exe') };
-for (let i = 2; i < process.argv.length; i += 2) {
-  const k = process.argv[i].replace(/^-+/, '');
-  if (!(k in opt) || process.argv[i + 1] === undefined) { console.error('Usage: node web/offline.mjs [-Site dir] -Port n -DebugPort n -ProfileRoot dir [-Chrome exe]'); process.exit(2); }
-  opt[k] = process.argv[i + 1];
-}
-// No defaults: two runs on one machine must never share a port or a Chrome profile folder.
-for (const k of ['Port', 'DebugPort', 'ProfileRoot']) if (!opt[k]) { console.error('Pass -' + k + ': -Port, -DebugPort and -ProfileRoot have no defaults.'); process.exit(2); }
+const opt = options('offline');
 const site = resolve(opt.Site), PORT = +opt.Port, DEBUG = +opt.DebugPort;
 if (!existsSync(join(site, 'index.html')) || !existsSync(join(site, 'sw.js'))) { console.error('No built site in ' + site + '. Run: mvn -f web/pom.xml package'); process.exit(2); }
-mkdirSync(opt.ProfileRoot, { recursive: true });
-// Its 8.3 short form, with backslashes: a long or forward-slash profile path makes Chrome's CacheStorage writes fail.
-const root = execSync('cmd /c for %I in ("' + resolve(opt.ProfileRoot) + '") do @echo %~sI', { encoding: 'utf8' }).trim();
-const name = 'offline-' + PORT + '-' + Math.random().toString(36).slice(2, 8);
-const work = join(root, name);   // Chrome's profile goes here
-const copy = join(resolve(opt.ProfileRoot), name, 'siteB');   // the same folder, by its long name: serve.ps1 answers 404 under an 8.3 root
+const work = workFolder(opt, 'offline');   // Chrome's profile goes here
+const copy = join(resolve(opt.ProfileRoot), basename(work), 'siteB');   // the same folder, by its long name: serve.ps1 answers 404 under an 8.3 root
 const BASE = 'http://localhost:' + PORT + '/';
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 const total = Date.now();
 
 // ---- the second build: a copy of the site with boot.js marked, every hashed file renamed everywhere it is named
@@ -78,27 +64,12 @@ function secondBuild(dst) {
 
 // ---- server (serve.ps1) and Chrome ----
 let server = null;
-const kill = p => { try { execSync('taskkill /PID ' + p.pid + ' /T /F', { stdio: 'ignore' }); } catch { } };
 async function serve(dir) {
-  if (server) { kill(server); await sleep(800); }
-  server = spawn('pwsh', ['-NoProfile', '-File', join(here, 'serve.ps1'), '-Port', String(PORT), '-Root', dir], { stdio: 'ignore' });
-  for (let i = 0; i < 75; i++) { try { if ((await fetch(BASE + 'index.html')).ok) return; } catch { } await sleep(200); }
-  throw new Error('serve.ps1 did not answer on port ' + PORT);
+  if (server) { kill(server); server = null; await sleep(800); }
+  server = await serveSite(PORT, dir);
 }
 
-const GUARD = `(function () {
-  var s; Object.defineProperty(window, '__shimSynth', { configurable: true, get: function () { return s; },
-    set: function (v) { if (v) v.noteOn = function () {}; s = v; } });
-  ['AudioContext', 'webkitAudioContext'].forEach(function (n) {
-    var A = window[n]; if (!A) return;
-    window[n] = function (o) { var c = new A(o); c.suspend(); c.resume = function () { return Promise.resolve(); }; return c; };
-    window[n].prototype = A.prototype;
-  });
-  var ok = function () { return Promise.resolve(); };
-  try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: ok, write: ok, readText: function () { return Promise.resolve(''); }, read: function () { return Promise.resolve([]); } } }); } catch (e) {}
-  document.execCommand = function () { return false; };
-  ['alert', 'confirm', 'prompt'].forEach(function (n) { window[n] = function () { console.error('offline check: page called ' + n + '()'); return null; }; });
-})();`;
+const GUARD = stubs("console.error('offline check: page called ' + n + '()');");
 
 let chrome, ws, failed = 0, steps = 0;
 function report(name, why, t0, note = '') {
@@ -110,30 +81,11 @@ function report(name, why, t0, note = '') {
 }
 
 try {
-  mkdirSync(work, { recursive: true });
   const { dir: siteB, boot: bootB, bootA } = secondBuild(copy);
   await serve(site);
-  chrome = spawn(opt.Chrome, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--mute-audio', '--no-first-run',
-    '--remote-debugging-port=' + DEBUG, '--user-data-dir=' + join(work, 'p'), '--window-size=960,600', 'about:blank'], { stdio: 'ignore' });
-  let ver;
-  for (let i = 0; i < 75 && !ver; i++) { await sleep(200); try { ver = await (await fetch('http://127.0.0.1:' + DEBUG + '/json/version')).json(); } catch { } }
-  if (!ver) throw new Error("Chrome's DevTools port " + DEBUG + ' did not answer');
-  ws = new WebSocket(ver.webSocketDebuggerUrl);
-  await new Promise((ok, no) => { ws.addEventListener('open', ok); ws.addEventListener('error', no); });
-
-  let nid = 0;
-  const waiting = new Map(), listeners = [];
-  ws.addEventListener('message', m => {
-    const msg = JSON.parse(m.data);
-    if (msg.id && waiting.has(msg.id)) { const w = waiting.get(msg.id); waiting.delete(msg.id); msg.error ? w.no(new Error(msg.error.message)) : w.ok(msg.result); }
-    else listeners.forEach(f => f(msg));
-  });
-  const send = (method, params = {}, sessionId) => new Promise((ok, no) => {
-    const id = ++nid;
-    waiting.set(id, { ok, no });
-    setTimeout(() => { if (waiting.delete(id)) no(new Error('timeout: ' + method)); }, 15000);
-    ws.send(JSON.stringify({ id, method, params, sessionId }));
-  });
+  chrome = launch(opt, work, ['--disable-gpu', '--hide-scrollbars', '--window-size=960,600']);
+  let send, listeners;
+  ({ ws, send, listeners } = await connect((await devtools(DEBUG, 'version')).webSocketDebuggerUrl, 15000));
 
   // Offline for the page and for every service worker of the site, as they start (a new build's worker too).
   let offline = false;
@@ -381,14 +333,10 @@ try {
 } catch (e) {
   report('offline check ran', e.message, total);
 } finally {
-  if (ws) {
-    ws.close();
-  }
+  if (ws) ws.close();
   if (chrome) kill(chrome);
   if (server) kill(server);
-  await sleep(1000);
-  try { rmSync(work, { recursive: true, force: true, maxRetries: 40, retryDelay: 500 }); } catch { }
-  if (existsSync(work)) console.warn('Could not remove ' + work);
+  await discard(work);
 }
 console.log((steps - failed) + ' of ' + steps + ' steps passed in ' + Math.round((Date.now() - total) / 1000) + ' s');
 process.exit(failed ? 1 : 0);

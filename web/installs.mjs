@@ -16,76 +16,29 @@
 // Build first (mvn -f web/pom.xml package), then from the repo root:
 //   node web/installs.mjs -Port 8107 -DebugPort 9307 -ProfileRoot C:\some\scratch   (no defaults for these three)
 //   node web/installs.mjs -Site <site> -Port 8107 -DebugPort 9307 -ProfileRoot C:\some\scratch
-import { spawn, execSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { connect, devtools, discard, kill, launch, options, serve, sleep, stubs, workFolder } from './harness.mjs';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const opt = { Site: join(here, 'target/site'), Port: '', DebugPort: '', ProfileRoot: '',
-  Chrome: join(process.env.ProgramFiles || 'C:\\Program Files', 'Google\\Chrome\\Application\\chrome.exe') };
-for (let i = 2; i < process.argv.length; i += 2) {
-  const k = process.argv[i].replace(/^-+/, '');
-  if (!(k in opt) || process.argv[i + 1] === undefined) { console.error('Usage: node web/installs.mjs [-Site dir] -Port n -DebugPort n -ProfileRoot dir [-Chrome exe]'); process.exit(2); }
-  opt[k] = process.argv[i + 1];
-}
-// No defaults: two runs on one machine must never share a port or a Chrome profile folder.
-for (const k of ['Port', 'DebugPort', 'ProfileRoot']) if (!opt[k]) { console.error('Pass -' + k + ': -Port, -DebugPort and -ProfileRoot have no defaults.'); process.exit(2); }
+const opt = options('installs');
 const site = resolve(opt.Site), DEBUG = +opt.DebugPort, base = 'http://localhost:' + +opt.Port + '/';
 if (!existsSync(join(site, 'index.html')) || !existsSync(join(site, 'apps.json'))) { console.error('No built site in ' + site + '. Run: mvn -f web/pom.xml package'); process.exit(2); }
 const apps = JSON.parse(readFileSync(join(site, 'apps.json'), 'utf8'));
-mkdirSync(opt.ProfileRoot, { recursive: true });
-// Its 8.3 short form, with backslashes: a long or forward-slash profile path makes Chrome's CacheStorage writes fail.
-const root = execSync('cmd /c for %I in ("' + resolve(opt.ProfileRoot) + '") do @echo %~sI', { encoding: 'utf8' }).trim();
-const work = join(root, 'installs-' + +opt.Port + '-' + Math.random().toString(36).slice(2, 8));
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const kill = p => { try { execSync('taskkill /PID ' + p.pid + ' /T /F', { stdio: 'ignore' }); } catch { } };
-
-// The silent and clipboard stubs every page check in web/ uses, in place before any page script runs.
-const QUIET = `(function () {
-  var s; Object.defineProperty(window, '__shimSynth', { configurable: true, get: function () { return s; }, set: function (x) { if (x) x.noteOn = function () {}; s = x; } });
-  ['AudioContext', 'webkitAudioContext'].forEach(function (n) { var A = window[n]; if (!A) return;
-    window[n] = function (o) { var c = new A(o); c.suspend(); c.resume = function () { return Promise.resolve(); }; return c; }; window[n].prototype = A.prototype; });
-  var ok = function () { return Promise.resolve(); };
-  try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: ok, write: ok, readText: function () { return Promise.resolve(''); }, read: function () { return Promise.resolve([]); } } }); } catch (e) {}
-  document.execCommand = function () { return false; };
-  ['alert', 'confirm', 'prompt'].forEach(function (n) { window[n] = function () { return null; }; });
-})();`;
+const work = workFolder(opt, 'installs');
 
 /** A PNG's "WxH" from its header, or '' when the bytes are not a PNG. */
 const pngSize = b => b.length > 24 && b.toString('latin1', 1, 4) === 'PNG' ? b.readUInt32BE(16) + 'x' + b.readUInt32BE(20) : '';
 
 let server, chrome, ws, failed = 0;
 try {
-  server = spawn('pwsh', ['-NoProfile', '-File', join(here, 'serve.ps1'), '-Port', String(+opt.Port), '-Root', site], { stdio: 'ignore' });
-  let up = false;
-  for (let t = 0; t < 75 && !up; t++) { try { up = (await fetch(base + 'index.html')).ok; } catch { } if (!up) await sleep(200); }
-  if (!up) throw new Error('serve.ps1 did not answer at ' + base);
-  mkdirSync(work, { recursive: true });
-  chrome = spawn(opt.Chrome, ['--headless=new', '--mute-audio', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
-    '--remote-debugging-port=' + DEBUG, '--user-data-dir=' + join(work, 'p'), 'about:blank'], { stdio: 'ignore' });
-  let tab;
-  for (let i = 0; i < 75 && !tab; i++) { await sleep(200); try { tab = (await (await fetch('http://127.0.0.1:' + DEBUG + '/json/list')).json()).find(t => t.type === 'page'); } catch { } }
-  if (!tab) throw new Error("Chrome's DevTools port " + DEBUG + ' did not answer');
+  server = await serve(+opt.Port, site);
+  chrome = launch(opt, work);
   // The window Chrome opened, not a new browser context: Chrome treats those as incognito, where nothing installs.
-  ws = new WebSocket(tab.webSocketDebuggerUrl);
-  await new Promise((ok, no) => { ws.addEventListener('open', ok); ws.addEventListener('error', no); });
-  let nid = 0;
-  const waiting = new Map();
-  ws.addEventListener('message', m => {
-    const msg = JSON.parse(m.data), w = waiting.get(msg.id);
-    if (!w) return;
-    waiting.delete(msg.id);
-    msg.error ? w.no(new Error(msg.error.message)) : w.ok(msg.result);
-  });
-  const send = (method, params = {}) => new Promise((ok, no) => {
-    const id = ++nid;
-    waiting.set(id, { ok, no });
-    setTimeout(() => { if (waiting.delete(id)) no(new Error('timeout: ' + method)); }, 60000);
-    ws.send(JSON.stringify({ id, method, params }));
-  });
+  const tab = await devtools(DEBUG, 'list', l => l.find(t => t.type === 'page'));
+  let send;
+  ({ ws, send } = await connect(tab.webSocketDebuggerUrl, 60000));
   await send('Page.enable');
-  await send('Page.addScriptToEvaluateOnNewDocument', { source: QUIET });
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: stubs() });
 
   /** Opens a page and returns what Chrome makes of the manifest it links: its URL, Chrome's id for it, the parsed file and every complaint. */
   async function installOf(path) {
@@ -154,8 +107,6 @@ try {
   if (ws) ws.close();
   if (chrome) kill(chrome);
   if (server) kill(server);
-  // Chrome can take a few seconds to let go of its profile after it is stopped.
-  for (let t = 0; t < 30 && existsSync(work); t++) { await sleep(500); try { rmSync(work, { recursive: true, force: true }); } catch { } }
-  if (existsSync(work)) console.warn('Could not remove ' + work);
+  await discard(work);
 }
 process.exit(failed ? 1 : 0);
