@@ -28,7 +28,16 @@ public final class ProgressionPlayer {
 		void sounding(int index, int beat, List<Integer> chord, List<Integer> bass);
 	}
 
-	private final MySynthesizer synth;
+	/** Where the notes go: the synthesizer, or a MIDI file being written ({@link MidiFile}). */
+	interface Voice {
+		void instrument(int channel, int program);
+
+		void on(int channel, int note, int velocity);
+
+		void off(int channel, int note);
+	}
+
+	private final Voice synth;
 	private final Listener listener;
 	private final List<Integer> chordNotes = new ArrayList<>();
 	private final List<Integer> bassNotes = new ArrayList<>();
@@ -44,10 +53,48 @@ public final class ProgressionPlayer {
 	private long due;
 
 	public ProgressionPlayer(MySynthesizer synth, Listener listener) {
-		this.synth = synth;
+		this(new Voice() {
+			@Override
+			public void instrument(int channel, int program) {
+				synth.setInstrument(channel, program);
+			}
+
+			@Override
+			public void on(int channel, int note, int velocity) {
+				synth.turnOnNote(channel, note, velocity);
+			}
+
+			@Override
+			public void off(int channel, int note) {
+				synth.turnOffNote(channel, note);
+			}
+		}, listener);
+	}
+
+	ProgressionPlayer(Voice voice, Listener listener) {
+		this.synth = voice;
 		this.listener = listener;
-		synth.setInstrument(BASS_CHANNEL, ACOUSTIC_BASS);
-		synth.setInstrument(MELODY_CHANNEL, FLUTE);
+		voice.instrument(BASS_CHANNEL, ACOUSTIC_BASS);
+		voice.instrument(MELODY_CHANNEL, FLUTE);
+	}
+
+	/**
+	 * Plays {@code song} once through into {@code voice} without waiting, exactly as the loop sounds it. {@code clock}
+	 * is told each eighth note's number before it plays, and the number of eighths before the last notes are let go.
+	 */
+	static void playOnce(Progression song, Voice voice, java.util.function.IntConsumer clock) {
+		ProgressionPlayer player = new ProgressionPlayer(voice, (index, beat, chord, bass) -> {
+		});
+		player.song = song;
+		player.index = -1;
+		player.eighth = 7;
+		int eighths = song.size() * Progression.EIGHTHS;
+		for (int i = 0; i < eighths; i++) {
+			clock.accept(i);
+			player.step();
+		}
+		clock.accept(eighths);
+		player.stop();
 	}
 
 	public boolean isPlaying() {
@@ -97,9 +144,25 @@ public final class ProgressionPlayer {
 	}
 
 	private void tick() {
+		if (!step()) {
+			return;
+		}
+		long now = System.currentTimeMillis();
+		due += eighthMillis();
+		if (due < now) {
+			// Far behind (the page was busy): carry on from now rather than rush to catch up.
+			due = now;
+		}
+		timer = new Timer((int) Math.max(1, due - now), event -> tick());
+		timer.setRepeats(false);
+		timer.start();
+	}
+
+	/** Sounds the next eighth note of the song; false when that stopped the loop. */
+	private boolean step() {
 		if (song.size() == 0) {
 			stop();
-			return;
+			return false;
 		}
 		eighth = (eighth + 1) % 8;
 		if (eighth == 0) {
@@ -139,18 +202,7 @@ public final class ProgressionPlayer {
 		}
 		playMelody();
 		report(index, eighth / 2);
-		if (song == null) {
-			return; // stopped by the listener
-		}
-		long now = System.currentTimeMillis();
-		due += eighthMillis();
-		if (due < now) {
-			// Far behind (the page was busy): carry on from now rather than rush to catch up.
-			due = now;
-		}
-		timer = new Timer((int) Math.max(1, due - now), event -> tick());
-		timer.setRepeats(false);
-		timer.start();
+		return song != null; // null: stopped by the listener
 	}
 
 	/** Ends the melody notes whose time is up and starts the ones written for this eighth. */
@@ -159,13 +211,13 @@ public final class ProgressionPlayer {
 			if (--note[1] > 0) {
 				return false;
 			}
-			synth.turnOffNote(MELODY_CHANNEL, note[0]);
+			synth.off(MELODY_CHANNEL, note[0]);
 			return true;
 		});
 		for (int[] note : song.notesAt(index * Progression.EIGHTHS + eighth)) {
 			if (!live.contains(note[1])) {
 				melodyNotes.removeIf(old -> old[0] == note[1]);
-				synth.turnOnNote(MELODY_CHANNEL, note[1], 92);
+				synth.on(MELODY_CHANNEL, note[1], 92);
 				melodyNotes.add(new int[] { note[1], note[2] });
 			}
 		}
@@ -175,12 +227,12 @@ public final class ProgressionPlayer {
 	public void liveOn(int note) {
 		melodyNotes.removeIf(old -> old[0] == note);
 		live.add(note);
-		synth.turnOnNote(MELODY_CHANNEL, note, 100);
+		synth.on(MELODY_CHANNEL, note, 100);
 	}
 
 	public void liveOff(int note) {
 		if (live.remove(note)) {
-			synth.turnOffNote(MELODY_CHANNEL, note);
+			synth.off(MELODY_CHANNEL, note);
 		}
 	}
 
@@ -209,7 +261,7 @@ public final class ProgressionPlayer {
 	}
 
 	private void sound(List<Integer> notes, int channel, int note, int velocity) {
-		synth.turnOnNote(channel, note, velocity);
+		synth.on(channel, note, velocity);
 		notes.add(note);
 	}
 
@@ -221,7 +273,7 @@ public final class ProgressionPlayer {
 	private void releaseMelody() {
 		for (int[] note : melodyNotes) {
 			if (!live.contains(note[0])) {
-				synth.turnOffNote(MELODY_CHANNEL, note[0]);
+				synth.off(MELODY_CHANNEL, note[0]);
 			}
 		}
 		melodyNotes.clear();
@@ -229,7 +281,7 @@ public final class ProgressionPlayer {
 
 	private void release(List<Integer> notes, int channel) {
 		for (int note : notes) {
-			synth.turnOffNote(channel, note);
+			synth.off(channel, note);
 		}
 		notes.clear();
 	}

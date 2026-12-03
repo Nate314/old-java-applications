@@ -16,6 +16,7 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -91,6 +92,7 @@ public final class Songwriter extends JPanel {
 	private Rectangle melodyButton = new Rectangle(), melodyRoll = new Rectangle();
 	private Rectangle sheetButton = new Rectangle(), sheetArea = new Rectangle();
 	private Rectangle sendButton = new Rectangle(), keepButton = new Rectangle(), mineButton = new Rectangle();
+	private Rectangle midiButton = new Rectangle();
 	private int circleX, circleY, radius;
 	private Object hover;
 
@@ -391,6 +393,24 @@ public final class Songwriter extends JPanel {
 		repaint();
 	}
 
+	/**
+	 * Writes the song into the Downloads folder as a MIDI file (in the browser, that folder is the browser's own
+	 * downloads), so it can be opened in any music program.
+	 */
+	public void saveMidi() {
+		if (song.size() == 0) {
+			notice = "Add a chord first, then save the song.";
+		} else {
+			try {
+				File saved = MidiFile.save(song, new File(System.getProperty("user.home"), "Downloads"));
+				notice = "Saved " + saved.getName() + " in your Downloads folder: a MIDI file, for any music program.";
+			} catch (IOException | RuntimeException e) {
+				notice = "Could not save the MIDI file.";
+			}
+		}
+		repaint();
+	}
+
 	/** The friend's song becomes the user's own, saved over the one they had. */
 	public void keep() {
 		if (visiting) {
@@ -435,6 +455,8 @@ public final class Songwriter extends JPanel {
 			}
 		} else if (code == KeyEvent.VK_N) {
 			send();
+		} else if (code == KeyEvent.VK_B) {
+			saveMidi();
 		} else if (visiting && code == KeyEvent.VK_K) {
 			keep();
 		} else if (visiting && code == KeyEvent.VK_Y) {
@@ -488,6 +510,8 @@ public final class Songwriter extends JPanel {
 			setSheet(!sheet);
 		} else if (target == sendButton) {
 			send();
+		} else if (target == midiButton) {
+			saveMidi();
 		} else if (target == keepButton) {
 			keep();
 		} else if (target == mineButton) {
@@ -578,7 +602,10 @@ public final class Songwriter extends JPanel {
 		keysTop = Math.max(row + 112 + 36 + 76, height - 96);
 		sheetArea = new Rectangle(8, HEADER + 6, width - 16, keysTop - 40 - HEADER);
 		// Under the circle; over the sheet, in its lower left corner.
-		sheetButton = new Rectangle(16, sheet ? sheetArea.y + sheetArea.height - 42 : circleY + radius + 66, 190, 34);
+		// Save MIDI sits beside it: the two share the circle's width.
+		int sheetWidth = sheet ? 190 : (x - 28 - 6) / 2;
+		sheetButton = new Rectangle(16, sheet ? sheetArea.y + sheetArea.height - 42 : circleY + radius + 66, sheetWidth, 34);
+		midiButton = new Rectangle(sheetButton.x + sheetWidth + 6, sheetButton.y, sheet ? 130 : sheetWidth, 34);
 		sendButton = new Rectangle(150, 10, 122, 32);
 		keepButton = new Rectangle(sendButton.x + sendButton.width + 104, 10, 76, 32);
 		mineButton = new Rectangle(keepButton.x + keepButton.width + 6, 10, 72, 32);
@@ -624,9 +651,11 @@ public final class Songwriter extends JPanel {
 		keysTop = Math.max(row + 70 + 66 + 34, height - 120);
 		sheetArea = new Rectangle(8, HEADER + 6, width - 16, keysTop - 40 - HEADER);
 		sheetButton = sheet ? new Rectangle(16, sheetArea.y + sheetArea.height - 42, 190, 34) : new Rectangle(colX, HEADER + 104, colW, 34);
-		sendButton = new Rectangle(12, 10, 100, 32);
-		keepButton = new Rectangle(sendButton.x + sendButton.width + 100, 10, 76, 32);
-		mineButton = new Rectangle(keepButton.x + keepButton.width + 6, 10, 72, 32);
+		// The header's buttons side by side: Send song, Save MIDI, and for a friend's song Keep it and Mine.
+		sendButton = new Rectangle(12, 10, 96, 32);
+		midiButton = new Rectangle(sendButton.x + sendButton.width + 6, 10, 92, 32);
+		keepButton = new Rectangle(midiButton.x + midiButton.width + 6, 10, 72, 32);
+		mineButton = new Rectangle(keepButton.x + keepButton.width + 6, 10, 68, 32);
 	}
 
 	private int keyboardHeight() {
@@ -650,7 +679,7 @@ public final class Songwriter extends JPanel {
 		}
 		if (sheet) {
 			// Over the sheet only its button and the header's buttons answer.
-			for (Rectangle box : visiting ? new Rectangle[] { sheetButton, sendButton, keepButton, mineButton } : new Rectangle[] { sheetButton, sendButton }) {
+			for (Rectangle box : visiting ? new Rectangle[] { sheetButton, midiButton, sendButton, keepButton, mineButton } : new Rectangle[] { sheetButton, midiButton, sendButton }) {
 				if (box.contains(x, y)) {
 					return box;
 				}
@@ -671,6 +700,7 @@ public final class Songwriter extends JPanel {
 		all.add(clearButton);
 		all.add(sendButton);
 		all.add(sheetButton);
+		all.add(midiButton);
 		if (visiting) {
 			all.add(keepButton);
 			all.add(mineButton);
@@ -739,7 +769,10 @@ public final class Songwriter extends JPanel {
 		if (visiting) {
 			g.setColor(GOLD);
 			g.setFont(new Font("SansSerif", Font.BOLD, 13));
-			g.drawString("From a friend:", b.x + b.width + 10, b.y + 21);
+			// Narrow, Save MIDI has the label's place; the gold Keep it and the line over the keys say whose song it is.
+			if (getWidth() >= NARROW) {
+				g.drawString("From a friend:", b.x + b.width + 10, b.y + 21);
+			}
 			// On the header's card color: Keep it filled gold, Mine outlined.
 			g.setColor(hover == keepButton ? GOLD.brighter() : GOLD);
 			g.fillRoundRect(keepButton.x, keepButton.y, keepButton.width, keepButton.height, 12, 12);
@@ -1061,11 +1094,27 @@ public final class Songwriter extends JPanel {
 		g.setColor(sheet ? hover == b ? BLUE_HOVER : BLUE : hover == b ? CARD_HOVER : CARD);
 		g.fillRoundRect(b.x, b.y, b.width, b.height, 12, 12);
 		g.setColor(sheet ? Color.WHITE : TEXT);
-		g.setFont(new Font("SansSerif", Font.BOLD, 14));
-		g.drawString(sheet ? "Back to the circle" : "Sheet music", b.x + 12, b.y + 22);
-		g.setColor(sheet ? Color.WHITE : DIM);
-		g.setFont(new Font("SansSerif", Font.PLAIN, 11));
-		g.drawString("I", b.x + b.width - 16, b.y + 21);
+		String label = sheet ? "Back to the circle" : "Sheet music";
+		g.setFont(Look.fitFont(g, label, Font.BOLD, 14, b.width - 24));
+		g.drawString(label, b.x + 12, b.y + 22);
+		if (b.width > 110) {
+			g.setColor(sheet ? Color.WHITE : DIM);
+			g.setFont(new Font("SansSerif", Font.PLAIN, 11));
+			g.drawString("I", b.x + b.width - 16, b.y + 21);
+		}
+		// Save MIDI (B): beside it, or narrow in the header.
+		b = midiButton;
+		boolean lit = sheet || b.y < HEADER;
+		g.setColor(hover == b ? CARD_HOVER : lit ? SELECTED : CARD);
+		g.fillRoundRect(b.x, b.y, b.width, b.height, 12, 12);
+		g.setColor(TEXT);
+		g.setFont(Look.fitFont(g, "Save MIDI", Font.BOLD, 14, b.width - 24));
+		g.drawString("Save MIDI", b.x + 12, b.y + (b.y < HEADER ? 21 : 22));
+		if (b.width > 110) {
+			g.setColor(lit ? TEXT : DIM);
+			g.setFont(new Font("SansSerif", Font.PLAIN, 11));
+			g.drawString("B", b.x + b.width - 18, b.y + 21);
+		}
 	}
 
 	private void paintSmallButton(Graphics2D g, Rectangle b, String label) {
