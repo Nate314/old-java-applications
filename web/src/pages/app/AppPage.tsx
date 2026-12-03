@@ -199,6 +199,21 @@ function EarlyTitle({ app, quirks }: { app: App; quirks?: string[][] }) {
     'window.oldjavaPress&&window.oldjavaPress(e)};c.addEventListener("click",w);document.addEventListener("keydown",w,true)}}catch(e){}</script>\n';
 }
 
+/**
+ * An installed app's launch screen (src/runtime/title-launch.ts lifts it): the app's icon and name, on the page from
+ * its first frame. shim.css shows it only where ?embed&full is the page itself, so no other page draws it or fetches
+ * the icon for it (there the icon is the one the tab shows).
+ */
+function Launch({ app }: { app: App }) {
+  return renderToStaticMarkup(
+    <div id="shim-launch" role="status">
+      <i style={{ backgroundImage: 'url(../icons/apps/' + app.id + '.svg)' }} />
+      <b>{app.name}</b>
+      <span />
+    </div>,
+  ) + '\n';
+}
+
 function page(head: ReactElement, body: Record<string, string>, inBody = ''): string {
   const attrs = Object.entries(body).map(([name, value]) => ' ' + name + (value ? '="' + value + '"' : '')).join('');
   return '<!doctype html>\n<html lang="en">\n<head>\n' + renderToStaticMarkup(head) + '\n</head>\n<body' + attrs + '>\n' + inBody + '</body>\n</html>\n';
@@ -206,7 +221,7 @@ function page(head: ReactElement, body: Record<string, string>, inBody = ''): st
 
 /** The whole document for one app. */
 export function appPage(app: App): string {
-  return page(<AppHead app={app} />, { 'data-app': app.id, ...BODY[app.id] }, EarlyTitle({ app }));
+  return page(<AppHead app={app} />, { 'data-app': app.id, ...BODY[app.id] }, Launch({ app }) + EarlyTitle({ app }));
 }
 
 /** The whole document for an app's Then page; readme is its README as first restored (for the known quirks). */

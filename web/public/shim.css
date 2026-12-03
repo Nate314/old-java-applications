@@ -6505,3 +6505,77 @@ html[data-saver] * {
     z-index: 2;
   }
 }
+
+/* An installed app's launch screen (#shim-launch in each app's page, src/runtime/title-launch.ts): the app's icon and
+   name on the manifest's background color, as the device's own splash screen draws them, until the first window is
+   up. Only where ?embed&full is the page itself. It sits under the boxes that must be read (.shim-overlay) and takes
+   no presses. The bar shows only when the launch takes more than half a second. */
+#shim-launch {
+  display: none;
+}
+
+:root[data-full="page"] #shim-launch {
+  position: fixed;
+  inset: 0;
+  z-index: 1999999980;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: #170a2e;
+  color: #f4efff;
+  font: 600 20px system-ui, -apple-system, "Segoe UI", sans-serif;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+#shim-launch.gone {
+  opacity: 0;
+}
+
+#shim-launch i {
+  width: 112px;
+  height: 112px;
+  background: center / contain no-repeat;
+}
+
+#shim-launch span {
+  width: 112px;
+  height: 3px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.14);
+  opacity: 0;
+  animation: shim-launch-slow 0.01s 0.5s forwards;
+}
+
+#shim-launch span::after {
+  content: "";
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: inherit;
+  background: #ff2bd6;
+  animation: shim-launch-run 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes shim-launch-slow {
+  to { opacity: 1; }
+}
+
+@keyframes shim-launch-run {
+  to { transform: translateX(150%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-full="page"] #shim-launch {
+    transition: none;
+  }
+
+  #shim-launch span::after {
+    width: 100%;
+    opacity: 0.5;
+    animation: none;
+  }
+}
