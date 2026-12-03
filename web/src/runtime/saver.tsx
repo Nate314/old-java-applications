@@ -40,7 +40,7 @@ let saverLast: number;
 // that are read or watched without touching them (SAVER_SKIP).
 const SAVER_KEY = 'oldjava.saver';
 
-const SAVER_SKIP: Record<string, boolean> = { ScreenSaver: true, BibleDownloader: true, Clock: true };
+export const SAVER_SKIP: Record<string, boolean> = { ScreenSaver: true, BibleDownloader: true, Clock: true };
 
 export function saverOn() {
   return stored(SAVER_KEY) !== 'off';
