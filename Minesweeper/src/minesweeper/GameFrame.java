@@ -52,9 +52,8 @@ public final class GameFrame extends JFrame {
    private static final int PHONE_HEIGHT = 500;
    /** On a phone on its side the buttons are a column this wide, right of the board. */
    private static final int SIDE_BAR = 124;
-   /** Kept clear at the middle of a phone's top edge, where an installed app's Menu tab hangs: its height, and half its width. */
-   private static final int MENU_TAB = 24;
-   private static final int MENU_TAB_HALF = 44;
+   /** Half the gap between the scoreboard and a finished game's buttons on a phone on its side. */
+   private static final int SCORE_GAP_HALF = 44;
    /** Height of a button on an upright phone. */
    private static final int THUMB = 36;
    /** Zoom (Z), kept for the next game; null until the first window, which turns it on for a phone-sized screen. */
@@ -186,14 +185,11 @@ public final class GameFrame extends JFrame {
       JPanel south = lines;
       if (this.sideways) {
          // The scoreboard left of the top edge's middle and a finished game's buttons right of it; the buttons a column.
-         this.score.setPreferredSize(new Dimension(screenWidth / 2 - MENU_TAB_HALF, this.score.getPreferredSize().height));
+         this.score.setPreferredSize(new Dimension(screenWidth / 2 - SCORE_GAP_HALF, this.score.getPreferredSize().height));
          this.add(scoreRow, BorderLayout.NORTH);
          this.add(this.levelBar(), BorderLayout.EAST);
       } else if (this.phone) {
          // Upright, everything to press is under the board, where a thumb is.
-         JPanel clear = new JPanel();
-         clear.setPreferredSize(new Dimension(0, MENU_TAB));
-         this.add(clear, BorderLayout.NORTH);
          lines.add(scoreRow, BorderLayout.NORTH);
          south = new JPanel(new BorderLayout());
          south.add(lines, BorderLayout.NORTH);

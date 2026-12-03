@@ -95,10 +95,9 @@ On a phone the whole Classic board used to come out with tiles about 19 px wide 
 
 As an installed app (or any page a phone shows it on) the game used to be the desktop window made small. Upright, on a screen 390 px wide and 800 px tall, the window was a square with about 300 px of the screen empty above and below it. On its side (800 x 390) the whole Classic board was drawn with tiles about 19 px wide, too small for a finger. Now a phone-sized screen (under 640 px wide or under 500 px tall) is all board:
 
-- The window is the whole screen and the board takes all the room the buttons leave, so a zoomed board is no longer a square: its short side shows 8 tiles and its long side as many as fit. On that upright screen 8 by 13 tiles of 48 px show, and on its side all 15 columns of a Classic board, 8 rows deep, with tiles of 40 px. A board smaller than its room sits in the middle.
+- The window is the whole screen and the board takes all the room the buttons leave, so a zoomed board is no longer a square: its short side shows 8 tiles and its long side as many as fit. On that upright screen 8 by 13 tiles of 48 px show, and on its side all 15 columns of a Classic board, 8 rows deep, with tiles of 40 px (37 px in an installed app's window, whose top 24 px belong to the Menu tab). A board smaller than its room sits in the middle.
 - Upright, everything to press is under the board, where a thumb is: the scoreboard, the two lines, the levels and the game's buttons, which are taller there. On its side the buttons are a column right of the board, the scoreboard sits at the top left and a finished game's buttons (Undo, New game, Again, Next) at the top right.
 - **Flag** (a button only a phone has): while it is lit, a tap plants a flag and a long press opens the tile, instead of the other way round. A tap on a number still opens around it. It goes off with each new game, so the first tap always opens. The lessons and the too-many-flags line say "press Flag, then tap" there instead of "right click or long press".
-- The middle of the top edge is kept clear (a thin empty strip upright, the gap between the scoreboard and the buttons on its side), since an installed app's Menu tab hangs there.
 - A large screen, and the desktop jar, look as before.
 
 ## Controls / usage

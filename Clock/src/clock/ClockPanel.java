@@ -82,8 +82,7 @@ public final class ClockPanel extends JPanel implements MouseListener, MouseMoti
       }
 
       Tab tab = this.tabs[current];
-      // The top edge of a phone's screen is left to whatever the device or the page hangs there.
-      int top = thumbs ? pad + 16 : pad * 2 + stripHeight;
+      int top = thumbs ? pad : pad * 2 + stripHeight;
       int hintTop = this.getHeight() - pad - hintHeight - (thumbs ? stripHeight + pad : 0);
       Rectangle area = new Rectangle(pad, top, this.getWidth() - 2 * pad, hintTop - pad - top);
       tab.paint(g2, area, now);
