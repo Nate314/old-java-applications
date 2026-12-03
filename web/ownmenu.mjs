@@ -4,7 +4,8 @@
 // (Tank Game). It expects: the tab at the top edge, inside the window; a real press on it opens the panel, inside the
 // window, with the how-to-play line, the full page's link inside the app's folder and the other 19 apps, each in a new
 // window; Tank Game's clock stands still while it is open and runs again once Escape has closed it; and the same
-// address inside a frame, and the app's ordinary page, have no tab.
+// address inside a frame, and the app's ordinary page, have no tab. Then every app, as a phone upright and on its
+// side: the tab lies over none of the app's windows (it has a strip of the window to itself).
 // Sound is off (--mute-audio and the harness stubs). Chrome's profile lives under -ProfileRoot and is deleted
 // afterwards, and the server and Chrome are stopped by PID. -Shots dir also saves a picture of each open panel there.
 // Build first, then from the repo root:
@@ -46,6 +47,22 @@ try {
   const HANDLE = 'document.querySelector(".shim-appmenu-handle")', STARTED = '!!document.querySelector("#desktop .window")';
   const box = sel => js('(function(){var e=' + sel + ';if(!e)return null;var r=e.getBoundingClientRect();return[r.left,r.top,r.right,r.bottom]})()');
 
+  // How many of the app's windows (or a pretend Windows' shell) reach under the tab's box. A lone window is drawn
+  // without its title bar and border (data-full-one), so what counts is its content, as in stage.ts fullBox.
+  const UNDER = '(function(){var h=' + HANDLE + '.getBoundingClientRect(),one=document.documentElement.hasAttribute("data-full-one");' +
+    'return [].filter.call(document.querySelectorAll("#desktop > *, .shim-shell"),function(w){' +
+    'if(one)w=[].find.call(w.children,function(c){return !c.classList.contains("titlebar")&&c.offsetWidth>0})||w;' +
+    'var r=w.getBoundingClientRect();return r.width>0&&r.top<h.bottom-0.5&&r.bottom>h.top&&r.left<h.right&&r.right>h.left}).length})()';
+  for (const [width, height] of [[390, 800], [800, 390]]) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    const problems = [];
+    for (const app of apps) {
+      if (!await go(app.id + '/index.html?embed&full', STARTED + '&&!!' + HANDLE)) { problems.push(app.id + ' has no app window with a menu tab after 20 s'); continue; }
+      await sleep(600);   // centerWindows fits the window to the screen every 250 ms
+      if (await js(UNDER)) problems.push('the tab lies over ' + app.id);
+    }
+    report('the tab lies over none of the ' + apps.length + ' apps at ' + width + 'x' + height, problems);
+  }
   for (const [width, height] of [[400, 800], [900, 600]]) {
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     for (const id of ['NumberGuess', 'TankGame']) {

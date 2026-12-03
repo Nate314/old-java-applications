@@ -1,12 +1,15 @@
 # Checks, in headless Chrome over the DevTools protocol (web/cdp.ps1), what an installed app (?embed&full as the page
 # itself) does when its phone is turned (followFrame in src/runtime/screen-floor.ts): an app nobody has touched
 # starts again in its other layout by itself; a touched one goes on and asks with a toast that stays until answered (start-again.tsx), the toast goes when the
-# phone is turned back, a newer build found meanwhile joins the same toast, and its Start again button restarts the app. Prints one PASS or FAIL line per step and exits 1
+# phone is turned back, a newer build found meanwhile joins the same toast, and its Start again button restarts the app. A press on the
+# installed app's Menu tab is no touch, and the app is drawn clear of the question while it is up. Prints one PASS or FAIL line per step and exits 1
 # when any fails. Sound is off (--mute-audio, new AudioContexts suspended) and Chrome's profile is a throwaway folder
 # under -ProfileRoot. Build first, then run from the repo root:
 #   ./web/turn.ps1 -Port 8107 -DebugPort 9307 -ProfileRoot C:\some\scratch   (no defaults for these three)
 # -App picks the app (NumberGuess by default). Not Windows: the step's press in the middle of the screen lands on its
 # Windows key, which opens NathaNOS, so the page under test is gone. The other 19 apps pass (round 86).
+# CircleSpawner fails one step since round 89, "on its side, the app is drawn clear of the question": it places its
+# own windows, and those it placed upright hang past the bottom of a screen on its side, question or no question.
 param(
     [string]$App = 'NumberGuess',
     [int]$Port = $(throw '-Port is required (no default: two runs must never share a port)'),
@@ -35,6 +38,12 @@ $Guard = @'
 $Loads = "+sessionStorage.getItem('turn.loads')"
 $Up = "!!document.querySelector('#desktop > *')"
 $Toast = "!!document.querySelector('.shim-toast:not(.gone) button.shim-toast-go')"
+# The question is up and nothing the app shows reaches under it (the app is drawn in the room above, start-again.tsx).
+$Clear = "(function () { var t = document.querySelector('.shim-toast.stay'), a = document.getElementById('desktop').children; if (!t) return false;" +
+    " var top = t.getBoundingClientRect().top, one = document.documentElement.hasAttribute('data-full-one'), n = 0;" +   # a lone window shows only its content (stage.ts fullBox)
+    " for (var i = 0; i < a.length; i++) { var w = one && [].find.call(a[i].children, function (c) { return !c.classList.contains('titlebar') && c.offsetWidth > 0; }) || a[i]," +
+    " r = w.getBoundingClientRect(); if (!r.width) continue; n++; if (r.bottom > top + 0.5) return false; } return n > 0; })()"
+$Room = "getComputedStyle(document.documentElement).getPropertyValue('--ask-h')"
 
 function Wait-For([string]$expr, [int]$ms = 8000) {
     for ($i = 0; $i -lt $ms / 200; $i++) { Start-Sleep -Milliseconds 200; try { if (Invoke-Js $expr) { return $true } } catch { } }
@@ -64,14 +73,20 @@ try {
     $wide = 'document.getElementById("desktop").clientWidth >= 600'
     Check 'upright is the phone layout' (-not (Invoke-Js $wide))
 
+    Send-Click 195 12   # the installed app's Menu tab (own-menu.tsx), in its strip above the app: no press on the app
+    Check 'a press on the Menu tab opens the menu' (Wait-For "!!document.querySelector('.shim-appmenu')" 3000)
+    Send-Key 'Escape'
+    Check 'Escape closes it' (Wait-For "!document.querySelector('.shim-appmenu')" 3000)
+
     Turn $false
-    Check 'untouched: turned on its side, it starts again by itself' (Wait-For "$Loads === 2 && $Up")
+    Check 'untouched (the menu is no touch): turned on its side, it starts again by itself' (Wait-For "$Loads === 2 && $Up")
     Check 'on its side is the desktop layout' ([bool](Invoke-Js $wide))
 
     Send-Click 400 195   # a press on the app: from here a restart could lose something
     Turn $true
     Check 'touched: turned upright, it asks with a toast' (Wait-For $Toast)
     Check 'touched: it did not start again' ((Invoke-Js $Loads) -eq 2)
+    Check 'upright, the app is drawn clear of the question' (Wait-For $Clear 3000)
     Save-Shot 'toast-upright'
     Start-Sleep -Seconds 10   # a toast that is no question fades after 9
     Check 'ten seconds on, it is still asking' ([bool](Invoke-Js $Toast))
@@ -79,6 +94,7 @@ try {
     Turn $false
     Check 'turned back: the toast goes' (Wait-For "!document.querySelector('.shim-toast')")
     Check 'turned back: it did not start again' ((Invoke-Js $Loads) -eq 2)
+    Check 'turned back: the app has the whole screen again' (Wait-For "$Room === '0px'" 3000)
 
     Turn $true
     Check 'turned again: it asks again' (Wait-For $Toast)
@@ -89,6 +105,7 @@ try {
     Invoke-Js 'document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }))' | Out-Null   # as the on-screen keys send one
     Turn $false
     Check 'a key counts as a touch' (Wait-For $Toast)
+    Check 'on its side, the app is drawn clear of the question' (Wait-For $Clear 3000)
     Save-Shot 'toast-on-its-side'
 
     # The worker's word of a newer build (launch-newer.tsx), sent here by hand, with the screen's question still up.

@@ -28,16 +28,21 @@ export function screenFloor(desktop: HTMLElement): Floor {
   var html = document.documentElement;
   var on = desktop.ownerDocument === document && html.hasAttribute('data-full') && !document.body.hasAttribute('data-shell');
   if (!on) return unfloored(desktop);   // before reading the frame's size, which lays the page out
-  var fw = innerWidth, fh = innerHeight - (parseFloat(html.style.getPropertyValue('--pad-h')) || 0);   // above the frame's own controller (padInFrame)
+  var px = function (name: string) { return parseFloat(html.style.getPropertyValue(name)) || 0; };
+  // Above the frame's own controller (padInFrame), and under an installed app's menu strip (shim.css moves #desktop's top).
+  var fw = innerWidth, fh = innerHeight - px('--pad-h') - desktop.offsetTop;
+  // The Start again question (start-again.tsx) keeps the bottom --ask-h of the frame while it is up. The screen
+  // stays the size it was (so no app lays out again, and followFrame reads the same shape): it is drawn smaller, above the question.
+  var room = Math.max(1, fh - Math.max(0, px('--ask-h') - px('--pad-h')));
   var big = fw > 0 && fh > 0 ? Math.max(1, FLOOR_LONG / Math.max(fw, fh), FLOOR_SHORT / Math.min(fw, fh)) : 1;
   var s = desktop.style;
-  if (big === 1) return unfloored(desktop);
-  var w = Math.round(fw * big), h = Math.round(fh * big), k = Math.min(fw / w, fh / h);
+  if (big === 1 && room === fh) return unfloored(desktop);
+  var w = Math.round(fw * big), h = Math.round(fh * big), k = Math.min(fw / w, room / h);
   s.right = s.bottom = 'auto';
   s.width = w + 'px';
   s.height = h + 'px';
-  // About #desktop's center, the transform origin centerWindows also uses: its center lands on the frame's.
-  return { k: k, fit: 'translate(' + (fw - w) / 2 + 'px, ' + (fh - h) / 2 + 'px) scale(' + k + ')' };
+  // About #desktop's center, the transform origin centerWindows also uses: its center lands on the room's.
+  return { k: k, fit: 'translate(' + (fw - w) / 2 + 'px, ' + (room - h) / 2 + 'px) scale(' + k + ')' };
 }
 
 // These apps pick a phone or a desktop layout once, from the screen they start on, so a resized frame only scaled
@@ -81,4 +86,5 @@ export function keepScreenFloor(desktop: HTMLElement) {
   }
   fit();
   addEventListener('resize', fit);
+  addEventListener('shimfloor', fit);   // start-again.tsx: the question came or went
 }
