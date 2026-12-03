@@ -20,9 +20,15 @@ export function launchDone(now?: boolean) {
   const el = screen();
   if (!el) return;
   const began = performance.now(), shell = document.body.hasAttribute('data-shell');   // pretend Windows draws outside #desktop
-  let frames = 0;
+  const desktop = document.getElementById('desktop');
+  let frames = 0, seen = 0;
   (function look() {
-    const up = shell || document.querySelector('#desktop .window') ? ++frames > 2 : performance.now() - began > 1500;
+    const win = shell || !!document.querySelector('#desktop .window');
+    if (win && !seen) seen = performance.now();
+    // Fitted: stage.ts centerWindows looks every 250 ms and then sets the desk's transform. Until then the window is
+    // where the app put it, title bar and all (400 ms covers a page whose windows are never fitted).
+    const fitted = shell || !!desktop?.style.transform || performance.now() - seen > 400;
+    const up = win ? fitted && ++frames > 2 : performance.now() - began > 1500;
     if (!now && !up) { requestAnimationFrame(look); return; }
     el.classList.add('gone');
     setTimeout(function () { el.remove(); }, 250);   // after shim.css's fade
