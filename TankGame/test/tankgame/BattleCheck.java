@@ -59,6 +59,7 @@ public final class BattleCheck
         narrowWindowSetsABlockingFieldAside();
         sightShowsWhereTheShellGoes();
         pauseHoldsTheMatch();
+        uprightField();
         System.out.println("BattleCheck: all checks passed");
     }
 
@@ -736,6 +737,65 @@ public final class BattleCheck
         press(panel, W / 2, 30);
         press(panel, W / 2, 160);                // the Go on button
         assert !battle.paused() : "Go on did not go on";
+    }
+
+    /**
+     * A phone held upright: red starts at the bottom facing up and green at the top facing down, every layout keeps all
+     * its upright walls with a way between the tanks, a short field stays the classic one, the title card's buttons sit
+     * in the middle clear of both tanks, and two computers finish matches there.
+     */
+    private static void uprightField()
+    {
+        assert !Arena.upright(H) && !Arena.upright(500) && Arena.upright(Arena.UPRIGHT_HEIGHT);
+        assert Arena.starts(W, H)[0][0] == 100 && Arena.starts(W, H)[1][0] == W - 120 : "the classic starts moved";
+        for (int[] size : new int[][] { { Arena.UPRIGHT_WIDTH, Arena.UPRIGHT_HEIGHT }, { 390, 844 }, { 430, 932 }, { 499, 1097 } })
+        {
+            int w = size[0];
+            int h = size[1];
+            int[][] at = Arena.starts(w, h);
+            Tank red = tank(new Script(), at[0][0], at[0][1], at[0][2]);
+            Tank green = tank(new Script(), at[1][0], at[1][1], at[1][2]);
+            assert red.y() > green.y() + h / 2 && red.x() == green.x() : "red is not under green at " + w + " x " + h;
+            for (Arena.Layout layout : Arena.LAYOUTS)
+            {
+                Arena arena = Arena.build(layout, w, h, red, green);
+                String where = layout.name() + " at " + w + " x " + h;
+                assert arena.walls().size() >= 3 : where + " lost a wall";
+                assert arena.connected(w, h, red, green) : where + " shuts the tanks apart";
+            }
+            Battle battle = new Battle(red, green, new ComputerControls(new Random(4)), null);
+            GamePanel panel = new GamePanel(battle);
+            panel.setSize(w, h);
+            battle.tick(w, h);
+            // 2 players: the right button of the box in the middle of the field, between the tanks.
+            press(panel, w * 3 / 4, h / 2 + 60);
+            assert battle.phase() == Battle.Phase.ROUND_START && !battle.vsComputer() : "2 players at " + w + " x " + h;
+        }
+        Random random = new Random(6);
+        int redWins = 0;
+        for (int match = 0; match < 6; match++)
+        {
+            int w = 390;
+            int h = 844;
+            int[][] at = Arena.starts(w, h);
+            ComputerControls bottom = new ComputerControls(random);
+            Tank red = new Tank("Red", Color.RED, bottom, at[0][0], at[0][1], at[0][2]);
+            Tank green = new Tank("Green", Color.GREEN, new Script(), at[1][0], at[1][1], at[1][2]);
+            Battle battle = new Battle(red, green, new ComputerControls(random), null);
+            battle.setSupplies(true);
+            battle.startMatch(true);
+            int ticks = 0;
+            while (battle.phase() != Battle.Phase.MATCH_OVER && ticks++ < 60 * 60 * 10)
+            {
+                bottom.plan(red, green, battle.shells(), w, h, battle.arena(), battle.supply());
+                battle.tick(w, h);
+            }
+            assert battle.phase() == Battle.Phase.MATCH_OVER : "an upright computer-vs-computer match did not end in 10 minutes";
+            if (battle.winner() == red) redWins++;
+            System.out.println("  upright match " + (match + 1) + ": " + battle.redWins() + "-" + battle.greenWins() + " in "
+                            + ticks / 60 + " s");
+        }
+        assert redWins > 0 && redWins < 6 : "one side won every upright match: " + redWins;
     }
 
     private static void press(GamePanel panel, int x, int y)
