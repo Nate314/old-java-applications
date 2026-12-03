@@ -8,11 +8,13 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Shape;
 import java.awt.Toolkit;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,7 +27,8 @@ import javax.swing.Timer;
  * (Evolution, drawn by EvolveView) and back. A run has its sky (night every 700 points), dust at the dinosaur's feet,
  * a blinking score every 100 points, beeps (M) and a shake when it crashes. G races the ghost of your best run on its
  * own course. P races two players on one keyboard (Duel). L plays by ear (Ears): beats sound each obstacle, and the
- * blindfold hides them. T after a crash shows the whole run in one picture (RunPicture).
+ * blindfold hides them. T after a crash shows the whole run in one picture (RunPicture). On a phone held upright the
+ * window is the whole screen: the game in close-up, its buttons and the thumb pads (Upright).
  */
 final class RunnerPanel extends JPanel {
    private static final long serialVersionUID = 1L;
@@ -43,6 +46,10 @@ final class RunnerPanel extends JPanel {
    static final int PADS = 190;
    private static final Font PAD = new Font(Font.SANS_SERIF, Font.BOLD, 36);
    private static final Font PAD_TEXT = new Font(Font.SANS_SERIF, Font.PLAIN, 19);
+   /** The upright phone's words over the game and on its buttons. */
+   private static final Font UP_TITLE = new Font(Font.SANS_SERIF, Font.BOLD, 34);
+   private static final Font UP_TEXT = new Font(Font.SANS_SERIF, Font.PLAIN, 24);
+   private static final Font UP_CHIP = new Font(Font.SANS_SERIF, Font.BOLD, 24);
 
    /** Words, the score, the ground line and the marks: a dark warm brown. */
    static final Color INK = new Color(0x4A3728);
@@ -112,7 +119,7 @@ final class RunnerPanel extends JPanel {
    private Evolution evolution;
    private int speed = 1;
    private long confirmUntil;
-   /** The strip's buttons as last drawn: x, width and key code each. */
+   /** The buttons as last drawn: x, y, width, height and key code each. */
    private final List<int[]> chips = new ArrayList<>();
    private final Sky sky = new Sky();
    private final Dust dust = new Dust();
@@ -135,20 +142,23 @@ final class RunnerPanel extends JPanel {
    /** Whether the thumb pads are under the game, and the one a finger holds (Ears.JUMP or Ears.DUCK, else 0). */
    private final boolean pads;
    private int padHeld;
+   /** On a phone held upright: the panel's height, the screen's shape (see Upright); else 0. */
+   private final int tall;
 
    /** A quiet panel, for the self-check. */
    RunnerPanel(Records records, long seed) {
-      this(records, seed, Sounds.silent(records.sound), false);
+      this(records, seed, Sounds.silent(records.sound), false, 0);
    }
 
-   RunnerPanel(Records records, long seed, Sounds sounds, boolean pads) {
+   RunnerPanel(Records records, long seed, Sounds sounds, boolean pads, int tall) {
       this.pads = pads;
+      this.tall = pads ? tall : 0;
       this.runner = new Runner(seed);
       this.records = records;
       this.sounds = sounds;
       this.ears = records.ears;
       this.bot.moveTo(records.markerX, records.markerY);
-      this.setPreferredSize(new Dimension(Runner.WIDTH, HEIGHT + (pads ? PADS : 0)));
+      this.setPreferredSize(new Dimension(Runner.WIDTH, this.tall > 0 ? this.tall : HEIGHT + (pads ? PADS : 0)));
       this.setFocusable(true);
       this.addKeyListener(new KeyAdapter() {
          @Override
@@ -198,10 +208,12 @@ final class RunnerPanel extends JPanel {
          @Override
          public void mousePressed(MouseEvent e) {
             RunnerPanel.this.requestFocusInWindow();
-            if (e.getY() >= HEIGHT && RunnerPanel.this.evolution == null && RunnerPanel.this.duel == null) {
+            boolean up = RunnerPanel.this.tall > 0;
+            int padsTop = up ? Upright.PADS_TOP : HEIGHT;
+            if (e.getY() >= padsTop && RunnerPanel.this.evolution == null && RunnerPanel.this.duel == null) {
                RunnerPanel.this.padPress(e.getX() < Runner.WIDTH / 2 ? Ears.DUCK : Ears.JUMP);
-            } else if (e.getY() >= STRIP && e.getY() < HEIGHT) {
-               RunnerPanel.this.clickStrip(e.getX());
+            } else if (e.getY() >= (up ? Upright.BAND : STRIP) && e.getY() < padsTop) {
+               RunnerPanel.this.clickStrip(e.getX(), e.getY());
             } else if (RunnerPanel.this.evolution != null) {
                return;
             } else if (RunnerPanel.this.duel != null) {
@@ -209,7 +221,7 @@ final class RunnerPanel extends JPanel {
                Duel d = RunnerPanel.this.duel;
                RunnerPanel.this.tapped = e.getX() < Runner.WIDTH / 2 ? d.p1 : d.p2;
                RunnerPanel.this.duelJump(RunnerPanel.this.tapped, true);
-            } else if (RunnerPanel.this.bot.isOn() && RunnerPanel.this.bot.markerContains(e.getX(), e.getY())) {
+            } else if (RunnerPanel.this.overMarker(e)) {
                RunnerPanel.this.dragging = true;
             } else {
                RunnerPanel.this.jumpKey(true);   // a click or a tap jumps, for touch screens
@@ -234,14 +246,15 @@ final class RunnerPanel extends JPanel {
          @Override
          public void mouseDragged(MouseEvent e) {
             if (RunnerPanel.this.dragging) {
-               RunnerPanel.this.bot.moveTo(e.getX() - PixelBot.MARKER / 2, e.getY() - PixelBot.MARKER / 2);
+               int[] at = RunnerPanel.this.world(e.getX(), e.getY());
+               RunnerPanel.this.bot.moveTo(at[0] - PixelBot.MARKER / 2, at[1] - PixelBot.MARKER / 2);
                RunnerPanel.this.repaint();
             }
          }
 
          @Override
          public void mouseMoved(MouseEvent e) {
-            boolean over = RunnerPanel.this.evolution == null && RunnerPanel.this.bot.isOn() && RunnerPanel.this.bot.markerContains(e.getX(), e.getY());
+            boolean over = RunnerPanel.this.evolution == null && RunnerPanel.this.overMarker(e);
             RunnerPanel.this.setCursor(Cursor.getPredefinedCursor(over ? Cursor.MOVE_CURSOR : Cursor.DEFAULT_CURSOR));
          }
       };
@@ -256,6 +269,30 @@ final class RunnerPanel extends JPanel {
    }
 
    // ---- input ----
+
+   /** Whether the upright phone shows the game in close-up now: one player's game (the other screens are drawn whole). */
+   private boolean closeUp() {
+      return this.tall > 0 && this.evolution == null && this.duel == null && this.picture == null;
+   }
+
+   /** Where the close-up's top is on the panel when it is drawn zoom times its size: its bottom is the band's. */
+   private static double closeUpTop(double zoom) {
+      return Upright.BAND - STRIP * zoom;
+   }
+
+   /** A point of the panel in the game's own pixels: the same, or in the close-up what the camera shows there. */
+   int[] world(int x, int y) {
+      if (!this.closeUp()) {
+         return new int[] { x, y };
+      }
+      double zoom = Upright.zoom(this.runner.speed());
+      return new int[] { (int) Math.floor(x / zoom), (int) Math.floor((y - closeUpTop(zoom)) / zoom) };
+   }
+
+   private boolean overMarker(MouseEvent e) {
+      int[] at = this.world(e.getX(), e.getY());
+      return this.bot.isOn() && this.bot.markerContains(at[0], at[1]);
+   }
 
    private void jumpKey(boolean down) {
       if (down) {
@@ -427,22 +464,24 @@ final class RunnerPanel extends JPanel {
       this.records.save();
    }
 
-   /** A click on the strip presses the key of the button under it. */
-   private void clickStrip(int x) {
+   /** A click on a button presses its key. */
+   private void clickStrip(int x, int y) {
       for (int[] c : this.chips) {
-         if (x >= c[0] && x < c[0] + c[1]) {
-            if (c[2] == KeyEvent.VK_M) {
+         if (x >= c[0] && x < c[0] + c[2] && y >= c[1] && y < c[1] + c[3]) {
+            if (c[4] == KeyEvent.VK_M) {
                this.toggleSound();
-            } else if (c[2] == KeyEvent.VK_G) {
+            } else if (c[4] == KeyEvent.VK_G) {
                this.toggleRace();
-            } else if (c[2] == KeyEvent.VK_P) {
+            } else if (c[4] == KeyEvent.VK_P) {
                this.togglePlayers();
-            } else if (c[2] == KeyEvent.VK_L) {
+            } else if (c[4] == KeyEvent.VK_L) {
                this.toggleEars();
-            } else if (c[2] == KeyEvent.VK_T) {
+            } else if (c[4] == KeyEvent.VK_T) {
                this.togglePicture();
+            } else if (c[4] == KeyEvent.VK_B) {
+               this.toggleBot();
             } else {
-               this.evolveKey(c[2]);
+               this.evolveKey(c[4]);
             }
             return;
          }
@@ -708,7 +747,7 @@ final class RunnerPanel extends JPanel {
          String bot = raced != null
             ? score > raced.score ? "You beat your ghost by " + (score - raced.score) + ". This run is your ghost now."
                : score == raced.score ? "A dead heat with your ghost." : "Your ghost runs on to " + raced.score + ". Watch where it jumps."
-            : this.records.botBest == 0 ? "Press B to see how far the original bot gets."
+            : this.records.botBest == 0 ? (this.tall > 0 ? "Tap Watch the bot" : "Press B") + " to see how far the original bot gets."
             : score > this.records.botBest ? "You beat the bot's best of " + this.records.botBest + "."
             : "The bot's best is " + this.records.botBest + ". Beat it?";
          this.coach = Coach.of(this.runner, this.pads);
@@ -722,6 +761,10 @@ final class RunnerPanel extends JPanel {
    @Override
    protected void paintComponent(Graphics g) {
       Graphics2D g2 = (Graphics2D) g;
+      if (this.tall > 0) {
+         this.paintUpright(g2);
+         return;
+      }
       if (this.shakeSteps > 0 && this.evolution == null && !reducedMotion()) {
          // A crash shakes the picture (only on screen: the bot's frame stays still).
          int a = (this.shakeSteps + 1) / 3;
@@ -736,7 +779,100 @@ final class RunnerPanel extends JPanel {
          this.paintScene(g2, this.blindfolded());
       }
       if (this.pads) {
-         this.paintPads(g2, this.darkness());
+         this.paintPads(g2, this.darkness(), HEIGHT, PADS);
+      }
+   }
+
+   /**
+    * A phone held upright (Upright): a band of sky with one player's game in close-up, its bottom on the band's, the
+    * score and the words over it at a size a phone can read; the other screens whole, in the band's middle. Under the
+    * band the buttons, then the thumb pads down to the bottom of the screen.
+    */
+   private void paintUpright(Graphics2D g) {
+      double dark = this.darkness();
+      AffineTransform whole = g.getTransform();
+      Shape clip = g.getClip();
+      g.clipRect(0, 0, Runner.WIDTH, Upright.BAND);
+      g.setColor(Sky.tint(PAPER, dark));
+      g.fillRect(0, 0, Runner.WIDTH, Upright.BAND);
+      if (this.shakeSteps > 0 && this.evolution == null && !reducedMotion()) {
+         int a = (this.shakeSteps + 1) / 3 * 2;
+         g.translate(this.shakeSteps % 2 == 0 ? a : -a, this.shakeSteps % 4 < 2 ? a / 2 : -a / 2);
+      }
+      AffineTransform band = g.getTransform();
+      if (this.closeUp()) {
+         double zoom = Upright.zoom(this.runner.speed());
+         g.translate(0, closeUpTop(zoom));
+         g.scale(zoom, zoom);
+         this.paintRun(g, this.blindfolded(), dark, false);
+         g.setTransform(band);
+         // The score, twice its size, its right end at the screen's.
+         g.scale(2, 2);
+         g.translate(-Runner.WIDTH / 2, 0);
+         this.paintScore(g, dark);
+         g.setTransform(band);
+         this.paintUprightMessage(g, dark);
+      } else {
+         g.translate(0, (Upright.BAND - STRIP) / 2);
+         g.clipRect(0, 0, Runner.WIDTH, STRIP);
+         this.paintGame(g, this.blindfolded());
+      }
+      g.setTransform(whole);
+      g.setClip(clip);
+      this.paintChips(g, dark);
+      this.paintPads(g, dark, Upright.PADS_TOP, this.tall - Upright.PADS_TOP);
+   }
+
+   /** The title and its lines over the close-up, the lines broken to fit, and the round arrow under them. */
+   private void paintUprightMessage(Graphics2D g, double dark) {
+      String[] message = this.message();
+      if (message == null) {
+         return;
+      }
+      Color ink = Sky.tint(INK, dark);
+      g.setColor(ink);
+      g.setFont(UP_TITLE);
+      centered(g, message[0], 96);
+      g.setFont(UP_TEXT);
+      g.setColor(Sky.tint(MUTED, dark));
+      int y = 104;
+      for (int i = 1; i < message.length; i++) {
+         for (String line : Upright.wrap(g.getFontMetrics(), message[i], Runner.WIDTH - 48)) {
+            y += 32;
+            centered(g, line, y);
+         }
+      }
+      if (this.canRestart()) {
+         AffineTransform at = g.getTransform();
+         g.translate(Runner.WIDTH / 2, y + 48);
+         g.scale(2, 2);
+         paintRestart(g, ink, 0, 0);
+         g.setTransform(at);
+      }
+   }
+
+   /** The upright phone's buttons: three to a row, each a finger wide, without the keys' letters. */
+   private void paintChips(Graphics2D g, double dark) {
+      Color paper = Sky.tint(PAPER, dark);
+      Color ink = Sky.tint(INK, dark);
+      Color muted = Sky.tint(MUTED, dark);
+      g.setColor(Sky.tint(STRIP_BG, dark));
+      g.fillRect(0, Upright.BAND, Runner.WIDTH, Upright.PADS_TOP - Upright.BAND);
+      List<String> labels = new ArrayList<>();
+      List<Integer> keys = new ArrayList<>();
+      this.chipsNow(labels, keys);
+      g.setFont(UP_CHIP);
+      FontMetrics fm = g.getFontMetrics();
+      this.chips.clear();
+      for (int i = 0; i < labels.size(); i++) {
+         int[] c = Upright.chip(i, labels.size());
+         this.chips.add(new int[] { c[0], c[1], c[2], c[3], keys.get(i) });
+         boolean lit = this.chipLit(keys.get(i));
+         g.setColor(lit ? ink : paper);
+         g.fillRoundRect(c[0], c[1], c[2], c[3], 20, 20);
+         g.setColor(lit ? paper : ink);
+         String label = Upright.label(labels.get(i));
+         g.drawString(label, c[0] + (c[2] - fm.stringWidth(label)) / 2, c[1] + c[3] / 2 + 9);
       }
    }
 
@@ -749,23 +885,25 @@ final class RunnerPanel extends JPanel {
     * The thumb pads under the game: DUCK on the left, JUMP on the right, filled while a finger holds one and, on your
     * first runs, while the mark under the ground is lit (with its TAP, HOLD or DUCK). In two players each is a player's jump.
     */
-   private void paintPads(Graphics2D g, double dark) {
+   private void paintPads(Graphics2D g, double dark, int top, int height) {
       Color paper = Sky.tint(PAPER, dark);
       Color ink = Sky.tint(INK, dark);
       Color muted = Sky.tint(MUTED, dark);
       g.setColor(Sky.tint(STRIP_BG, dark));
-      g.fillRect(0, HEIGHT, Runner.WIDTH, PADS);
+      g.fillRect(0, top, Runner.WIDTH, height);
+      // On the upright phone, where the pads are tall, their arrows and words are a quarter bigger.
+      double big = this.tall > 0 ? 1.25 : 1;
       if (this.evolution != null) {
-         g.setFont(PAD_TEXT);
+         g.setFont(this.tall > 0 ? UP_TEXT : PAD_TEXT);
          g.setColor(muted);
-         centered(g, "The bots are racing. Back to the game (E) is just above.", HEIGHT + PADS / 2);
+         centered(g, "The bots are racing. Back to the game" + (this.tall > 0 ? "" : " (E)") + " is just above.", top + height / 2);
          return;
       }
       Runner.State state = this.runner.state();
       int[] lit = this.guiding() && state == Runner.State.RUNNING ? this.guide() : null;
       int w = Runner.WIDTH / 2 - 18;
-      int y = HEIGHT + 6;
-      int h = PADS - 18;
+      int y = top + 6;
+      int h = height - 18;
       for (int need : new int[] { Ears.DUCK, Ears.JUMP }) {
          int x = need == Ears.DUCK ? 12 : Runner.WIDTH / 2 + 6;
          String word;
@@ -793,17 +931,21 @@ final class RunnerPanel extends JPanel {
          g.setStroke(new BasicStroke(2f));
          g.drawRoundRect(x, y, w, h, 28, 28);
          g.setStroke(new BasicStroke(1f));
-         int cx = x + w / 2;
+         // The arrow and the words, about the pad's middle.
+         AffineTransform at = g.getTransform();
+         g.translate(x + w / 2, y + h / 2);
+         g.scale(big, big);
          // An arrow: up for a jump, down for the duck.
-         int ay = y + 40;
+         int ay = -46;
          int dir = need == Ears.DUCK && this.duel == null ? 1 : -1;
          g.setColor(on ? paper : ink);
-         g.fillPolygon(new int[] { cx - 18, cx, cx + 18 }, new int[] { ay - dir * 10, ay + dir * 10, ay - dir * 10 }, 3);
+         g.fillPolygon(new int[] { -18, 0, 18 }, new int[] { ay - dir * 10, ay + dir * 10, ay - dir * 10 }, 3);
          g.setFont(PAD);
-         g.drawString(word, cx - g.getFontMetrics().stringWidth(word) / 2, y + 98);
+         g.drawString(word, -g.getFontMetrics().stringWidth(word) / 2, 12);
          g.setFont(PAD_TEXT);
          g.setColor(on ? paper : muted);
-         g.drawString(hint, cx - g.getFontMetrics().stringWidth(hint) / 2, y + 134);
+         g.drawString(hint, -g.getFontMetrics().stringWidth(hint) / 2, 48);
+         g.setTransform(at);
       }
    }
 
@@ -813,6 +955,12 @@ final class RunnerPanel extends JPanel {
    }
 
    private void paintScene(Graphics2D g, boolean blind) {
+      this.paintGame(g, blind);
+      this.paintStrip(g, this.darkness());
+   }
+
+   /** What is on screen above the strip: the evolution, a two-player race, the whole run in one picture, or the game. */
+   private void paintGame(Graphics2D g, boolean blind) {
       double dark = this.darkness();
       if (this.evolution != null) {
          EvolveView.paint(g, this.evolution, SPEEDS[this.speed]);
@@ -830,40 +978,48 @@ final class RunnerPanel extends JPanel {
       } else if (this.picture != null) {
          this.picture.paint(g);
       } else {
-         Runner replay = this.replayView();
-         paintWorld(g, replay != null ? replay : this.runner, this.sky, !blind);
-         if (replay == null) {
-            this.dust.paint(g, Sky.tint(DUST, dark), Sky.tint(PAPER, dark));
-         }
-         if (this.racing && !this.bot.isOn()) {
-            g.setFont(SCORE);
-            g.setColor(Sky.tint(MUTED, dark));
-            g.drawString("GHOST " + pad(this.records.ghost.score), 14, 24);
-         }
-         if (this.ears != Ears.Mode.OFF && !this.bot.isOn()) {
-            g.setFont(TINY);
-            g.setColor(Sky.tint(MUTED, dark));
-            g.drawString(this.ears == Ears.Mode.BLINDFOLD ? "BLINDFOLD: LISTEN" : "PLAYING BY EAR", 14, this.racing ? 40 : 24);
-         }
-         if (this.ghost != null && !this.bot.isOn() && replay == null) {
-            this.paintGhost(g, dark);
-         }
-         if (this.coach != null && this.runner.state() == Runner.State.CRASHED && !this.bot.isOn()) {
-            this.paintCoach(g, dark, replay);
-         }
-         if (this.guiding()) {
-            this.paintGuide(g, dark);
-         }
-         if (replay == null) {
-            paintDino(g, this.runner, Sky.tint(DINO, dark), Sky.tint(PAPER, dark));
-         }
+         this.paintRun(g, blind, dark, true);
+      }
+   }
+
+   /** One player's game. The score and the words between runs are left out unless words is set (the upright phone draws its own). */
+   private void paintRun(Graphics2D g, boolean blind, double dark, boolean words) {
+      Runner replay = this.replayView();
+      paintWorld(g, replay != null ? replay : this.runner, this.sky, !blind);
+      if (replay == null) {
+         this.dust.paint(g, Sky.tint(DUST, dark), Sky.tint(PAPER, dark));
+      }
+      if (this.racing && !this.bot.isOn()) {
+         g.setFont(SCORE);
+         g.setColor(Sky.tint(MUTED, dark));
+         g.drawString("GHOST " + pad(this.records.ghost.score), 14, 24);
+      }
+      if (this.ears != Ears.Mode.OFF && !this.bot.isOn()) {
+         g.setFont(TINY);
+         g.setColor(Sky.tint(MUTED, dark));
+         g.drawString(this.ears == Ears.Mode.BLINDFOLD ? "BLINDFOLD: LISTEN" : "PLAYING BY EAR", 14, this.racing ? 40 : 24);
+      }
+      if (this.ghost != null && !this.bot.isOn() && replay == null) {
+         this.paintGhost(g, dark);
+      }
+      if (this.coach != null && this.runner.state() == Runner.State.CRASHED && !this.bot.isOn()) {
+         this.paintCoach(g, dark, replay);
+      }
+      if (this.guiding()) {
+         this.paintGuide(g, dark);
+      }
+      if (replay == null) {
+         paintDino(g, this.runner, Sky.tint(DINO, dark), Sky.tint(PAPER, dark));
+      }
+      if (words) {
          this.paintScore(g, dark);
-         if (this.bot.isOn()) {
-            this.paintBot(g);
-         }
+      }
+      if (this.bot.isOn()) {
+         this.paintBot(g);
+      }
+      if (words) {
          this.paintMessage(g, dark);
       }
-      this.paintStrip(g, dark);
    }
 
    /** The strip along the bottom: what the keys do, and buttons a click or a tap presses. */
@@ -875,65 +1031,83 @@ final class RunnerPanel extends JPanel {
       g.fillRect(0, STRIP, Runner.WIDTH, HEIGHT - STRIP);
       g.setFont(SMALL);
       FontMetrics fm = g.getFontMetrics();
-      String help;
-      String[] labels;
-      int[] keys;
-      if (this.evolution != null) {
-         help = "The furthest five of each 20 go on and breed the next.";
-         labels = new String[] { "Speed " + SPEEDS[this.speed] + "x (F)",
-            System.nanoTime() < this.confirmUntil ? "Sure? N again" : "Start over (N)", "Back to the game (E)" };
-         keys = new int[] { KeyEvent.VK_F, KeyEvent.VK_N, KeyEvent.VK_E };
-      } else if (this.duel != null) {
-         help = "P1: W or Space, S   P2: ↑ and ↓";
-         labels = new String[] { this.sounds.isOn() ? "Sound on (M)" : "Sound off (M)", "One player (P)", "Evolve a bot (E)" };
-         keys = new int[] { KeyEvent.VK_M, KeyEvent.VK_P, KeyEvent.VK_E };
-      } else {
-         help = this.bot.isOn()
-            ? "B: bot off   Drag its red eye to change what it watches   X: put it back"
-            : "Space or ↑: jump (hold for higher)   ↓: duck   B: the original bot plays";
-         String ear = this.ears == Ears.Mode.OFF ? "By ear (L)" : this.ears == Ears.Mode.CUES ? "Beats on (L)" : "Blindfold (L)";
-         String whole = this.picture != null ? "Back (T)" : this.canPicture() ? "Whole run (T)" : null;
-         if (this.records.ghost == null && !this.racing) {
-            labels = new String[] { this.sounds.isOn() ? "Sound on (M)" : "Sound off (M)", ear, "Two players (P)", "Evolve a bot (E)" };
-            keys = new int[] { KeyEvent.VK_M, KeyEvent.VK_L, KeyEvent.VK_P, KeyEvent.VK_E };
-         } else {
-            help = this.bot.isOn() ? "B: bot off   Drag its red eye" : "Space or ↑: jump   ↓: duck";
-            labels = new String[] { this.sounds.isOn() ? "Sound on (M)" : "Sound off (M)", ear,
-               this.racing ? "New courses (G)" : "Race your ghost (G)", "Two players (P)", "Evolve a bot (E)" };
-            keys = new int[] { KeyEvent.VK_M, KeyEvent.VK_L, KeyEvent.VK_G, KeyEvent.VK_P, KeyEvent.VK_E };
-         }
-         if (whole != null) {
-            String[] l = new String[labels.length + 1];
-            int[] k = new int[keys.length + 1];
-            l[0] = whole;
-            k[0] = KeyEvent.VK_T;
-            System.arraycopy(labels, 0, l, 1, labels.length);
-            System.arraycopy(keys, 0, k, 1, keys.length);
-            labels = l;
-            keys = k;
-         }
-      }
+      List<String> labels = new ArrayList<>();
+      List<Integer> keys = new ArrayList<>();
+      String help = this.chipsNow(labels, keys);
       this.chips.clear();
       int x = Runner.WIDTH - 6;
-      for (int i = labels.length - 1; i >= 0; i--) {
-         int w = fm.stringWidth(labels[i]) + 16;
+      for (int i = labels.size() - 1; i >= 0; i--) {
+         int w = fm.stringWidth(labels.get(i)) + 16;
          x -= w;
-         this.chips.add(0, new int[] { x, w, keys[i] });
+         this.chips.add(0, new int[] { x, STRIP, w, HEIGHT - STRIP, keys.get(i) });
          x -= 6;
       }
-      for (int i = 0; i < labels.length; i++) {
+      for (int i = 0; i < labels.size(); i++) {
          int[] c = this.chips.get(i);
-         boolean main = keys[i] == KeyEvent.VK_E || keys[i] == KeyEvent.VK_G && this.racing || keys[i] == KeyEvent.VK_P && this.duel != null
-            || keys[i] == KeyEvent.VK_L && this.ears != Ears.Mode.OFF || keys[i] == KeyEvent.VK_T;
+         boolean main = this.chipLit(keys.get(i));
          g.setColor(main ? ink : paper);
-         g.fillRoundRect(c[0], STRIP + 3, c[1], HEIGHT - STRIP - 6, 8, 8);
+         g.fillRoundRect(c[0], STRIP + 3, c[2], HEIGHT - STRIP - 6, 8, 8);
          g.setColor(main ? paper : muted);
-         g.drawString(labels[i], c[0] + 8, STRIP + 16);
+         g.drawString(labels.get(i), c[0] + 8, STRIP + 16);
       }
       g.setColor(muted);
       if (fm.stringWidth(help) < x - 12) {
          g.drawString(help, 12, STRIP + 16);
       }
+   }
+
+   /**
+    * The buttons for what is on screen now, into labels and keys (a button presses its key); returns the strip's line of
+    * help. The upright phone, which has no keys, also gets a button for the bot, and Whole run comes last there so the
+    * others stay where they are when a run ends.
+    */
+   private String chipsNow(List<String> labels, List<Integer> keys) {
+      boolean up = this.tall > 0;
+      String sound = this.sounds.isOn() ? "Sound on (M)" : "Sound off (M)";
+      if (this.evolution != null) {
+         chip(labels, keys, "Speed " + SPEEDS[this.speed] + "x (F)", KeyEvent.VK_F);
+         chip(labels, keys, System.nanoTime() >= this.confirmUntil ? "Start over (N)" : up ? "Sure? Tap again" : "Sure? N again", KeyEvent.VK_N);
+         chip(labels, keys, "Back to the game (E)", KeyEvent.VK_E);
+         return "The furthest five of each 20 go on and breed the next.";
+      }
+      if (this.duel != null) {
+         chip(labels, keys, sound, KeyEvent.VK_M);
+         chip(labels, keys, "One player (P)", KeyEvent.VK_P);
+         chip(labels, keys, "Evolve a bot (E)", KeyEvent.VK_E);
+         return "P1: W or Space, S   P2: ↑ and ↓";
+      }
+      boolean ghost = this.records.ghost != null || this.racing;
+      String whole = this.picture != null ? "Back (T)" : this.canPicture() ? "Whole run (T)" : null;
+      if (whole != null && !up) {
+         chip(labels, keys, whole, KeyEvent.VK_T);
+      }
+      chip(labels, keys, sound, KeyEvent.VK_M);
+      chip(labels, keys, this.ears == Ears.Mode.OFF ? "By ear (L)" : this.ears == Ears.Mode.CUES ? "Beats on (L)" : "Blindfold (L)", KeyEvent.VK_L);
+      if (ghost) {
+         chip(labels, keys, this.racing ? "New courses (G)" : "Race your ghost (G)", KeyEvent.VK_G);
+      }
+      chip(labels, keys, "Two players (P)", KeyEvent.VK_P);
+      chip(labels, keys, "Evolve a bot (E)", KeyEvent.VK_E);
+      if (up) {
+         chip(labels, keys, this.bot.isOn() ? "Bot off (B)" : "Watch the bot (B)", KeyEvent.VK_B);
+         if (whole != null) {
+            chip(labels, keys, whole, KeyEvent.VK_T);
+         }
+      }
+      return this.bot.isOn()
+         ? ghost ? "B: bot off   Drag its red eye" : "B: bot off   Drag its red eye to change what it watches   X: put it back"
+         : ghost ? "Space or ↑: jump   ↓: duck" : "Space or ↑: jump (hold for higher)   ↓: duck   B: the original bot plays";
+   }
+
+   private static void chip(List<String> labels, List<Integer> keys, String label, int key) {
+      labels.add(label);
+      keys.add(key);
+   }
+
+   /** Whether key's button is drawn filled: the whole run, what is switched on, and the way into the evolution (on the upright phone only the way back). */
+   private boolean chipLit(int key) {
+      return key == KeyEvent.VK_E && (this.tall == 0 || this.evolution != null) || key == KeyEvent.VK_G && this.racing || key == KeyEvent.VK_P && this.duel != null
+         || key == KeyEvent.VK_L && this.ears != Ears.Mode.OFF || key == KeyEvent.VK_T || key == KeyEvent.VK_B && this.bot.isOn();
    }
 
    /** The background, the ground and the obstacles of runner's course, by day. */
@@ -1268,10 +1442,38 @@ final class RunnerPanel extends JPanel {
    }
 
    private void paintMessage(Graphics2D g, double dark) {
-      Runner.State state = this.runner.state();
-      if (state == Runner.State.RUNNING || this.duel != null && this.duel.running()) {
+      String[] message = this.message();
+      if (message == null) {
          return;
       }
+      Color ink = Sky.tint(INK, dark);
+      g.setColor(ink);
+      g.setFont(TITLE);
+      centered(g, message[0], 82);
+      g.setFont(TEXT);
+      g.setColor(Sky.tint(MUTED, dark));
+      for (int i = 1; i < message.length; i++) {
+         centered(g, message[i], 86 + i * 18);
+      }
+      if (this.canRestart()) {
+         paintRestart(g, ink, Runner.WIDTH / 2, 147);
+      }
+   }
+
+   /** Whether the round arrow shows: after a crash of your own, once Space (a click, a tap) runs again. */
+   private boolean canRestart() {
+      return this.runner.state() == Runner.State.CRASHED && !this.bot.isOn() && this.runner.idleSteps() >= RESTART_LOCK
+         && (this.duel == null || this.duel.p2.idleSteps() >= RESTART_LOCK);
+   }
+
+   /** The words over the game between runs, the title first and then its lines; null during a run. */
+   private String[] message() {
+      Runner.State state = this.runner.state();
+      if (state == Runner.State.RUNNING || this.duel != null && this.duel.running()) {
+         return null;
+      }
+      String orBot = this.tall > 0 ? "Or tap Watch the bot, and the original bot plays, watching one pixel."
+         : "Or press B and the original bot plays, watching one pixel.";
       String title = state != Runner.State.READY ? "G A M E   O V E R" : this.duel != null ? this.pads ? "Two players: tap your pad to run" : "Two players: Space, W or ↑ to run"
          : this.pads ? "Tap RUN to start" : "Space to run";
       String[] lines = state == Runner.State.READY && this.duel != null
@@ -1286,24 +1488,15 @@ final class RunnerPanel extends JPanel {
             "It runs beside you, jump for jump. Get further and you are the ghost." }
          : state == Runner.State.READY && this.guiding()
          ? new String[] { "Jump when a cactus reaches the mark under the ground: a quick tap, or hold on HOLD.",
-            "Or press B and the original bot plays, watching one pixel." }
+orBot }
          : state == Runner.State.READY
          ? new String[] { "Jump the cacti, duck the birds. Night falls every " + Sky.NIGHT_EVERY + ".",
-            "Or press B and the original bot plays, watching one pixel." }
+orBot }
          : this.crashLines;
-      Color ink = Sky.tint(INK, dark);
-      g.setColor(ink);
-      g.setFont(TITLE);
-      centered(g, title, 82);
-      g.setFont(TEXT);
-      g.setColor(Sky.tint(MUTED, dark));
-      for (int i = 0; i < lines.length; i++) {
-         centered(g, lines[i], 104 + i * 18);
-      }
-      if (state == Runner.State.CRASHED && !this.bot.isOn() && this.runner.idleSteps() >= RESTART_LOCK
-         && (this.duel == null || this.duel.p2.idleSteps() >= RESTART_LOCK)) {
-         paintRestart(g, ink, Runner.WIDTH / 2, 147);
-      }
+      String[] message = new String[lines.length + 1];
+      message[0] = title;
+      System.arraycopy(lines, 0, message, 1, lines.length);
+      return message;
    }
 
    /** A round arrow under GAME OVER: Space, a click or a tap runs again. */

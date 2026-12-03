@@ -490,6 +490,7 @@ public final class RunnerCheck {
       coachChecks();
       guideChecks();
       padChecks();
+      uprightChecks();
       landChecks();
       System.out.println("RunnerCheck passed (bot average " + total / 6 + ", evolved record " + ev.championScore()
          + ", ear player average " + earTotal / 40 + ", " + lateTotal / 40 + " when up to 2 steps late)");
@@ -741,7 +742,7 @@ public final class RunnerCheck {
       File file = File.createTempFile("dinogame", ".txt");
       file.delete();
       file.deleteOnExit();
-      RunnerPanel p = new RunnerPanel(Records.load(file), 1, Sounds.silent(false), true);
+      RunnerPanel p = new RunnerPanel(Records.load(file), 1, Sounds.silent(false), true, 0);
       int height = RunnerPanel.HEIGHT + RunnerPanel.PADS;
       assert p.getPreferredSize().height == height;
       p.setSize(Runner.WIDTH, height);
@@ -798,6 +799,146 @@ public final class RunnerCheck {
       assert p.duel().p1.isJumping() && !p.duel().p2.isJumping() : "the left pad is P1's jump";
       mouse(p, duckX, padY, false);
       System.out.println("pads: run, duck, jump, lit mark, run again and two players");
+   }
+
+   /**
+    * A phone held upright: the layout only on a screen tall enough; the close-up twice the game's size, pulling back to
+    * one and a half as the run speeds up; a tap on the close-up or JUMP jumps and DUCK ducks; the buttons, with one for
+    * the bot, turn things on, and Whole run comes last; the bot's eye is dragged where the camera shows it.
+    */
+   private static void uprightChecks() throws Exception {
+      int tall = Upright.height(390, 800);
+      assert tall == Runner.WIDTH * 800 / 390 && Upright.height(360, 640) > 0 : "a phone's screen, as wide as the game";
+      assert Upright.height(640, 520) == 0 && Upright.height(800, 390) == 0 && Upright.height(700, 1000) == 0 : "too low: pads under the game";
+      assert Upright.zoom(Runner.START_SPEED) == 2 && Math.abs(Upright.zoom(Runner.MAX_SPEED) - 1.5) < 1e-9;
+      assert Upright.zoom(8) < 2 && Upright.zoom(8) > Upright.zoom(11) : "the camera pulls back as the run speeds up";
+      // Play by ear's warning beat sounds BEAT steps before the mark: the obstacle is on screen by then, at every speed.
+      double lead = (Ears.markX(new Runner(1), Ears.JUMP) - Runner.DINO_X - 27) / Runner.START_SPEED + Ears.BEAT;
+      for (double speed = Runner.START_SPEED; speed <= Runner.MAX_SPEED; speed += 0.5) {
+         double warned = Runner.DINO_X + 27 + lead * speed;
+         assert warned < Runner.WIDTH / Upright.zoom(speed) : "at speed " + speed + " the warning comes at " + warned;
+      }
+      assert Upright.label("Race your ghost (G)").equals("Race your ghost") && Upright.label("Sure? Tap again").equals("Sure? Tap again");
+
+      File file = File.createTempFile("dinogame", ".txt");
+      file.delete();
+      file.deleteOnExit();
+      RunnerPanel p = new RunnerPanel(Records.load(file), 1, Sounds.silent(false), true, tall);
+      assert p.getPreferredSize().height == tall && p.getPreferredSize().width == Runner.WIDTH;
+      p.setSize(Runner.WIDTH, tall);
+      assert new RunnerPanel(Records.load(file), 1, Sounds.silent(false), false, tall).getPreferredSize().height == RunnerPanel.HEIGHT : "only with the pads";
+      Runner r = p.runner();
+      // The dinosaur is drawn twice its size: four times the pixels of the game at its own size.
+      BufferedImage own = new BufferedImage(Runner.WIDTH, RunnerPanel.HEIGHT, BufferedImage.TYPE_INT_RGB);
+      Graphics2D og = own.createGraphics();
+      RunnerPanel desk = panel(1, null);
+      desk.setSize(Runner.WIDTH, RunnerPanel.HEIGHT);
+      desk.paint(og);
+      og.dispose();
+      BufferedImage shot = uprightShot(p, tall);
+      int small = count(own, RunnerPanel.DINO.getRGB(), RunnerPanel.HEIGHT);
+      assert small > 300 && count(shot, RunnerPanel.DINO.getRGB(), Upright.BAND) == 4 * small : "the close-up is twice the size";
+      assert count(shot, RunnerPanel.DINO.getRGB(), tall) == 4 * small : "and nothing of the game is drawn under the band";
+      int[] at = p.world(2 * 100, Upright.BAND - 2 * (RunnerPanel.STRIP - 50));
+      assert at[0] == 100 && at[1] == 50 : "a point of the close-up in the game's pixels: " + at[0] + "," + at[1];
+
+      int padY = Upright.PADS_TOP + (tall - Upright.PADS_TOP) / 2;
+      int duckX = Runner.WIDTH / 4;
+      int jumpX = Runner.WIDTH * 3 / 4;
+      mouse(p, jumpX, padY, true);
+      assert r.state() == Runner.State.RUNNING : "RUN starts the run";
+      mouse(p, jumpX, padY, false);
+      while (r.isJumping()) {
+         p.step();
+      }
+      mouse(p, duckX, tall - 2, true);
+      p.step();
+      assert r.isDucking() : "DUCK ducks, down to the bottom of the screen";
+      mouse(p, duckX, tall - 2, false);
+      p.step();
+      mouse(p, 500, 300, true);
+      assert r.isJumping() : "a tap on the close-up jumps";
+      mouse(p, 500, 300, false);
+      while (r.isJumping()) {
+         p.step();
+      }
+
+      // The buttons: Sound, By ear, Two players, Evolve a bot and Watch the bot, three to a row.
+      uprightShot(p, tall);
+      int[] botChip = Upright.chip(4, 5);
+      assert botChip[1] >= Upright.BAND && botChip[1] + botChip[3] <= Upright.PADS_TOP && botChip[0] + botChip[2] <= Runner.WIDTH;
+      mouse(p, botChip[0] + 20, botChip[1] + 20, true);
+      mouse(p, botChip[0] + 20, botChip[1] + 20, false);
+      assert p.bot().isOn() && !r.isJumping() : "Watch the bot turns the bot on, and is not a jump";
+      // Its eye is dragged where the close-up shows it.
+      double zoom = Upright.zoom(r.speed());
+      int ex = (int) ((p.bot().x() + 5) * zoom);
+      int ey = (int) (Upright.BAND - (RunnerPanel.STRIP - p.bot().y() - 5) * zoom);
+      mouse(p, ex, ey, true);
+      java.awt.event.MouseEvent drag = new java.awt.event.MouseEvent(p, java.awt.event.MouseEvent.MOUSE_DRAGGED, 0, 0,
+         ex + 40, ey - 20, 1, false, java.awt.event.MouseEvent.BUTTON1);
+      int beforeX = p.bot().x();
+      int beforeY = p.bot().y();
+      for (java.awt.event.MouseMotionListener l : p.getMouseMotionListeners()) {
+         l.mouseDragged(drag);
+      }
+      mouse(p, ex + 40, ey - 20, false);
+      assert Math.abs(p.bot().x() - beforeX - 40 / zoom) < 2 && Math.abs(p.bot().y() - beforeY + 20 / zoom) < 2
+         : "the eye moved " + (p.bot().x() - beforeX) + "," + (p.bot().y() - beforeY);
+      uprightShot(p, tall);
+      mouse(p, botChip[0] + 20, botChip[1] + 20, true);
+      mouse(p, botChip[0] + 20, botChip[1] + 20, false);
+      assert !p.bot().isOn() : "Bot off";
+
+      // After a crash of your own Whole run joins as the last button, across the third row, and the others stay put.
+      RunnerPanel q = new RunnerPanel(Records.load(file), 1, Sounds.silent(false), true, tall);
+      q.setSize(Runner.WIDTH, tall);
+      mouse(q, jumpX, padY, true);
+      mouse(q, jumpX, padY, false);
+      run(q);
+      for (int i = 0; i < 30; i++) {
+         q.step();
+      }
+      BufferedImage crash = uprightShot(q, tall);
+      int[] wholeChip = Upright.chip(6, 7);   // a ghost was kept, so Race your ghost is there too
+      assert wholeChip[2] == Runner.WIDTH - 2 * wholeChip[0] && Upright.chip(4, 7)[0] == Upright.chip(4, 6)[0];
+      assert crash.getRGB(wholeChip[0] + 20, wholeChip[1] + 8) == RunnerPanel.INK.getRGB() : "Whole run is drawn filled";
+      mouse(q, wholeChip[0] + 300, wholeChip[1] + 20, true);
+      mouse(q, wholeChip[0] + 300, wholeChip[1] + 20, false);
+      assert q.picture() != null : "Whole run shows the run";
+      uprightShot(q, tall);
+      mouse(q, jumpX, padY, true);
+      mouse(q, jumpX, padY, false);
+      assert q.picture() == null && q.runner().state() == Runner.State.RUNNING : "RUN AGAIN closes it and runs";
+
+      // The words between runs are broken to fit the screen.
+      java.awt.FontMetrics fm = shot.createGraphics().getFontMetrics(new java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.PLAIN, 24));
+      String words = "Jump when a cactus reaches the mark under the ground: a quick tap, or hold on HOLD.";
+      List<String> lines = Upright.wrap(fm, words, 400);
+      assert lines.size() > 1 && String.join(" ", lines).equals(words);
+      for (String line : lines) {
+         assert fm.stringWidth(line) <= 400 : line;
+      }
+      System.out.println("upright phone: the close-up, its camera, the pads, the buttons, the bot's eye and the whole run");
+   }
+
+   private static BufferedImage uprightShot(RunnerPanel p, int tall) {
+      BufferedImage shot = new BufferedImage(Runner.WIDTH, tall, BufferedImage.TYPE_INT_RGB);
+      Graphics2D g = shot.createGraphics();
+      p.paint(g);
+      g.dispose();
+      return shot;
+   }
+
+   /** How many pixels of img's top rows are exactly rgb. */
+   private static int count(BufferedImage img, int rgb, int rows) {
+      int n = 0;
+      for (int y = 0; y < rows; y++) {
+         for (int x = 0; x < img.getWidth(); x++) {
+            n += img.getRGB(x, y) == rgb ? 1 : 0;
+         }
+      }
+      return n;
    }
 
    private static void mouse(RunnerPanel p, int x, int y, boolean down) {

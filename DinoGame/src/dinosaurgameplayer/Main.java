@@ -1,5 +1,6 @@
 package dinosaurgameplayer;
 
+import java.awt.Dimension;
 import java.awt.Toolkit;
 import java.io.File;
 import javax.swing.JFrame;
@@ -22,8 +23,11 @@ public final class Main extends JFrame {
       // Read after the window exists, so the browser build has put the saved file back.
       Records records = Records.load(new File(System.getProperty("user.home"), ".dinogame.txt"));
       // A screen narrower than the game (a phone held upright, in the browser) gets thumb pads under it.
-      boolean pads = Toolkit.getDefaultToolkit().getScreenSize().width < Runner.WIDTH + 24;
-      RunnerPanel panel = new RunnerPanel(records, System.nanoTime(), Sounds.open(records.sound), pads);
+      // A screen shaped like one fills it: the game in close-up, its buttons and the pads (Upright).
+      Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
+      boolean pads = screen.width < Runner.WIDTH + 24;
+      RunnerPanel panel = new RunnerPanel(records, System.nanoTime(), Sounds.open(records.sound), pads,
+         Upright.height(screen.width, screen.height));
       this.add(panel);
       this.pack();
       this.setLocationRelativeTo(null);
