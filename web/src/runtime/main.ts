@@ -89,6 +89,7 @@ import { init as exitRecap } from './exit-recap';
 import { init as titleScreen } from './title-screen';
 import { init as newBuild } from './new-build';
 import { init as awake } from './awake';
+import { init as launchNewer } from './launch-newer';
 
 // In the order boot.js ran them.
 skin();
@@ -128,4 +129,5 @@ keptKeys();
 exitRecap();
 newBuild();
 awake();
+launchNewer();
 titleScreen();   // last: the title screen it may open at once reads what the others set up (the passport, share)
