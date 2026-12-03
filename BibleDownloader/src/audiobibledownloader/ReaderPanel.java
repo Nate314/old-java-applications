@@ -106,6 +106,10 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
    private static final int BAR = 56;
    /** Below this width the book shows one page at a time. */
    private static final int TWO_PAGE_WIDTH = 700;
+   /** A screen narrower than this, held upright, is a phone: the reader takes all of it. */
+   static final int PHONE_WIDTH = 600;
+   /** A single page whose text is at least this tall has room for a second row under the contents. */
+   private static final int ROOMY_HEIGHT = 440;
    private static final int GLOW_MS = 2400;
    /** How far a dragged page must be turned to go over when let go. */
    static final double TURN_OVER = 0.2;
@@ -253,6 +257,17 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
       });
       this.open(shelf.book, shelf.chapter, false);
       this.greet();
+   }
+
+   /**
+    * The reader's size on a screen: at most 900 x 600 with room left around the window, or all of a phone held
+    * upright (in the browser, most of all as an app of its own), where the page is as tall as the screen.
+    */
+   static Dimension sizeFor(int screenWidth, int screenHeight) {
+      if (screenWidth < PHONE_WIDTH && screenHeight > screenWidth) {
+         return new Dimension(Math.max(340, screenWidth), Math.max(540, Math.min(screenHeight, screenWidth * 5 / 2)));
+      }
+      return new Dimension(Math.max(340, Math.min(900, screenWidth - 24)), Math.max(540, Math.min(600, screenHeight - 60)));
    }
 
    // ---- Reading and turning pages ----
@@ -1730,7 +1745,8 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
          this.bookList(g, text[1], "New Testament", nt, 2);
       } else {
          // One page: the toolbar has no room for Plan, so the contents lead to the reading plans.
-         Rectangle list = new Rectangle(text[0].x, text[0].y, text[0].width, text[0].height - 40);
+         boolean roomy = text[0].height >= ROOMY_HEIGHT;
+         Rectangle list = new Rectangle(text[0].x, text[0].y, text[0].width, text[0].height - (roomy ? 78 : 40));
          this.bookList(g, list, "Books", range(0, Books.IDS.length), 3);
          g.setFont(UI);
          String label = (this.shelf.plan != null ? "Your reading plan" : "Reading plans") + " \u203a";
@@ -1741,16 +1757,41 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
          Rectangle learning = new Rectangle(plans.x + plans.width + 8, plans.y, g.getFontMetrics().stringWidth(heart) + 30, 30);
          this.pill(g, learning, heart, PAPER_EDGE, INK);
          this.hits.add(new Hit(learning, this::showLearn, 0));
-         // Night pages too, shortened or left to D when the page is too narrow for it.
-         int room = list.x + list.width - (learning.x + learning.width + 8) - 30;
-         String light = this.shelf.night ? "Day pages" : "Night pages";
-         if (g.getFontMetrics().stringWidth(light) > room) {
-            light = this.shelf.night ? "Day" : "Night";
-         }
-         if (g.getFontMetrics().stringWidth(light) <= room) {
-            Rectangle lamp = new Rectangle(learning.x + learning.width + 8, plans.y, g.getFontMetrics().stringWidth(light) + 30, 30);
+         if (roomy) {
+            // A phone has no D, - or + key: night pages and the text size get a row of their own.
+            int y2 = plans.y + 38;
+            String light = this.shelf.night ? "Day pages" : "Night pages";
+            Rectangle lamp = new Rectangle(list.x, y2, g.getFontMetrics().stringWidth(light) + 30, 30);
             this.pill(g, lamp, light, PAPER_EDGE, INK);
             this.hits.add(new Hit(lamp, this::toggleNight, 0));
+            String[] sizes = {"A−", "A+"};
+            int x = lamp.x + lamp.width + 8;
+            for (int i = 0; i < 2; i++) {
+               int step = i == 0 ? -1 : 1;
+               boolean can = this.shelf.size + step >= 0 && this.shelf.size + step < Shelf.SIZES.length;
+               Rectangle size = new Rectangle(x, y2, g.getFontMetrics().stringWidth(sizes[i]) + 30, 30);
+               this.pill(g, size, sizes[i], can ? PAPER_EDGE : CHIP, can ? INK : MUTED);
+               if (can) {
+                  this.hits.add(new Hit(size, () -> {
+                     this.resize(step);
+                     // The contents look the same at every size, so say what changed.
+                     this.say("Text size " + (this.shelf.size + 1) + " of " + Shelf.SIZES.length);
+                  }, 0));
+               }
+               x += size.width + 8;
+            }
+         } else {
+            // Night pages too, shortened or left to D when the page is too narrow for it.
+            int room = list.x + list.width - (learning.x + learning.width + 8) - 30;
+            String light = this.shelf.night ? "Day pages" : "Night pages";
+            if (g.getFontMetrics().stringWidth(light) > room) {
+               light = this.shelf.night ? "Day" : "Night";
+            }
+            if (g.getFontMetrics().stringWidth(light) <= room) {
+               Rectangle lamp = new Rectangle(learning.x + learning.width + 8, plans.y, g.getFontMetrics().stringWidth(light) + 30, 30);
+               this.pill(g, lamp, light, PAPER_EDGE, INK);
+               this.hits.add(new Hit(lamp, this::toggleNight, 0));
+            }
          }
       }
       g.setFont(HEAD);
@@ -1793,6 +1834,10 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
             g.fillRect(r.x, r.y, r.width, r.height);
          }
          g.setFont(name);
+         // A long name (Song of Solomon, 2 Thessalonians) is set smaller rather than run into the next column.
+         while (g.getFont().getSize() > 10 && g.getFontMetrics().stringWidth(Books.NAMES[b]) > colW - 8) {
+            g.setFont(name.deriveFont(g.getFont().getSize() - 1f));
+         }
          g.setColor(b == this.shelf.book ? RUBRIC : INK);
          g.drawString(Books.NAMES[b], x, y + rowH - 7);
          int read = this.shelf.readCount(b);

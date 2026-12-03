@@ -410,6 +410,16 @@ public class ReaderCheck {
       check(html.contains("<h2>Genesis 1</h2>") && html.contains("<b>1</b> a &lt; b &amp; c"), "chapter html: " + html);
       check(!DownloadManager.chapterHtml(chapter, false).contains("<b>"), "verse numbers off");
       check(ReaderPanel.commas(1189).equals("1,189") && ReaderPanel.commas(42).equals("42"), "commas");
+
+      // The reader's size: a window with room around it on a desktop, all of a phone held upright.
+      check(ReaderPanel.sizeFor(1920, 1080).equals(new java.awt.Dimension(900, 600)), "a desktop screen: 900 x 600");
+      check(ReaderPanel.sizeFor(800, 600).equals(new java.awt.Dimension(776, 540)), "a small desktop keeps room around the window");
+      check(ReaderPanel.sizeFor(640, 400).equals(new java.awt.Dimension(616, 540)), "a phone on its side is not upright");
+      check(ReaderPanel.sizeFor(390, 800).equals(new java.awt.Dimension(390, 800)), "an upright phone: the whole screen");
+      check(ReaderPanel.sizeFor(360, 640).equals(new java.awt.Dimension(360, 640)), "a small upright phone: the whole screen");
+      check(ReaderPanel.sizeFor(320, 480).equals(new java.awt.Dimension(340, 540)), "never smaller than 340 x 540");
+      check(ReaderPanel.sizeFor(360, 2000).height == 900, "a page at most two and a half times as tall as wide");
+      check(ReaderPanel.sizeFor(600, 900).equals(new java.awt.Dimension(576, 600)), "600 px wide is not a phone");
       pageTurns();
       thumbIndex();
       bookDepth();
