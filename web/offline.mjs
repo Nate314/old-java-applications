@@ -1,5 +1,5 @@
 // An offline check of the built site in headless Chrome over the DevTools protocol, with Node's built-ins only (no
-// npm packages). It serves the site with serve.ps1 (the same headers a visitor gets) and walks four flows:
+// npm packages). It serves the site with serve.ps1 (the same headers a visitor gets) and walks five flows:
 //   0. the story, compare.html, then play.html (with an app and with none) and the lost page, each as the first page of a visit (no worker yet), then offline: each loads again;
 //   1. first visit, then offline: home, story, play.html, an app page and compare.html, visited once online, each load again with
 //      no connection; a mistyped address offline gets the lost page, a page not saved yet the worker's Offline page;
@@ -8,6 +8,8 @@
 //      hashed script and stylesheet renamed, every program marked 'B' and restamped), served in its place; a home page
 //      left open from build A must still open Find once B's worker takes it over, and the same pages offline must all
 //      run build B whole: B's runtime, B's program, only B's files.
+//   4. an installed app's launch (Minesweeper/index.html?embed&full as the top page) after a build that changed only
+//      that app's program: the launch runs the kept build, the next one the new program, and so does one offline.
 // Offline means no network for the page AND the service worker (each gets Network.emulateNetworkConditions), with
 // Chrome's HTTP cache cleared first, so answers can only come from the worker's cache. A page step fails on an
 // uncaught error, a console error, a failed or 4xx/5xx request, the worker's "Offline" page, no window after Play or
@@ -355,6 +357,27 @@ try {
   });
   await page('home (build B online)', 'index.html', home);
   await savedOffline('(build B, offline)', true);
+
+  // ---- flow 4: an installed app's launch ----
+  // An installed app opens <App>/index.html?embed&full as the top page, and the worker answers it from the device
+  // (sw.ts launched, catchUp). Build C changes only Minesweeper's program (restamped; sw.js stays as it is, so no new
+  // worker installs): it must not reach the launch under way, the next launch must run it, and offline it stays whole.
+  console.log("== an installed app's launch");
+  const LAUNCH = 'Minesweeper/index.html?embed&full';
+  const ran = want => check('that launch ran program ' + want, async () => { const p = JSON.parse(await js(BUILD)).p; return p === want ? '' : 'program ' + (p || 'A'); });
+  appendFileSync(join(siteB, 'Minesweeper/classes.js'), "\n;(self.__programs = self.__programs || []).push('C');\n");
+  execFileSync(process.execPath, [join(here, 'vite/stamp-programs.mjs'), siteB], { stdio: 'ignore' });
+  const stampC = (/classes\.js\?v=[^"]+/.exec(readFileSync(join(siteB, 'Minesweeper/index.html'), 'utf8')) || [''])[0];
+  const keptStamp = "caches.open('oldjava-v1').then(function (c) { return c.match(" + JSON.stringify(BASE + 'Minesweeper/index.html') + "); }).then(function (r) { return r ? r.text() : ''; }).then(function (t) { return (/classes\\.js\\?v=[^\"]+/.exec(t) || [''])[0]; })";
+  await page('launch, a changed program on the server', LAUNCH, { app: true });
+  await ran('B');
+  await check('the kept page caught up behind the launch', async () => await until(keptStamp + '.then(function (s) { return s === ' + JSON.stringify(stampC) + '; })', 20000) ? '' : 'kept page names ' + await js(keptStamp) + ', want ' + stampC);
+  await page('next launch', LAUNCH, { app: true });
+  await ran('B+C');
+  await setOffline(true);
+  await page('launch (offline)', LAUNCH, { app: true });
+  await ran('B+C');
+  await setOffline(false);
 } catch (e) {
   report('offline check ran', e.message, total);
 } finally {

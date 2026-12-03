@@ -14,6 +14,9 @@
 // Offline, an address that is none of the site's pages (PAGES, a mistyped link) gets the lost page (404.html, kept on
 // installing), so its search and short links still lead to the saved apps; a real page not saved yet gets offlinePage.
 // Preview clips are kept whole the first time one plays (or by Save all) and cut to the asked range offline.
+// An installed app's window (its manifest's start_url, <App>/index.html?embed&full, as the top page) starts from the
+// device: the kept page and what it asks for answer from the cache at once, and the network brings the next launch's
+// copies in behind it (launched, catchUp). Every other page stays network first.
 // Built by vite/pages.ts into the site root as sw.js (a service worker's scope is its own folder and below).
 import { CACHE, cacheKey, isProgram, pageNames } from './offline-files';
 declare const self: ServiceWorkerGlobalScope;
@@ -145,6 +148,30 @@ sw.addEventListener('message', e => {
   })));
 });
 
+// ---- an installed app's launch ----
+/** The address an installed app opens (appManifest's start_url in vite/pages.ts): the program alone, filling the window. */
+function startUrl(href: string): boolean {
+  const q = new URL(href).searchParams;
+  return q.has('embed') && q.has('full');
+}
+/** Whether a request is an installed app's launch, or comes from its window: the top page only, never an embed's frame. */
+function launched(e: FetchEvent): Promise<boolean> {
+  const r = e.request;
+  if (r.mode === 'navigate') return Promise.resolve(r.destination === 'document' && startUrl(r.url));
+  // the referrer first: it costs every other page's requests nothing
+  if (!r.referrer || !startUrl(r.referrer) || !e.clientId) return Promise.resolve(false);
+  return sw.clients.get(e.clientId).then(c => !!c && c.frameType === 'top-level', () => false);
+}
+/**
+ * Behind a launch answered from the cache: the server's copy is kept for the next launch. A page goes in only with
+ * everything it names (restage, as a new build's install does), so the next launch is whole too, also when a build
+ * changed only an app's program, which leaves sw.js as it was and so installs no new worker.
+ */
+function catchUp(request: Request, k: string, page: boolean): Promise<unknown> {
+  return (page ? caches.open(CACHE).then(cache => restage(cache, cache, new Request(k))) : fetch(request).then(r => keep(k, r, false)))
+    .catch(() => undefined);   // no connection: the kept copy stays
+}
+
 // ---- answering ----
 /** A kept clip cut to the request's Range: a video asks for its file in ranges (seeking, looping) and needs a 206. */
 function ranged(request: Request, whole: Response): Promise<Response> {
@@ -190,12 +217,17 @@ sw.addEventListener('fetch', e => {
   // A page is always checked with the server: one the HTTP cache kept (GitHub Pages lets it keep any file 10 minutes)
   // could name the hashed files of an older build, which this cache no longer has.
   const page = request.mode === 'navigate' || isPage(request.url);
-  e.respondWith((fixedName(new URL(k)) ? caches.match(k) : Promise.resolve(undefined)).then(hit => hit || fetch(request, page ? { cache: 'no-cache' } : undefined).then(response => {
-    e.waitUntil(keep(k, response.clone(), page));
-    return response;
-  }).catch(error => caches.match(k).then(hit => {
-    if (hit) return isClip(url) ? ranged(request, hit) : hit;
-    if (request.mode === 'navigate') return known(url) ? offlinePage() : lostPage();
-    throw error;
-  }))));
+  const fixed = fixedName(new URL(k));
+  e.respondWith(launched(e).then(launch => (fixed || launch ? caches.match(k) : Promise.resolve(undefined)).then(hit => {
+    if (hit && !fixed && isClip(url)) return ranged(request, hit);
+    if (hit && !fixed) e.waitUntil(catchUp(request, k, page));
+    return hit || fetch(request, page ? { cache: 'no-cache' } : undefined).then(response => {
+      e.waitUntil(keep(k, response.clone(), page));
+      return response;
+    }).catch(error => caches.match(k).then(hit => {
+      if (hit) return isClip(url) ? ranged(request, hit) : hit;
+      if (request.mode === 'navigate') return known(url) ? offlinePage() : lostPage();
+      throw error;
+    }));
+  })));
 });
