@@ -23,19 +23,29 @@ final class Shapes {
    private Shapes() {
    }
 
+   /** A window's rectangle that knows the ink of the cells it covers (see DrawPad), so a drawing keeps its paints. */
+   static final class Piece extends Rectangle {
+      final int ink;
+
+      Piece(int x, int y, int width, int height, int ink) {
+         super(x, y, width, height);
+         this.ink = ink;
+      }
+   }
+
    /**
     * The windows for a shape about size pixels across, centered on (centerX, centerY). A word (and the Clock,
     * whose word is the time) is size pixels tall, or less if that would make it wider than maxWidth. Draw is
-    * the drawing, a square grid of cells.
+    * the drawing, a square grid of cells, each 0 or its ink.
     */
-   static List<Rectangle> build(String shape, int size, String word, boolean[][] drawing, int centerX, int centerY, int maxWidth) {
+   static List<Rectangle> build(String shape, int size, String word, int[][] drawing, int centerX, int centerY, int maxWidth) {
       if (CIRCLE.equals(shape)) {
          return circle(size, centerX, centerY);
       }
       if (WORD.equals(shape) || CLOCK.equals(shape)) {
          return word(cleanWord(word), size, centerX, centerY, maxWidth);
       }
-      boolean[][] grid;
+      int[][] grid;
       int cell;
       int cells;
       if (DRAW.equals(shape)) {
@@ -45,12 +55,12 @@ final class Shapes {
       } else {
          cell = Math.max(2, size / CELLS);
          cells = Math.max(1, size / cell);
-         grid = new boolean[cells][cells];
+         grid = new int[cells][cells];
          for (int row = 0; row < cells; row++) {
             for (int column = 0; column < cells; column++) {
                double u = (column + 0.5) / cells * 2.0 - 1.0;
                double v = (row + 0.5) / cells * 2.0 - 1.0;
-               grid[row][column] = inside(shape, u, v);
+               grid[row][column] = inside(shape, u, v) ? 1 : 0;
             }
          }
       }
@@ -174,11 +184,11 @@ final class Shapes {
    private static List<Rectangle> word(String word, int size, int centerX, int centerY, int maxWidth) {
       int columns = Math.max(1, word.length() * (PixelFont.WIDTH + 1) - 1);
       int cell = Math.max(2, Math.min(size / PixelFont.HEIGHT, maxWidth / columns));
-      boolean[][] grid = new boolean[PixelFont.HEIGHT][columns];
+      int[][] grid = new int[PixelFont.HEIGHT][columns];
       for (int i = 0; i < word.length(); i++) {
          for (int row = 0; row < PixelFont.HEIGHT; row++) {
             for (int column = 0; column < PixelFont.WIDTH; column++) {
-               grid[row][i * (PixelFont.WIDTH + 1) + column] = PixelFont.lit(word.charAt(i), column, row);
+               grid[row][i * (PixelFont.WIDTH + 1) + column] = PixelFont.lit(word.charAt(i), column, row) ? 1 : 0;
             }
          }
       }
@@ -188,30 +198,31 @@ final class Shapes {
    }
 
    /**
-    * Covers the lit cells with upright strips, as few as a simple sweep finds: each column's runs of lit
-    * cells, with a run that repeats the one in the column before it joined to it. Strips side by side let
-    * the colors change from left to right.
+    * Covers the lit cells (not 0) with upright strips, as few as a simple sweep finds: each column's runs of
+    * cells in one ink, with a run that repeats the one in the column before it joined to it. Strips side by
+    * side let the colors change from left to right.
     */
-   private static List<Rectangle> merge(boolean[][] grid, int cell, int left, int top) {
-      List<Rectangle> done = new ArrayList<>();
-      List<Rectangle> open = new ArrayList<>();
+   private static List<Rectangle> merge(int[][] grid, int cell, int left, int top) {
+      List<Piece> done = new ArrayList<>();
+      List<Piece> open = new ArrayList<>();
       int rows = grid.length;
       int columns = rows == 0 ? 0 : grid[0].length;
       for (int column = 0; column < columns; column++) {
-         List<Rectangle> next = new ArrayList<>();
+         List<Piece> next = new ArrayList<>();
          int row = 0;
          while (row < rows) {
-            if (!grid[row][column]) {
+            int ink = grid[row][column];
+            if (ink == 0) {
                row++;
                continue;
             }
             int start = row;
-            while (row < rows && grid[row][column]) {
+            while (row < rows && grid[row][column] == ink) {
                row++;
             }
-            Rectangle before = null;
-            for (Rectangle r : open) {
-               if (r.y == start && r.height == row - start) {
+            Piece before = null;
+            for (Piece r : open) {
+               if (r.y == start && r.height == row - start && r.ink == ink) {
                   before = r;
                   break;
                }
@@ -221,7 +232,7 @@ final class Shapes {
                before.width++;
                next.add(before);
             } else {
-               next.add(new Rectangle(column, start, 1, row - start));
+               next.add(new Piece(column, start, 1, row - start, ink));
             }
          }
          done.addAll(open);
@@ -229,8 +240,8 @@ final class Shapes {
       }
       done.addAll(open);
       List<Rectangle> pieces = new ArrayList<>();
-      for (Rectangle r : done) {
-         pieces.add(new Rectangle(left + r.x * cell, top + r.y * cell, r.width * cell, r.height * cell));
+      for (Piece r : done) {
+         pieces.add(new Piece(left + r.x * cell, top + r.y * cell, r.width * cell, r.height * cell, r.ink));
       }
       return pieces;
    }

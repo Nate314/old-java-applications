@@ -43,8 +43,10 @@ public final class CircleCreatorWindow extends JFrame {
    private static final int HEIGHT = 203;
    /** The window with the drawing pad beside its controls, or (on a narrow screen) under them. */
    private static final int DRAW_WIDTH = 620;
-   private static final int DRAW_HEIGHT = 290;
-   private static final int DRAW_BELOW_HEIGHT = 461;
+   /** The room the row of inks over the pad takes. */
+   private static final int INK_ROW = 34;
+   private static final int DRAW_HEIGHT = 290 + INK_ROW;
+   private static final int DRAW_BELOW_HEIGHT = 461 + INK_ROW;
    /** About how many frames building a shape takes, whatever its window count. */
    private static final int BUILD_FRAMES = 45;
    /** Frames for one shape to turn into another, and for the drawing to follow the pen. */
@@ -91,10 +93,13 @@ public final class CircleCreatorWindow extends JFrame {
    /** True until the first shape is laid out: the size in the field is the saved one, perhaps from a roomier screen. */
    private boolean savedSize = true;
    private final JLabel status = new JLabel(" ");
-   private final DrawPad pad = new DrawPad(() -> {
+   private final DrawPad pad = new DrawPad(this::shade, () -> {
       this.stopPlaying();
       this.show(DRAW_FRAMES);
    });
+   /** The inks to draw in, over the pad: the chosen colors first, then each paint (see DrawPad). */
+   private final JButton[] inkButtons = new JButton[DrawPad.PAINTS.length - DrawPad.COLORS_INK];
+   private static final int INK_SIZE = 16;
    private final JButton mirrorButton = new JButton();
    private final JButton playButton = new JButton("Play");
    private final JLabel frameLabel = new JLabel();
@@ -233,6 +238,21 @@ public final class CircleCreatorWindow extends JFrame {
       JPanel panel = new JPanel(new BorderLayout());
       panel.add(shapeRow, BorderLayout.NORTH);
       panel.add(lower, BorderLayout.CENTER);
+      JPanel inkRow = new JPanel();
+      for (int i = 0; i < this.inkButtons.length; i++) {
+         int ink = DrawPad.COLORS_INK + i;
+         JButton button = new JButton();
+         button.setPreferredSize(new Dimension(INK_SIZE + 10, INK_SIZE + 8));
+         button.addActionListener(event -> {
+            this.pad.setInk(ink);
+            this.showInks();
+            this.status.setText(ink == DrawPad.COLORS_INK ? this.scheme + " colors: they change along the shape."
+               : DrawPad.INK_NAMES[ink] + " paint: draw on the pad. Press a " + DrawPad.INK_NAMES[ink].toLowerCase()
+                  + " square to rub it out.");
+         });
+         this.inkButtons[i] = button;
+         inkRow.add(button);
+      }
       this.showShapes();
 
       JButton clearButton = new JButton("Clear");
@@ -259,6 +279,7 @@ public final class CircleCreatorWindow extends JFrame {
       padButtons.add(editRow, BorderLayout.SOUTH);
       JPanel padHolder = new JPanel();
       padHolder.add(this.pad);
+      this.padPanel.add(inkRow, BorderLayout.NORTH);
       this.padPanel.add(padHolder, BorderLayout.CENTER);
       this.padPanel.add(padButtons, BorderLayout.SOUTH);
       JPanel controls = new JPanel(new BorderLayout());
@@ -512,6 +533,32 @@ public final class CircleCreatorWindow extends JFrame {
          this.colorButtons[i].setToolTipText(name + " colors" + (on ? " (showing)" : ""));
       }
       this.sizeSlider.repaint();   // its track is in the chosen colors
+      this.pad.repaint();          // and so are its cells drawn in them
+      this.showInks();
+   }
+
+   /**
+    * Draws each ink button's swatch: the chosen colors, then each paint. The ink being drawn with fills its
+    * button; the others are smaller.
+    */
+   private void showInks() {
+      for (int i = 0; i < this.inkButtons.length; i++) {
+         int ink = DrawPad.COLORS_INK + i;
+         boolean on = ink == this.pad.ink();
+         int inset = on ? 0 : 4;
+         BufferedImage image = new BufferedImage(INK_SIZE, INK_SIZE, BufferedImage.TYPE_INT_ARGB);
+         Graphics g = image.getGraphics();
+         for (int x = inset; x < INK_SIZE - inset; x++) {
+            g.setColor(ink == DrawPad.COLORS_INK ? this.shade(x / (INK_SIZE - 1.0)) : DrawPad.PAINTS[ink]);
+            g.fillRect(x, inset, 1, INK_SIZE - 2 * inset);
+         }
+         g.setColor(Color.GRAY);   // an edge, so black and white paint show on any skin's button
+         g.drawRect(inset, inset, INK_SIZE - 2 * inset - 1, INK_SIZE - 2 * inset - 1);
+         g.dispose();
+         this.inkButtons[i].setIcon(new ImageIcon(image));
+         String name = ink == DrawPad.COLORS_INK ? this.scheme + " colors ink" : DrawPad.INK_NAMES[ink] + " paint";
+         this.inkButtons[i].setToolTipText(on ? name + " (drawing with it)" : name);
+      }
    }
 
    /** Greyed, not see-through: the circle's slices overlap and would add up to full color. */
@@ -718,7 +765,10 @@ public final class CircleCreatorWindow extends JFrame {
       }
    }
 
-   /** Colors along the shape: the circle's slices by order (they share one center), the others from left to right. */
+   /**
+    * Colors along the shape: the circle's slices by order (they share one center), the others from left to right.
+    * A piece of a drawing in a paint is that paint.
+    */
    private List<Color> colors(List<Rectangle> pieces, String shape) {
       if (pieces.isEmpty()) {
          return Arrays.asList();
@@ -733,7 +783,8 @@ public final class CircleCreatorWindow extends JFrame {
       for (int i = 0; i < pieces.size(); i++) {
          Rectangle r = pieces.get(i);
          float t = byOrder ? i / (float)pieces.size() : (r.x + r.width / 2f - area.x) / Math.max(1, area.width);
-         colors.add(shade(scheme, t));
+         colors.add(r instanceof Shapes.Piece piece && piece.ink > DrawPad.COLORS_INK ? DrawPad.PAINTS[piece.ink]
+            : shade(scheme, t));
       }
       return colors;
    }
