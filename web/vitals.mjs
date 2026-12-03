@@ -5,7 +5,7 @@
 // up, the page and its service worker both) and 4x CPU. Per load it records FCP, LCP (and its element), CLS, total
 // blocking time from long tasks, the page's bytes and requests over the wire and, with -Tap <selector>, the INP of
 // one real mouse press at that element's centre. Each page loads -Runs times (3) and the median is printed.
-// Paired mode, -Before <site>: the same pages on a before build (served on -Port + 1) and the after build (-Site, on
+// Paired mode, -Before <site>: the same pages on a before build (served on -BeforePort, or -Port + 1 without it) and the after build (-Site, on
 // -Port), one load of each in turn (ABBA order, so a machine getting slower over the run counts against neither),
 // printed as before, after and the change. Each server gets one unmeasured load of each page first: serve.ps1's first
 // answers (PowerShell warming up) are slow enough to swing FCP by a second. Sound is off (--mute-audio, __shimSynth.noteOn stubbed, new AudioContexts
@@ -13,19 +13,21 @@
 // deleted afterwards, and the servers and Chrome are stopped by PID. Exits 1 when a page does not load.
 // Build first (mvn -f web/pom.xml package), then from the repo root:
 //   node web/vitals.mjs -Port 8275 -DebugPort 9475 -ProfileRoot C:\some\scratch -Pages index.html,Minesweeper/index.html   (no defaults for -Port, -DebugPort, -ProfileRoot)
-//   node web/vitals.mjs -Before C:\some\before\site -Site web/target/site -Pages story.html -Runs 5 ...
+//   node web/vitals.mjs -Before C:\some\before\site -Site web/target/site -BeforePort 8375 -Pages story.html -Runs 5 ...
 //   node web/vitals.mjs -Pages index.html -Tap "#gallery-filter" ...
 //   node web/vitals.mjs -Pages index.html -Budget lcp=1500,cls=0.1 ...   (exit 1 when a median is over its number)
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { connect, devtools, discard, kill, launch, options, serve, sleep, stubs, workFolder } from './harness.mjs';
 
-const opt = options('vitals', { Before: '', Pages: 'index.html', Runs: '3', Tap: '', Budget: '', Wait: '5000' },
-  '[-Before dir] [-Pages a.html,b/index.html] [-Runs n] [-Tap selector] [-Budget lcp=ms,cls=n,...] [-Wait ms] ');
+const opt = options('vitals', { Before: '', BeforePort: '', Pages: 'index.html', Runs: '3', Tap: '', Budget: '', Wait: '5000' },
+  '[-Before dir [-BeforePort n]] [-Pages a.html,b/index.html] [-Runs n] [-Tap selector] [-Budget lcp=ms,cls=n,...] [-Wait ms] ');
 const sites = (opt.Before ? [opt.Before, opt.Site] : [opt.Site]).map(d => resolve(d));
 for (const d of sites) if (!existsSync(join(d, 'index.html'))) { console.error('No built site in ' + d + '. Run: mvn -f web/pom.xml package'); process.exit(2); }
 const PAGES = opt.Pages.split(',').map(p => p.trim().replace(/^\//, '')).filter(Boolean), RUNS = Math.max(1, +opt.Runs);
-const PORT = +opt.Port, DEBUG = +opt.DebugPort, base = i => 'http://localhost:' + (PORT + sites.length - 1 - i) + '/';
+const PORT = +opt.Port, DEBUG = +opt.DebugPort,
+  ports = opt.Before ? [opt.BeforePort ? +opt.BeforePort : PORT + 1, PORT] : [PORT], base = i => 'http://localhost:' + ports[i] + '/';   // -BeforePort: a caller with a port plan (PORT + 1 may be another run's)
+if (opt.BeforePort && !(opt.Before && ports[0] > 0 && ports[0] !== PORT)) { console.error('-BeforePort goes with -Before, and is a port other than -Port.'); process.exit(2); }
 const work = workFolder(opt, 'vitals');
 const servers = [];
 
@@ -111,7 +113,7 @@ try {
     } finally { await send('Target.disposeBrowserContext', { browserContextId }).catch(() => { }); }
   }
 
-  for (let i = 0; i < sites.length; i++) servers.push(await serve(PORT + sites.length - 1 - i, sites[i]));
+  for (let i = 0; i < sites.length; i++) servers.push(await serve(ports[i], sites[i]));
   const t0 = Date.now();
   console.log('Phone 412x823 @2x, Slow 4G, 4x CPU, cold; ' + RUNS + ' run(s) per page' + (opt.Before ? ', before = ' + sites[0] + ', after = ' + sites[1] : ', ' + sites[0]));
   for (const path of PAGES) {
