@@ -5,6 +5,7 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Rectangle;
 import java.awt.Toolkit;
+import java.awt.datatransfer.StringSelection;
 import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -41,15 +42,29 @@ public class Main extends JFrame implements GroupBoard.Actions {
    /** Where the window was before Present filled the screen. */
    private Rectangle windowed;
 
+   /** The address of the page the app runs on, for the links Share sends (null on the desktop). */
+   private final String page;
+
    public Main(Boolean visibility) {
+      this(visibility, null, null);
+   }
+
+   /** With a round that came by link, the window shows that round alone, and saves nothing. */
+   Main(Boolean visibility, String page, Handout handout) {
+      this.page = page;
       this.setDefaultCloseOperation(3);
       this.setTitle("Group Creator");
       this.setResizable(false);
       // Read after the window exists, so the browser build has put the saved file back.
-      roster = Roster.load(new File(System.getProperty("user.home"), ".groupcreator-class.txt"));
+      roster = handout != null ? Roster.guest(handout)
+         : Roster.load(new File(System.getProperty("user.home"), ".groupcreator-class.txt"));
       board = new GroupBoard(roster.history, roster.picks, roster.rules, this);
       board.roles = roster.roles;
       board.work = roster.work;
+      if (handout != null) {
+         board.handout(handout.round);
+         inputs.setVisible(false);
+      }
 
       Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
       // A phone held upright (in the browser): the window takes the screen's width instead of being scaled down.
@@ -268,6 +283,24 @@ public class Main extends JFrame implements GroupBoard.Actions {
    }
 
    @Override
+   public void share() {
+      String text = Handout.message(page, roster.history.size(), roster.history.last(), roster.roles);
+      try {
+         Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text), null);
+         board.showNotice(page == null ? "Round " + roster.history.size() + " copied: paste the groups into a message to the class."
+            : "Round " + roster.history.size() + " copied with its link: paste it into a message, and everyone can find their name.");
+      } catch (RuntimeException ex) {
+         board.showMessage("Could not copy the groups.");   // headless, or the clipboard is busy
+      }
+   }
+
+   @Override
+   public void ownClass() {
+      new Main(true, page, null);
+      dispose();
+   }
+
+   @Override
    public void rulesChanged() {
       picksChanged();
    }
@@ -304,7 +337,20 @@ public class Main extends JFrame implements GroupBoard.Actions {
       }
    }
 
+   /**
+    * Arguments, all optional: a link (or its code) to a round someone shared, which is shown in place of the class kept
+    * here, and the address of the page the app runs on, for the links Share sends (the browser build passes its own
+    * address, which carries ?groups= when the page was opened from such a link).
+    */
    public static void main(String[] args) {
-      SwingUtilities.invokeLater(() -> new Main(true));
+      String page = null;
+      Handout handout = null;
+      for (String arg : args) {
+         page = Handout.pageOf(arg) != null ? Handout.pageOf(arg) : page;
+         handout = Handout.read(arg) != null ? Handout.read(arg) : handout;
+      }
+      String appPage = page;
+      Handout shared = handout;
+      SwingUtilities.invokeLater(() -> new Main(true, appPage, shared));
    }
 }

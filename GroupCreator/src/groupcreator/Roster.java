@@ -113,7 +113,23 @@ public final class Roster {
       return roster;
    }
 
+   /** A round that came by link, as a class of its own that is never saved (it must not replace the class kept here). */
+   static Roster guest(Handout handout) {
+      Roster roster = new Roster(null);
+      List<String> names = new ArrayList<>();
+      for (List<String> group : handout.groups) {
+         names.addAll(group);
+      }
+      roster.names = String.join(",", names);
+      roster.roles = handout.roles;
+      roster.history.add(handout.groups);
+      return roster;
+   }
+
    public void save() throws IOException {
+      if (file == null) {
+         return;
+      }
       try (Writer writer = new OutputStreamWriter(new FileOutputStream(file), "utf-8")) {
          writer.write(text());
       }

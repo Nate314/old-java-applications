@@ -103,6 +103,14 @@ public class GroupBoard extends JPanel {
 
       /** Present was turned on or off: the window gives the board the whole screen, or puts the inputs back. */
       void present(boolean on);
+
+      /** Share: copy the newest round, to send to the class. */
+      default void share() {
+      }
+
+      /** Leave a round that came by link for the class kept here. */
+      default void ownClass() {
+      }
    }
 
    private final class Button {
@@ -155,6 +163,12 @@ public class GroupBoard extends JPanel {
    /** How much the board is enlarged while presenting (mouse positions are divided by it). */
    private double scale = 1;
    private final Rectangle presentButton = new Rectangle();
+   private final Rectangle shareButton = new Rectangle();
+   /** The number of the round shown when it came by link (see {@link Handout}), or 0: it is only read, and nothing is saved. */
+   private int handoutRound;
+   private final List<Button> handoutButtons = new ArrayList<>();
+   /** The message is good news (a copy that worked), drawn green instead of red. */
+   private boolean messageGood;
    /** A board narrower than this (a phone held upright) wraps the header's line, the button bar, and stacks Pick someone and Roll call. */
    private static final int NARROW = 560;
    private boolean narrow;
@@ -309,6 +323,7 @@ public class GroupBoard extends JPanel {
          }
       });
       buttons.add(clear);
+      handoutButtons.add(new Button("Open my own class", 'm', actions::ownClass));
       workTick = new Timer(250, event -> {
          if (work.ring(System.currentTimeMillis())) {
             wheel.sound.chime();
@@ -415,6 +430,20 @@ public class GroupBoard extends JPanel {
    /** Shows a message (why groups could not be made) in place of the round's summary. */
    public void showMessage(String text) {
       message = text;
+      messageGood = false;
+      repaint();
+   }
+
+   /** Shows good news (the groups were copied) in place of the round's summary, until the next press. */
+   public void showNotice(String text) {
+      message = text;
+      messageGood = true;
+      repaint();
+   }
+
+   /** The round shown came by link as round {@code round}: it is read, not changed; call after showRound. */
+   public void handout(int round) {
+      handoutRound = round;
       repaint();
    }
 
@@ -542,7 +571,7 @@ public class GroupBoard extends JPanel {
    }
 
    private List<Button> buttons() {
-      return picking ? pickButtons : rollCall ? rollButtons : shownRound > 0 ? backButtons : groupButtons;
+      return handoutRound > 0 ? handoutButtons : picking ? pickButtons : rollCall ? rollButtons : shownRound > 0 ? backButtons : groupButtons;
    }
 
    /** Where the bar's buttons were laid out in the last paint (for NarrowCheck). */
@@ -579,6 +608,10 @@ public class GroupBoard extends JPanel {
       }
       if (presentable() && presentButton.contains(x, y)) {
          present(!presenting);
+         return;
+      }
+      if (shareButton.contains(x, y)) {
+         actions.share();
          return;
       }
       if (!presenting && y >= getHeight() - barHeight) {
@@ -635,6 +668,16 @@ public class GroupBoard extends JPanel {
       if (shownRound > 0) {
          return;   // an earlier round is only looked at; Use again deals it as a new round
       }
+      if (handoutRound > 0) {
+         // A round that came by link: a tap on a name finds its group, and nothing is swapped.
+         int[] mine = chipAt(x, y);
+         unpick();
+         if (mine != null) {
+            pickedGroup = mine[0];
+            pickedIndex = mine[1];
+         }
+         return;
+      }
       int[] at = chipAt(x, y);
       if (at == null) {
          unpick();
@@ -657,6 +700,15 @@ public class GroupBoard extends JPanel {
    }
 
    private void key(KeyEvent event) {
+      if (handoutRound > 0) {
+         // A round that came by link is only read: M opens the class kept here, Esc lets the found name go.
+         if (event.getKeyCode() == KeyEvent.VK_ESCAPE) {
+            unpick();
+         } else if (Character.toLowerCase(event.getKeyChar()) == 'm') {
+            actions.ownClass();
+         }
+         return;
+      }
       if (rollCall && rollCallKey(event)) {
          return;
       }
@@ -677,6 +729,10 @@ public class GroupBoard extends JPanel {
       char key = Character.toLowerCase(event.getKeyChar());
       if (key == 'f' && presentable()) {
          present(!presenting);
+         return;
+      }
+      if (key == 'g' && sharable()) {
+         actions.share();
          return;
       }
       if (key == '+' || key == '=' || key == '-') {
@@ -711,7 +767,12 @@ public class GroupBoard extends JPanel {
 
    /** Present is offered in Groups and Pick someone (not in the partner chart or the roll call). */
    private boolean presentable() {
-      return !rollCall && !chart;
+      return !rollCall && !chart && handoutRound == 0;
+   }
+
+   /** Share is offered for the newest round on its cards (not while presenting it, or looking back). */
+   private boolean sharable() {
+      return presentable() && !presenting && !picking && shownRound == 0 && !groups.isEmpty();
    }
 
    private void present(boolean on) {
@@ -813,7 +874,7 @@ public class GroupBoard extends JPanel {
          header = paintGroups(g, w, bottom);
       }
       if (message != null) {
-         header = new String[] {header[0], message, "error"};
+         header = new String[] {header[0], message, messageGood ? "fresh" : "error"};
       } else if (!picking && !rollCall && workButton.bounds.contains(mouseX, mouseY)) {
          header = new String[] {header[0], work.running() ? "W stops the work time. + and - (or the buttons by the clock) add or take a minute."
             : "Work time: a " + work.minutes + " minute countdown for the groups, shown on each Timer's tag. + and - change the length.", ""};
@@ -836,11 +897,18 @@ public class GroupBoard extends JPanel {
       if (presentable()) {
          right = paintPresentButton(g, right) - 10;
       }
+      shareButton.setBounds(0, 0, 0, 0);
+      // On a phone the running work clock takes the button's place (G still shares), so the title keeps some room.
+      if (sharable() && !(narrow && work.running())) {
+         right = paintPill(g, shareButton, "Share", "G", right) - 10;
+      }
       if (work.running()) {
          right = paintWorkClock(g, right) - 10;
       }
       int room = right - 16;
-      text(g, fit(g, header[0], TITLE, room), TITLE, INK, 16, 22);
+      // Beside two buttons on a phone, "Round 1: 12 names in 5 groups" is said shorter rather than cut off.
+      String title = width(g, header[0], TITLE) > room ? header[0].replace(" names in ", " in ") : header[0];
+      text(g, fit(g, title, TITLE, room), TITLE, INK, 16, 22);
       Color color = header[2].equals("fresh") ? FRESH : header[2].equals("again") ? AGAIN : header[2].equals("error") ? ERROR : MUTED;
       if (!narrow) {
          text(g, fit(g, header[1], TEXT, room), TEXT, color, 16, 41);
@@ -866,12 +934,18 @@ public class GroupBoard extends JPanel {
 
    /** The Present (or, while presenting, Back) button, ending at x = right. Returns its left edge. */
    private int paintPresentButton(Graphics2D g, int right) {
-      String label = presenting ? "Back" : "Present";
-      String key = presenting ? "Esc" : "F";
-      int bw = 10 + width(g, label, BOLD) + 8 + width(g, key, SMALL) + 10;
+      return paintPill(g, presentButton, presenting ? "Back" : "Present", presenting ? "Esc" : "F", right);
+   }
+
+   /**
+    * A header button with its key letter (left off on a narrow board, where two buttons would squeeze the title),
+    * ending at x = right; {@code bounds} is set to where it is. Returns its left edge.
+    */
+   private int paintPill(Graphics2D g, Rectangle bounds, String label, String key, int right) {
+      int bw = 10 + width(g, label, BOLD) + (narrow ? 0 : 8 + width(g, key, SMALL)) + 10;
       int x = right - bw;
-      presentButton.setBounds(x, 11, bw, 28);
-      boolean hover = presentButton.contains(mouseX, mouseY);
+      bounds.setBounds(x, 11, bw, 28);
+      boolean hover = bounds.contains(mouseX, mouseY);
       g.setColor(hover ? new Color(255, 250, 238) : Color.WHITE);
       g.fillRoundRect(x, 11, bw, 28, 14, 14);
       g.setColor(INK);
@@ -879,7 +953,9 @@ public class GroupBoard extends JPanel {
       g.drawRoundRect(x, 11, bw, 28, 14, 14);
       g.setStroke(new BasicStroke(1f));
       text(g, label, BOLD, INK, x + 10, 30);
-      text(g, key, SMALL, MUTED, x + bw - 10 - width(g, key, SMALL), 30);
+      if (!narrow) {
+         text(g, key, SMALL, MUTED, x + bw - 10 - width(g, key, SMALL), 30);
+      }
       return x;
    }
 
@@ -963,6 +1039,13 @@ public class GroupBoard extends JPanel {
          String size = groups.get(c).size() + (groups.get(c).size() == 1 ? " name" : " names");
          if (card.width >= 30 + width(g, "Group " + (c + 1), title) + width(g, size, small)) {
             text(g, size, small, Color.WHITE, card.x + card.width - 10 - width(g, size, small), baseline);
+         }
+         if (handoutRound > 0 && c == pickedGroup) {
+            // The found name's group, ringed.
+            g.setColor(INK);
+            g.setStroke(new BasicStroke(3f));
+            g.drawRoundRect(card.x - 2, card.y - 2, card.width + 4, card.height + 4, 16, 16);
+            g.setStroke(new BasicStroke(1f));
          }
          for (int k = 0; k < groups.get(c).size(); k++) {
             chips[c][k] = new Rectangle(card.x + 8, card.y + band + 6 + k * rowHeight, card.width - 16, rowHeight - 3);
@@ -1247,13 +1330,17 @@ public class GroupBoard extends JPanel {
 
    /** The header for the round shown, or for the name under the pointer or picked for a swap. */
    private String[] summary() {
-      int round = current();
+      int round = handoutRound > 0 ? handoutRound : current();
       int count = 0;
       for (List<String> group : groups) {
          count += group.size();
       }
       String title = "Round " + round + (shownRound > 0 ? " of " + history.size() : "") + ": " + count + (count == 1 ? " name" : " names") + " in " + groups.size()
          + (groups.size() == 1 ? " group" : " groups");
+      if (handoutRound > 0) {
+         return new String[] {title, pickedGroup < 0 ? "These groups came by link. Tap your name to find your group."
+            : found(pickedGroup, pickedIndex), pickedGroup < 0 ? "" : "fresh"};
+      }
       if (dragging) {
          return new String[] {title, dragLine(), ""};
       }
@@ -1286,7 +1373,7 @@ public class GroupBoard extends JPanel {
             + " apart. From the next round on, people also get partners they have not had yet.", "fresh"};
       }
       if (round == 1) {
-         return new String[] {title, "The first round is a plain shuffle. From the next one on, people get partners they have not had yet.", ""};
+         return new String[] {title, "The first round is a plain shuffle. Later rounds give people partners they have not had yet.", ""};
       }
       List<String[]> repeats = before.repeats(groups);
       if (repeats.isEmpty()) {
@@ -1298,6 +1385,16 @@ public class GroupBoard extends JPanel {
          ? "1 pair was together before (" + pair[0] + " and " + pair[1] + "), the fewest repeats found."
          : repeats.size() + " pairs were together before (marked), the fewest repeats found.";
       return new String[] {title, detail, "again"};
+   }
+
+   /** A round that came by link: where name k of group c is, with whom, and in which role. */
+   String found(int c, int k) {
+      List<String> others = new ArrayList<>(groups.get(c));
+      String name = others.remove(k);
+      int role = roles ? Roles.of(k, groups.get(c).size()) : -1;
+      String last = others.isEmpty() ? null : others.remove(others.size() - 1);
+      return name + " is in Group " + (c + 1) + (last == null ? " on their own" : " with " + (others.isEmpty() ? "" : String.join(", ", others) + " and ") + last)
+         + (role < 0 ? "." : ", as the " + Roles.NAMES[role] + ".");
    }
 
    /** The header's line while a name is dragged: what dropping it here would do. */
