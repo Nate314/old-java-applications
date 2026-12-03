@@ -9,6 +9,9 @@ import javax.swing.Timer;
 public class Main extends JFrame {
    static final File STATE_FILE = new File(System.getProperty("user.home", "."), ".clock.txt");
 
+   /** Whether the screen is a phone's (upright or on its side): the window fills it and the tabs sit at the bottom. */
+   boolean phone;
+
    ClockState state;
    final Chime chime = new Chime();
    /** The quarter chimes, on a bell of their own so the timer's alarm can cut them short. */
@@ -36,8 +39,16 @@ public class Main extends JFrame {
       this.clockPanel.addKeyListener(this.clockPanel.keys());
       // Square, a quarter of the screen wide as before, but at least big enough for the timer's buttons.
       java.awt.Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
-      int side = Math.min(Math.max(screen.width / 4, 380), Math.min(screen.width, screen.height));
-      this.setSize(side, side);
+      // Not when NathaNOS borrows the content pane for a window on its own desktop.
+      this.phone = visible && phone(screen.width, screen.height);
+      if (this.phone) {
+         // A phone, upright or on its side: the clock is the whole screen, as a phone's own clock is.
+         java.awt.Insets frame = this.getInsets();
+         this.setSize(screen.width + frame.left + frame.right, screen.height + frame.top + frame.bottom);
+      } else {
+         int side = Math.min(Math.max(screen.width / 4, 380), Math.min(screen.width, screen.height));
+         this.setSize(side, side);
+      }
       ClockTicker ticker = new ClockTicker(this);
       ticker.actionPerformed(null);
       // Ticks several times a second so the second hand sweeps smoothly.
@@ -45,6 +56,11 @@ public class Main extends JFrame {
       timer.setRepeats(true);
       timer.start();
       this.setVisible(visible);
+   }
+
+   /** A screen narrower than 600 pixels or shorter than 500 is a phone's. */
+   static boolean phone(int screenWidth, int screenHeight) {
+      return screenWidth < 600 || screenHeight < 500;
    }
 
    /** The title says what the timer is doing, so it shows on the taskbar (and in the browser tab). */
