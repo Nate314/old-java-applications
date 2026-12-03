@@ -20,6 +20,7 @@ import { clockFollows, clockOpen, clockPage } from './clock-follows';
 import { titleScreen } from './title-screen';
 import { preload } from './preload';
 import { overlay, runAgain } from './ui/overlay';
+import { launchDone, launching } from './title-launch';
 import { showConsole } from './system-out';
 import { playSound } from './sounds';
 import { fitBand, whenShown } from './toolbar-more';
@@ -102,7 +103,7 @@ export function init() {
       } catch (e) { return; }
       if (title) title.skip();
     }, { once: true });
-    var loading = !title && files.length ? overlay('Loading...') : null;
+    var loading = !title && files.length && !launching() ? overlay('Loading...') : null;   // an installed app's launch screen says it
     var shell = body.hasAttribute('data-shell') ? pretendWindows() : null;
     window.__shimExited = function (msg) {
       bringBack();   // the app closed in its own window: its exit screen shows on the page
@@ -114,6 +115,7 @@ export function init() {
     function start() {
       // TeaVM hands main's outcome to this callback. System.exit unwinds the calling thread with an error
       // (web.rt.Exit); from main itself (Windows, which has no window) that is the end of the program, not a crash.
+      launchDone();   // before main: it only watches for the first window, and a main that throws must not leave it up
       main(args, function (result) {
         if (result instanceof Error && !/System\.exit$/.test(String(result))) throw result;
       });
@@ -143,6 +145,7 @@ export function init() {
         // A visitor's download failed (a dropped or slow connection), so say so and offer a retry; a local
         // checkout that was never built gets the same box, with the build hint in the console.
         console.warn(programFile() + ' did not load. Building the site yourself? Run Maven first (see web/README.md).');
+        launchDone(true);
         overlay('This app did not finish downloading. Check your connection, then try again.', 'Try again');
         window.addEventListener('online', runAgain, { once: true });   // the connection came back: try by itself
         return;
