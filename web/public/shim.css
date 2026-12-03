@@ -853,6 +853,179 @@ canvas.paint.top {
   gap: 2px;
 }
 
+/* ---- An installed app's own menu (own-menu.tsx): a tab at the top edge of ?embed&full as the page itself ---- */
+.shim-appmenu-handle {
+  position: fixed;
+  top: env(safe-area-inset-top, 0px);
+  left: 50%;
+  z-index: 2000000000;
+  min-width: 72px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  translate: -50% 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The thin bar it rests as: white with a dark edge, so it reads on a light app and on a dark one. */
+.shim-appmenu-handle::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.8);
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.55);
+  translate: -50% 0;
+}
+
+/* Its name, over the bar: for the first seconds, and again under a pointer or the keyboard. */
+.shim-appmenu-handle span {
+  position: relative;
+  display: block;
+  padding: 0 14px;
+  border-radius: 0 0 10px 10px;
+  background: #170a2e;
+  color: #ffffff;
+  font: 600 12px/24px system-ui, -apple-system, "Segoe UI", sans-serif;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  animation: shim-appmenu-tell 5s forwards;
+}
+
+.shim-appmenu-handle:hover span,
+.shim-appmenu-handle:focus-visible span {
+  animation: none;
+}
+
+.shim-appmenu-handle:focus-visible {
+  outline: 2px solid var(--focus-ring, #3b82f6);
+  outline-offset: 1px;
+}
+
+@keyframes shim-appmenu-tell {
+  90% { opacity: 1; }
+  to { opacity: 0; }
+}
+
+.shim-appmenu .shim-drawer-head strong {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.shim-appmenu .shim-drawer-head img {
+  border-radius: 7px;
+}
+
+.shim-appmenu-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+}
+
+.shim-appmenu-body p {
+  margin: 0 0 6px;
+  line-height: 1.45;
+}
+
+.shim-appmenu-body .shim-appmenu-held {
+  opacity: 0.7;
+  font-size: 13px;
+}
+
+.shim-appmenu-acts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 14px 0 20px;
+}
+
+.shim-appmenu-acts button,
+.shim-appmenu-acts a {
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.shim-appmenu-acts .shim-appmenu-back {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--accent-ink, #ffffff);
+}
+
+.shim-appmenu-acts button:hover,
+.shim-appmenu-acts a:hover {
+  border-color: var(--accent);
+}
+
+.shim-appmenu-body h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.7;
+}
+
+.shim-appmenu-body ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+  gap: 12px 4px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.shim-appmenu-body li a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 2px;
+  border-radius: 10px;
+  color: inherit;
+  font-size: 11px;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.shim-appmenu-body li img {
+  border-radius: 12px;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.25);
+}
+
+.shim-appmenu-body li a:hover img {
+  transform: translateY(-2px);
+}
+
+.shim-appmenu-all {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.shim-appmenu-body a:focus-visible,
+.shim-appmenu-body button:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent));
+  outline-offset: 2px;
+}
+
 .shim-exit {
   width: min(560px, calc(100vw - 32px));
   padding: 20px 22px;
