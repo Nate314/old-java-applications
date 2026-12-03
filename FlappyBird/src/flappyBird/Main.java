@@ -1,6 +1,8 @@
 package flappyBird;
 
 import java.awt.Toolkit;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 
@@ -20,7 +22,20 @@ public class Main extends JFrame {
       gamePanel.setSize(this.getWidth(), this.getHeight());
       this.add(gamePanel);
       this.addKeyListener(gamePanel);
+      // A flight waits when the window loses the keyboard: another window or tab, a phone switching apps. Whichever
+      // of the two holds the keyboard hears it; focus moving between them (not temporary) is no reason to pause.
+      FocusAdapter away = new FocusAdapter() {
+         @Override
+         public void focusLost(FocusEvent event) {
+            if (event.isTemporary()) {
+               gamePanel.pause(true);
+            }
+         }
+      };
+      this.addFocusListener(away);
+      gamePanel.addFocusListener(away);
       this.setVisible(true);
+      this.requestFocusInWindow();
    }
 
    public static void main(String[] args) {
