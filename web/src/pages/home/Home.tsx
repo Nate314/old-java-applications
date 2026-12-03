@@ -14,6 +14,7 @@ import { ComeBack } from './ComeBack';
 import { MoreButton, MoreMenu, useMore } from './PlayerMore';
 import { Records } from './Records';
 import { HeroWall } from './HeroWall';
+import { AppGrid } from './AppGrid';
 import { Passport, played } from './Stamp';
 import { StampLanding } from './StampLanding';
 import * as P from './player';
@@ -326,6 +327,7 @@ export function Home() {
   return (
     <>
       <HeroWall />
+      <AppGrid />
       <ComeBack />
       {/* What to do first, in one row: the tour, and the story for those who want to know how. */}
       <div className="start">
