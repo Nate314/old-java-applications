@@ -1219,6 +1219,7 @@ canvas.paint.top {
 .shim-toast.shim-toast.stay {
   top: auto;
   bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--pad-h, 0px));
+  z-index: 2000000000;   /* under a panel's scrim: it lay over the open menu's Keep going and Share (own-menu.tsx) */
   animation-name: shim-toast-up;
 }
 
