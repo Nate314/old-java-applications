@@ -90,6 +90,7 @@ import { init as titleScreen } from './title-screen';
 import { init as newBuild } from './new-build';
 import { init as awake } from './awake';
 import { init as launchNewer } from './launch-newer';
+import { init as ownMenu } from './own-menu';
 
 // In the order boot.js ran them.
 skin();
@@ -130,4 +131,5 @@ exitRecap();
 newBuild();
 awake();
 launchNewer();
+ownMenu();
 titleScreen();   // last: the title screen it may open at once reads what the others set up (the passport, share)
