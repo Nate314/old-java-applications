@@ -2,9 +2,12 @@ package minesweeper;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.GridLayout;
+import java.awt.Insets;
 import java.awt.Point;
 import java.awt.Toolkit;
 import java.io.File;
@@ -44,8 +47,16 @@ public final class GameFrame extends JFrame {
    private static final int DRAG_SLOP = 8;
    /** Offsets meaning "center the board", for a new game or a fresh zoom. */
    private static final int CENTER = Integer.MIN_VALUE;
-   /** Height of the second row of buttons on a narrow screen. */
-   private static final int SECOND_ROW = 30;
+   /** A screen narrower or shorter than these is a phone's (upright or on its side), which the window fills. */
+   private static final int PHONE_WIDTH = 640;
+   private static final int PHONE_HEIGHT = 500;
+   /** On a phone on its side the buttons are a column this wide, right of the board. */
+   private static final int SIDE_BAR = 124;
+   /** Kept clear at the middle of a phone's top edge, where an installed app's Menu tab hangs: its height, and half its width. */
+   private static final int MENU_TAB = 24;
+   private static final int MENU_TAB_HALF = 44;
+   /** Height of a button on an upright phone. */
+   private static final int THUMB = 36;
    /** Zoom (Z), kept for the next game; null until the first window, which turns it on for a phone-sized screen. */
    private static Boolean zoom;
    public boolean gameOver = false;
@@ -63,8 +74,13 @@ public final class GameFrame extends JFrame {
    private final JPanel acrossBar = new JPanel();
    private final JPanel downBar = new JPanel();
    private JButton zoomButton;
-   /** A phone-sized screen: the buttons take two rows, so the window is no wider than the board. */
-   private final boolean narrow;
+   /** A phone-sized screen: the window is the whole screen, the board takes all the room the buttons leave. */
+   private final boolean phone;
+   /** A phone on its side: the buttons are a column beside the board; upright they are two rows under it. */
+   private final boolean sideways;
+   /** Flag (a phone's button): a tap plants a flag and a long press opens the tile, instead of the other way round. */
+   private boolean flagging;
+   private JButton flagButton;
    /** How far the zoomed board is dragged from its top left corner, in window pixels. */
    private int offsetX = CENTER;
    private int offsetY = CENTER;
@@ -81,8 +97,8 @@ public final class GameFrame extends JFrame {
    /** Tiles with an animation running, repainted every frame until they are done. */
    private final List<MineTile> animating = new ArrayList<>();
    private final Timer animation = new Timer(16, event -> this.animate());
+   /** A tile's side on a large screen's whole board (a phone's tiles are sized from the room the board gets). */
    private int tileWidth;
-   private int tileHeight;
    /** Null until the first reveal, so the first click is never a mine. */
    private String[][] grid;
    private final boolean[][] revealed;
@@ -147,33 +163,58 @@ public final class GameFrame extends JFrame {
       this.revealed = new boolean[this.rows][this.columns];
       this.flagged = new boolean[this.rows][this.columns];
       Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
-      this.narrow = screen.getWidth() < 640;
+      int screenWidth = (int)screen.getWidth();
+      int screenHeight = (int)screen.getHeight();
+      this.phone = screenWidth < PHONE_WIDTH || screenHeight < PHONE_HEIGHT;
+      this.sideways = this.phone && screenWidth > screenHeight;
       if (zoom == null) { // where a whole Classic board leaves tiles too small to tap
-         zoom = this.narrow;
+         zoom = this.phone;
       }
       int windowSize = (int)(screen.getHeight() * 3.0 / 4.0);
-      this.tileWidth = this.tileHeight = Math.max(16, (windowSize - BARS_HEIGHT - (this.narrow ? SECOND_ROW : 0)) / this.rows);
+      this.tileWidth = Math.max(16, (windowSize - BARS_HEIGHT) / this.rows);
       this.setDefaultCloseOperation(3);
       this.addKeyListener(new WindowMoveKeyListener(this));
-      this.add(this.levelBar(), BorderLayout.NORTH);
       JPanel scoreRow = new JPanel(new BorderLayout());
-      scoreRow.add(this.score, BorderLayout.CENTER);
+      scoreRow.add(this.score, this.sideways ? BorderLayout.WEST : BorderLayout.CENTER);
       scoreRow.add(this.actions, BorderLayout.EAST);
       JPanel lines = new JPanel(new BorderLayout());
-      this.hintAction.setFont(new Font("Dialog", Font.BOLD, 13));
-      this.hintReason.setFont(new Font("Dialog", Font.PLAIN, 13));
-      lines.add(scoreRow, BorderLayout.NORTH);
+      int lineSize = this.phone && !this.sideways ? 12 : 13; // an upright phone is narrower than the longest line at 13
+      this.hintAction.setFont(new Font("Dialog", Font.BOLD, lineSize));
+      this.hintReason.setFont(new Font("Dialog", Font.PLAIN, lineSize));
       lines.add(this.hintAction, BorderLayout.CENTER);
       lines.add(this.hintReason, BorderLayout.SOUTH);
-      this.add(lines, BorderLayout.SOUTH);
+      JPanel south = lines;
+      if (this.sideways) {
+         // The scoreboard left of the top edge's middle and a finished game's buttons right of it; the buttons a column.
+         this.score.setPreferredSize(new Dimension(screenWidth / 2 - MENU_TAB_HALF, this.score.getPreferredSize().height));
+         this.add(scoreRow, BorderLayout.NORTH);
+         this.add(this.levelBar(), BorderLayout.EAST);
+      } else if (this.phone) {
+         // Upright, everything to press is under the board, where a thumb is.
+         JPanel clear = new JPanel();
+         clear.setPreferredSize(new Dimension(0, MENU_TAB));
+         this.add(clear, BorderLayout.NORTH);
+         lines.add(scoreRow, BorderLayout.NORTH);
+         south = new JPanel(new BorderLayout());
+         south.add(lines, BorderLayout.NORTH);
+         south.add(this.levelBar(), BorderLayout.SOUTH);
+      } else {
+         this.add(this.levelBar(), BorderLayout.NORTH);
+         lines.add(scoreRow, BorderLayout.NORTH);
+      }
+      this.add(south, BorderLayout.SOUTH);
       this.showTip();
-      // Centered, for when the buttons or the status line are wider than a small board.
-      JPanel boardHolder = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
-      boardHolder.add(this.panel);
-      this.add(boardHolder, BorderLayout.CENTER);
+      if (this.phone) {
+         this.add(this.panel, BorderLayout.CENTER);
+      } else {
+         // Centered, for when the buttons or the status line are wider than a small board.
+         JPanel boardHolder = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
+         boardHolder.add(this.panel);
+         this.add(boardHolder, BorderLayout.CENTER);
+      }
       this.panel.setBackground(new Color(0, 0, 0, 0));
       this.panel.setLayout(null);
-      this.panel.setPreferredSize(new Dimension(this.rows * this.tileWidth, this.columns * this.tileHeight));
+      this.panel.setPreferredSize(new Dimension(this.rows * this.tileWidth, this.columns * this.tileWidth));
       this.field.setBackground(new Color(0, 0, 0, 0));
       this.panel.add(this.field);
       for (JPanel bar : new JPanel[]{this.acrossBar, this.downBar}) {
@@ -188,10 +229,16 @@ public final class GameFrame extends JFrame {
             this.tiles[row][column].setVisible(true);
          }
       }
-      this.layoutTiles();
 
       this.updateStatus();
-      this.pack();
+      if (this.phone) {
+         Insets frame = this.getInsets();
+         this.setSize(screenWidth + frame.left + frame.right, screenHeight + frame.top + frame.bottom);
+         this.validate(); // now, so the board knows the room it has
+      } else {
+         this.pack();
+      }
+      this.layoutTiles();
       if (location != null) {
          this.setLocation(location);
       }
@@ -208,12 +255,13 @@ public final class GameFrame extends JFrame {
    }
 
    /**
-    * One button per level; the current one is lit; then the game's own buttons, on a second row on a narrow screen.
-    * Not focusable, so the arrow keys keep moving the window.
+    * One button per level; the current one is lit; then the game's own buttons: on a second row on an upright phone,
+    * all in one column on a phone on its side. Not focusable, so the arrow keys keep moving the window.
     */
    private JPanel levelBar() {
-      JPanel levels = new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 4));
-      JPanel bar = this.narrow ? new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 4)) : levels;
+      boolean upright = this.phone && !this.sideways;
+      JPanel levels = new JPanel(this.sideways ? new GridLayout(0, 1, 0, 3) : new FlowLayout(FlowLayout.CENTER, 6, 4));
+      JPanel bar = upright ? new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 4)) : levels;
       for (Level choice : Level.values()) {
          JButton button = new JButton(choice.label);
          button.setFocusable(false);
@@ -251,8 +299,23 @@ public final class GameFrame extends JFrame {
       this.zoomButton.addActionListener(event -> this.toggleZoom());
       this.lightZoom();
       bar.add(this.zoomButton);
-      if (!this.narrow) {
+      if (this.phone) {
+         this.flagButton = new JButton("Flag");
+         this.flagButton.setFocusable(false);
+         this.flagButton.setToolTipText("A tap plants a flag, a long press opens the tile");
+         this.flagButton.addActionListener(event -> this.toggleFlagging());
+         bar.add(this.flagButton);
+      }
+      if (this.sideways) {
+         bar.setPreferredSize(new Dimension(SIDE_BAR, 0));
+      }
+      if (!upright) {
          return bar;
+      }
+      for (JPanel row : new JPanel[]{levels, bar}) { // tall enough for a thumb
+         for (Component button : row.getComponents()) {
+            button.setPreferredSize(new Dimension(button.getPreferredSize().width, THUMB));
+         }
       }
       JPanel rows = new JPanel(new BorderLayout());
       rows.add(levels, BorderLayout.NORTH);
@@ -592,30 +655,53 @@ public final class GameFrame extends JFrame {
    }
 
    private void lightZoom() {
-      this.zoomButton.setBackground(zoom ? SELECTED_LEVEL : this.plainButton);
-      this.zoomButton.setForeground(zoom ? Color.BLACK : this.plainText);
+      this.light(this.zoomButton, zoom);
    }
 
-   /** Places the tiles: the whole board, or zoomed, the dragged part of the bigger one with bars saying which part. */
+   private void light(JButton button, boolean on) {
+      button.setBackground(on ? SELECTED_LEVEL : this.plainButton);
+      button.setForeground(on ? Color.BLACK : this.plainText);
+   }
+
+   /** A phone's Flag button: while it is lit a tap plants a flag (and a long press opens). Off again in a new game. */
+   private void toggleFlagging() {
+      this.flagging = !this.flagging;
+      this.light(this.flagButton, this.flagging);
+   }
+
+   boolean isFlagging() {
+      return this.flagging;
+   }
+
+   /**
+    * Places the tiles: the whole board, or zoomed, the dragged part of the bigger one with bars saying which part. On a
+    * phone the room is whatever the screen leaves, not a square: zoomed, its short side shows 8 tiles and its long side
+    * as many as fit, and a board smaller than the room (one way or both) sits in the middle.
+    */
    private void layoutTiles() {
-      int board = this.rows * this.tileWidth;
       boolean zoomed = this.zoomed();
-      int view = zoomed ? board - GUTTER : board;
-      int size = zoomed ? view / ZOOM_TILES : this.tileWidth;
+      int gutter = zoomed ? GUTTER : 0;
+      int roomX = (this.phone ? this.panel.getWidth() : this.rows * this.tileWidth) - gutter;
+      int roomY = (this.phone ? this.panel.getHeight() : this.rows * this.tileWidth) - gutter;
+      int size = Math.min(roomX, roomY) / (zoomed ? ZOOM_TILES : this.rows);
       int content = size * this.rows;
-      this.offsetX = !zoomed ? 0 : clamp(this.offsetX == CENTER ? (content - view) / 2 : this.offsetX, content, view);
-      this.offsetY = !zoomed ? 0 : clamp(this.offsetY == CENTER ? (content - view) / 2 : this.offsetY, content, view);
-      this.field.setBounds(0, 0, view, view);
+      int viewX = Math.min(roomX, content);
+      int viewY = Math.min(roomY, content);
+      int left = (roomX - viewX) / 2;
+      int top = (roomY - viewY) / 2;
+      this.offsetX = clamp(this.offsetX == CENTER ? (content - viewX) / 2 : this.offsetX, content, viewX);
+      this.offsetY = clamp(this.offsetY == CENTER ? (content - viewY) / 2 : this.offsetY, content, viewY);
+      this.field.setBounds(left, top, viewX, viewY);
       for (int row = 0; row < this.rows; row++) {
          for (int column = 0; column < this.columns; column++) {
             this.tiles[row][column].setBounds(row * size - this.offsetX, column * size - this.offsetY, size, size);
          }
       }
-      this.acrossBar.setVisible(zoomed);
-      this.downBar.setVisible(zoomed);
-      if (zoomed) {
-         this.acrossBar.setBounds(this.offsetX * view / content, view + 2, view * view / content, GUTTER - 2);
-         this.downBar.setBounds(view + 2, this.offsetY * view / content, GUTTER - 2, view * view / content);
+      this.acrossBar.setVisible(content > viewX);
+      this.downBar.setVisible(content > viewY);
+      if (content > 0) {
+         this.acrossBar.setBounds(left + this.offsetX * viewX / content, top + viewY + 2, viewX * viewX / content, GUTTER - 2);
+         this.downBar.setBounds(left + viewX + 2, top + this.offsetY * viewY / content, GUTTER - 2, viewY * viewY / content);
       }
       this.panel.repaint();
    }
@@ -782,8 +868,7 @@ public final class GameFrame extends JFrame {
    /** O or the Odds button: shows or hides every hidden tile's chance of being a mine. Counts as a hint. */
    void toggleOdds() {
       this.showOdds = !this.showOdds;
-      this.oddsButton.setBackground(this.showOdds ? SELECTED_LEVEL : this.plainButton);
-      this.oddsButton.setForeground(this.showOdds ? Color.BLACK : this.plainText);
+      this.light(this.oddsButton, this.showOdds);
       this.clearHint();
       this.refreshOdds();
    }
@@ -893,6 +978,9 @@ public final class GameFrame extends JFrame {
    }
 
    private void setHintLines(String action, String reason) {
+      if (this.phone) { // a finger has the Flag button
+         reason = reason.replace("right click (or long press)", "press Flag, then tap").replace("right click or long press", "press Flag, then tap");
+      }
       this.hintAction.setText(action);
       this.hintReason.setText(reason);
    }
