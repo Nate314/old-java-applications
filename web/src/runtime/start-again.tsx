@@ -1,4 +1,4 @@
-import { floatToast } from './passport';
+import { CHROME, floatToast } from './passport';
 
 // ---- Start again: the one question an installed app asks ----
 // An app page that is the whole window (?embed&full) has two reasons to start again: its screen crossed the phone
@@ -8,10 +8,17 @@ import { floatToast } from './passport';
 // the toast's 9 seconds: a phone turned mid-game then stayed in the wrong layout, scaled, with nothing left to press.
 // Now there is one question for both reasons. It stays until it is answered, closed, or no longer true (the phone
 // was turned back), in a place of its own (shim.css .shim-toast.stay), so the site's other toasts leave it be.
+// That place is the bottom of the window, where four apps keep their controls (the piano's keys, Number Guess's
+// SUBMIT), so while the question is up the app is drawn above it (--ask-h, screen-floor.ts screenFloor).
 
 let touched = false;
-// mousedown, keydown: a controller's, the on-screen keys'
-['pointerdown', 'mousedown', 'keydown'].forEach(function (type) { addEventListener(type, function () { touched = true; }, true); });
+// mousedown, keydown: a controller's, the on-screen keys'. A press on the site's own parts (the menu tab and its
+// panel, this question) is no touch on the app.
+['pointerdown', 'mousedown', 'keydown'].forEach(function (type) {
+  addEventListener(type, function (e) {
+    if (!(e.target instanceof Element && e.target.closest(CHROME))) touched = true;
+  }, true);
+});
 
 /** Whether the visitor has pressed anything on this page since it loaded: from then on a restart could lose something. */
 export const wasTouched = () => touched;
@@ -23,6 +30,20 @@ type Why = 'shape' | 'newer';
 const why = new Set<Why>();
 
 let ask: ReturnType<typeof floatToast> | null = null;
+
+/** Keeps --ask-h at the height the question takes from the bottom of the window (0 once it is gone, however it went). */
+function keepRoom() {
+  const el = document.querySelector<HTMLElement>('.shim-toast.stay');
+  if (!el || !window.ResizeObserver) return;
+  const watch = new ResizeObserver(function () {
+    const up = el.isConnected;
+    if (!up) watch.disconnect();
+    // from 8 px above its top edge to the bottom of the window (its animation moves it, so not its drawn place)
+    document.documentElement.style.setProperty('--ask-h', (up ? Math.ceil(parseFloat(getComputedStyle(el).bottom) + el.offsetHeight + 8) : 0) + 'px');
+    dispatchEvent(new Event('shimfloor'));
+  });
+  watch.observe(el);
+}
 
 /** Says whether `reason` to start again holds now; the question on screen follows the reasons that do. */
 export function askRestart(reason: Why, on: boolean) {
@@ -39,4 +60,5 @@ export function askRestart(reason: Why, on: boolean) {
     null, function () {
       return <button type="button" className="shim-toast-go" onClick={restart}>{'Start again ›'}</button>;
     }, true);
+  keepRoom();
 }

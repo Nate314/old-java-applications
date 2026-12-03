@@ -179,7 +179,7 @@ function confetti() {
 // An app page is stamped by the first click or key press in the app itself (not in the site's own panels),
 // so the home page's player does not stamp Minesweeper just by loading it. A console program
 // (<body data-console>) has nothing to press: running it counts.
-const CHROME = '.shim-toolbar, .shim-drawer, .shim-share, .shim-scrim, .shim-overlay, .shim-toast, .shim-pad, .shim-title, .shim-source';
+export const CHROME = '.shim-appmenu-handle, .shim-toolbar, .shim-drawer, .shim-share, .shim-scrim, .shim-overlay, .shim-toast, .shim-pad, .shim-title, .shim-source';
 
 export function stampOnPlay() {
   var id = appId();

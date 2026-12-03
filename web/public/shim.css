@@ -854,6 +854,13 @@ canvas.paint.top {
 }
 
 /* ---- An installed app's own menu (own-menu.tsx): a tab at the top edge of ?embed&full as the page itself ---- */
+/* The tab has a strip of the window to itself: the app's screen (and a pretend Windows' shell) starts under it, so
+   the tab covers nothing the app draws and a press on it is never a press on the app. */
+:root[data-full="page"] #desktop,
+:root[data-full="page"] .shim-shell {
+  top: calc(env(safe-area-inset-top, 0px) + 24px);
+}
+
 .shim-appmenu-handle {
   position: fixed;
   top: env(safe-area-inset-top, 0px);
