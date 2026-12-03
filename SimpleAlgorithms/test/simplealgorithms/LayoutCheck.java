@@ -12,7 +12,7 @@ import java.lang.reflect.Method;
  * Self-check for the phone layout. Run with java -ea -Djava.awt.headless=true -Dsimplealgorithms.narrow=true: the
  * lab is 480 x 800, every tab can be picked by a click in its row, and on every page, in several states, nothing is
  * drawn outside the lab and the bar's buttons fit inside it without overlapping. Only the pages that take drags
- * (Hanoi, Square root, Pathfinding, Prints) listen for them, so on the others a swipe over an embedded lab scrolls the page around it.
+ * (Hanoi, Square root, Pathfinding, Prints, Draw) listen for them, so on the others a swipe over an embedded lab scrolls the page around it.
  */
 public class LayoutCheck {
 	private static final int SENTINEL = new Color(255, 0, 255).getRGB();
@@ -60,17 +60,32 @@ public class LayoutCheck {
 		}
 
 		// Other states: keys each page takes, a few presses each, checked after every press.
-		String[] keys = { "svsvbbbnoooo", "s-------++++++++ssbr", "nnnnnsss", "c++++++cp", "mamaaaaxs", "csssssssssscnnnnn", "?   w++++    ", "h" };
+		String[] keys = { "svsvbbbnoooodbbbbno dv", "s-------++++++++ssbr", "nnnnnsss", "c++++++cp", "mamaaaaxs", "csssssssssscnnnnn", "?   w++++    ", "h" };
 		for (int i = 0; i < pages.length; i++) {
 			show(lab, i);
 			for (char key : keys[i].toCharArray()) {
 				key(lab, key);
 				fits(lab, pages[i].title + " after " + key);
 				if (pages[i] == sort) {
-					check((lab.getMouseMotionListeners().length == 2) == sort.drags(), "Sorting race: listens for drags only in Prints");
+					check((lab.getMouseMotionListeners().length == 2) == sort.drags(), "Sorting race: listens for drags only in Prints and Draw");
 				}
 			}
 		}
+		// Sorting race, Draw: a press on its part of the switch opens it, a drag across the bars (and past their
+		// box) draws, the forecast fits, and Race runs the drawn numbers with the drag listener off again.
+		show(lab, 0);
+		press.invoke(lab, 276, 72 + 27);
+		check(sort.drags() && lab.getMouseMotionListeners().length == 2, "Sorting race: a press on Draw opens it");
+		fits(lab, "Sorting race, Draw");
+		press.invoke(lab, 30, 72 + 200);
+		for (int[] to : new int[][] { { 240, 400 }, { 600, 100 }, { -50, 900 } }) {
+			sort.drag(to[0], to[1]);
+			fits(lab, "Sorting race, drawn to " + to[0]);
+		}
+		sort.release();
+		key(lab, ' ');
+		check(!sort.drags() && lab.getMouseMotionListeners().length == 1, "Sorting race: Race leaves Draw");
+		fits(lab, "Sorting race, racing drawn numbers");
 		// Sine & cosine: a new term pulls the red curve over in a few ticks, fitting all the way, then the page rests.
 		show(lab, 3);
 		TaylorPage taylor = (TaylorPage) pages[3];
