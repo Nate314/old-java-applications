@@ -16,7 +16,7 @@ import { playSound } from './sounds';
 // The app called System.exit (for most apps: its window was closed). Offer it again, and three others: only on the
 // app's own page and in the home page's player, which swaps a pick in. Any other embed (play.html, ?embed&full on
 // someone's page, Side by side) put this one app there, so its frame does not offer others.
-function inHomePlayer() {
+export function inHomePlayer() {
   try { return window.parent !== window && !!window.parent.document.getElementById('player'); } catch (e) { return false; }   // another site's page
 }
 
