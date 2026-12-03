@@ -23,7 +23,10 @@ import javax.swing.Timer;
  */
 public final class PianoPanel extends JPanel {
    public static final int KEYS = 13;
-   /** The height of the falling (in a lesson) or rising (free play) notes over the keys (less on a panel under twice as tall). */
+   /**
+    * The height of the falling (in a lesson) or rising (free play) notes over the keys: less on a short panel (a
+    * phone on its side), more on a tall one (an upright phone), see keysTop.
+    */
    public static final int FALL = 120;
    /** The computer key that plays each key, in note order. */
    public static final String[] LETTERS = {"Z", "S", "X", "D", "C", "V", "G", "B", "H", "N", "J", "M", ","};
@@ -51,7 +54,7 @@ public final class PianoPanel extends JPanel {
    private static final Color PLAYED = new Color(110, 214, 140);
    private static final Color BAR_TEXT = new Color(16, 18, 28);
    private static final Color LANDING = new Color(255, 196, 60, 130);
-   /** How many beats of the song the falling notes show above the keys. */
+   /** How many beats of the song the falling notes show above the keys in FALL pixels (a taller space shows more, at the same scale). */
    private static final double BEATS_SHOWN = 4.5;
    private static final int MISS_MILLIS = 450;
    private static final Color CHORD_LINE = new Color(200, 170, 255, 70);
@@ -266,9 +269,22 @@ public final class PianoPanel extends JPanel {
       return false;
    }
 
-   /** Where the keys start: below the falling or rising notes, else (in the looper) at the top. */
+   /**
+    * Where the keys start: below the falling or rising notes, else (in the looper) at the top. A short panel keeps
+    * three fifths of itself for the keys. A tall one keeps its keys in shape, at most six times as long as they are
+    * wide, and gives the notes the rest, so an upright phone shows a tall waterfall of the song.
+    */
    int keysTop() {
-      return this.song == null && !this.rising ? 0 : Math.min(FALL, this.getHeight() / 2);
+      if (this.song == null && !this.rising) {
+         return 0;
+      }
+      int height = this.getHeight();
+      return Math.max(Math.min(FALL, height * 2 / 5), height - 6 * this.whiteWidth());
+   }
+
+   /** The beats the space over the keys shows: BEATS_SHOWN, and more where it is taller than FALL. */
+   private double beatsShown() {
+      return BEATS_SHOWN * Math.max(FALL, this.keysTop()) / FALL;
    }
 
    private static boolean still() {
@@ -294,7 +310,7 @@ public final class PianoPanel extends JPanel {
    }
 
    private double perMilli() {
-      return this.keysTop() / BEATS_SHOWN / BEAT_MILLIS;
+      return this.keysTop() / this.beatsShown() / BEAT_MILLIS;
    }
 
    private int whiteWidth() {
@@ -447,7 +463,7 @@ public final class PianoPanel extends JPanel {
       }
 
       double beat = this.shownBeat();
-      double perBeat = top / BEATS_SHOWN;
+      double perBeat = top / this.beatsShown();
       g.setFont(font);
       FontMetrics metrics = g.getFontMetrics();
       for (int note = 0; note < this.song.length(); note++) {

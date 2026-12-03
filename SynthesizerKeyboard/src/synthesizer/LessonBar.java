@@ -83,6 +83,8 @@ public final class LessonBar extends JPanel {
    public static final int LOOP_CLEAR = 6;
    public static final int LOOP_SONGS = 7;
    private static final String[] LOOP_KEYS = {"P", "Space", "-", "=", "K", "Bksp", "Del", "O"};
+   /** How many buttons a lesson has at the right of the strip (see lessonChipAt). */
+   private static final int LESSON_CHIPS = 3;
 
    public LessonBar(SongRecords records) {
       this.records = records;
@@ -130,6 +132,28 @@ public final class LessonBar extends JPanel {
       }
       int chip = (x - MARGIN) / this.loopChipWidth();
       return chip < LOOP_CHIPS ? chip : -1;
+   }
+
+   /**
+    * During a lesson, the button at a point, or -1: 0 Listen, 1 Restart and 2 Songs while the song is played, and
+    * after its last note 0 Again, 1 Next (Reply on a recorded tune) and 2 Songs. They do what L, R, T, Space and 0 do,
+    * for a mouse or a finger with no keyboard.
+    */
+   public int lessonChipAt(int x, int y) {
+      int left = this.lessonChipsLeft();
+      if (this.looper != null || this.recording || this.lesson == null || y < CHIP_TOP || y > HEIGHT - MARGIN || x < left) {
+         return -1;
+      }
+      int chip = (x - left) / this.lessonChipWidth();
+      return chip < LESSON_CHIPS ? chip : -1;
+   }
+
+   private int lessonChipWidth() {
+      return this.getWidth() < 420 ? 54 : 78;
+   }
+
+   private int lessonChipsLeft() {
+      return this.getWidth() - MARGIN - LESSON_CHIPS * this.lessonChipWidth();
    }
 
    private int loopChipWidth() {
@@ -241,7 +265,7 @@ public final class LessonBar extends JPanel {
          if (this.recorded == null) {
             this.paintLine(g, "Play the keys. Your timing sets the note lengths.");
          } else {
-            this.paintNotes(g, this.recorded, this.lastFitting(this.recorded), notes - 1, RECORD);
+            this.paintNotes(g, this.recorded, this.lastFitting(this.recorded), notes - 1, RECORD, this.getWidth() - MARGIN);
          }
       } else if (this.lesson == null && this.found != null) {
          this.header(g, "That's " + this.found.shortTitle() + "!", NEXT,
@@ -254,13 +278,16 @@ public final class LessonBar extends JPanel {
          this.header(g, this.lesson.song().title() + ": done!", TEXT,
             this.onTune() ? "R again   Space record a reply   0 free play" : "R again   T next song   0 free play");
          this.paintResult(g);
+         this.paintLessonChips(g);
       } else if (this.listenNote >= 0) {
          this.header(g, "Listening: " + this.lesson.song().title(), TEXT, "Press any piano key to play it yourself");
-         this.paintNotes(g, this.lesson.song(), Math.max(0, this.listenNote - 2), this.listenNote, LISTEN);
+         this.paintNotes(g, this.lesson.song(), Math.max(0, this.listenNote - 2), this.listenNote, LISTEN, this.lessonChipsLeft() - 4);
+         this.paintLessonChips(g);
       } else {
          this.header(g, this.lesson.song().title(), TEXT, "Note " + (this.lesson.position() + 1) + " of " + this.lesson.song().length()
             + "   misses " + this.lesson.misses() + "   L listen   R restart   A backing   0 free play");
-         this.paintNotes(g, this.lesson.song(), Math.max(0, this.lesson.position() - 2), this.lesson.position(), NEXT);
+         this.paintNotes(g, this.lesson.song(), Math.max(0, this.lesson.position() - 2), this.lesson.position(), NEXT, this.lessonChipsLeft() - 4);
+         this.paintLessonChips(g);
       }
    }
 
@@ -497,25 +524,51 @@ public final class LessonBar extends JPanel {
       for (int chip = 0; chip < LOOP_CHIPS; chip++) {
          int x = MARGIN + chip * chipWidth;
          boolean lit = chip == LOOP_RECORD && this.looper.taking() || chip == LOOP_PLAY && this.looper.playing();
-         g.setColor(lit ? (chip == LOOP_RECORD ? RECORD : PLAYED) : CHIP);
-         g.fillRoundRect(x + 2, CHIP_TOP, chipWidth - 4, chipHeight, 10, 10);
-         g.setFont(chipWidth < 64 ? SMALL_CHIP_FONT : CHIP_FONT);
-         FontMetrics metrics = g.getFontMetrics();
          String label = labels[chip];
-         if (metrics.stringWidth(label) > chipWidth - 8) {
+         if (g.getFontMetrics(chipFont(chipWidth)).stringWidth(label) > chipWidth - 8) {
             label = shorts[chip];
          }
-         g.setColor(chip == LOOP_RECORD && !lit && !loop.full() ? RECORD : TEXT);
-         g.drawString(label, x + (chipWidth - metrics.stringWidth(label)) / 2, CHIP_TOP + 20);
-         g.setFont(HELP);
-         metrics = g.getFontMetrics();
-         g.setColor(lit ? TEXT : SOFT);
          String key = chip == LOOP_SLOWER || chip == LOOP_FASTER ? LOOP_KEYS[chip] + "   " + loop.tempo() + " bpm" : LOOP_KEYS[chip];
-         if (metrics.stringWidth(key) > chipWidth - 6) {
+         if (g.getFontMetrics(HELP).stringWidth(key) > chipWidth - 6) {
             key = LOOP_KEYS[chip];
          }
-         g.drawString(key, x + (chipWidth - metrics.stringWidth(key)) / 2, CHIP_TOP + 40);
+         paintChip(g, x, chipWidth, chipHeight, lit ? (chip == LOOP_RECORD ? RECORD : PLAYED) : CHIP, label,
+            chip == LOOP_RECORD && !lit && !loop.full() ? RECORD : TEXT, key, lit ? TEXT : SOFT);
       }
+   }
+
+   /** A lesson's buttons at the right of the strip (see lessonChipAt), each with its key under its name; Listen is lit while it plays. */
+   private void paintLessonChips(Graphics2D g) {
+      boolean done = this.lesson.finished();
+      String[] labels = done ? new String[]{"Again", this.onTune() ? "Reply" : "Next", "Songs"} : new String[]{"Listen", "Restart", "Songs"};
+      String[] keys = done ? new String[]{"R", this.onTune() ? "Space" : "T", "0"} : new String[]{"L", "R", "0"};
+      int chipWidth = this.lessonChipWidth();
+      int chipHeight = HEIGHT - CHIP_TOP - MARGIN;
+      int left = this.lessonChipsLeft();
+      // Over whatever the result's lines put there on a narrow strip.
+      g.setColor(BACKGROUND);
+      g.fillRect(left - 4, CHIP_TOP, this.getWidth() - left + 4, HEIGHT - CHIP_TOP);
+      for (int chip = 0; chip < LESSON_CHIPS; chip++) {
+         boolean lit = chip == 0 && this.listenNote >= 0;
+         paintChip(g, left + chip * chipWidth, chipWidth, chipHeight, lit ? LISTEN : CHIP, labels[chip], lit ? BACKGROUND : TEXT, keys[chip],
+            lit ? BACKGROUND : SOFT);
+      }
+   }
+
+   private static Font chipFont(int chipWidth) {
+      return chipWidth < 64 ? SMALL_CHIP_FONT : CHIP_FONT;
+   }
+
+   /** One button of the strip: its name, and under it the key that does the same. */
+   private static void paintChip(Graphics2D g, int x, int chipWidth, int chipHeight, Color fill, String label, Color labelColor, String key, Color keyColor) {
+      g.setColor(fill);
+      g.fillRoundRect(x + 2, CHIP_TOP, chipWidth - 4, chipHeight, 10, 10);
+      g.setFont(chipFont(chipWidth));
+      g.setColor(labelColor);
+      g.drawString(label, x + (chipWidth - g.getFontMetrics().stringWidth(label)) / 2, CHIP_TOP + 20);
+      g.setFont(HELP);
+      g.setColor(keyColor);
+      g.drawString(key, x + (chipWidth - g.getFontMetrics().stringWidth(key)) / 2, CHIP_TOP + 40);
    }
 
    private static int noteWidth(Song song, int note) {
@@ -533,13 +586,13 @@ public final class LessonBar extends JPanel {
       return first;
    }
 
-   /** The song's notes from {@code first}, as many as fit; note {@code current} in {@code lit}. */
-   private void paintNotes(Graphics2D g, Song song, int first, int current, Color lit) {
+   /** The song's notes from {@code first}, as many as fit left of {@code right}; note {@code current} in {@code lit}. */
+   private void paintNotes(Graphics2D g, Song song, int first, int current, Color lit, int right) {
       int chipHeight = HEIGHT - CHIP_TOP - MARGIN;
       int x = MARGIN;
       for (int note = first; note < song.length(); note++) {
          int width = noteWidth(song, note);
-         if (x + width > this.getWidth() - MARGIN) {
+         if (x + width > right) {
             break;
          }
          boolean now = note == current;
@@ -559,23 +612,33 @@ public final class LessonBar extends JPanel {
       }
    }
 
+   /** The stars won and the misses, left of the lesson's buttons: smaller stars on a narrow strip, and only the lines that fit. */
    private void paintResult(Graphics2D g) {
       int stars = this.lesson.stars();
-      this.paintStars(g, MARGIN + 54, CHIP_TOP + 26, 16, stars);
+      int radius = this.getWidth() < 420 ? 12 : 16;
+      int textLeft = MARGIN + radius * 7 + 8;
+      int room = this.lessonChipsLeft() - 8 - textLeft;
+      this.paintStars(g, MARGIN + radius * 7 / 2, CHIP_TOP + 26, radius, stars);
       int misses = this.lesson.misses();
       g.setFont(HEADLINE);
       g.setColor(TEXT);
       String line = misses == 0 ? "No misses!" : misses == 1 ? "1 miss" : misses + " misses";
-      g.drawString(line, MARGIN + 120, CHIP_TOP + 22);
-      if (this.newBest && !this.onTune()) {
-         int lineWidth = g.getFontMetrics().stringWidth(line);
+      g.drawString(line, textLeft, CHIP_TOP + 22);
+      boolean best = this.newBest && !this.onTune();
+      int lineWidth = g.getFontMetrics().stringWidth(line);
+      boolean beside = best && lineWidth + 16 + g.getFontMetrics().stringWidth("New best!") <= room;
+      if (beside) {
          g.setColor(NEXT);
-         g.drawString("New best!", MARGIN + 136 + lineWidth, CHIP_TOP + 22);
+         g.drawString("New best!", textLeft + 16 + lineWidth, CHIP_TOP + 22);
       }
       g.setFont(HELP);
-      g.setColor(SOFT);
-      g.drawString(this.onTune() ? "Now record a reply: press Space."
-         : stars == 3 ? "Perfect. Try another song." : "Three stars for no misses. Press R to try again.", MARGIN + 120, CHIP_TOP + 42);
+      g.setColor(best && !beside ? NEXT : SOFT);
+      // With no room beside the misses, "New best!" takes the second line.
+      String help = best && !beside ? "New best!" : this.onTune() ? "Now record a reply: press Space."
+         : stars == 3 ? "Perfect. Try another song." : "Three stars for no misses. Press R to try again.";
+      if (g.getFontMetrics().stringWidth(help) <= room) {
+         g.drawString(help, textLeft, CHIP_TOP + 42);
+      }
    }
 
    /** Three stars centred on (centerX, centerY), the first {@code lit} of them gold. */
