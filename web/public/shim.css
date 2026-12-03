@@ -1041,6 +1041,18 @@ canvas.paint.top {
   from { transform: translate(-50%, -30px) scale(0.9); opacity: 0; }
 }
 
+/* A question that waits for its answer (start-again.tsx): at the bottom, above the frame's controller, so the
+   toasts that come and go at the top never meet it. */
+.shim-toast.shim-toast.stay {
+  top: auto;
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--pad-h, 0px));
+  animation-name: shim-toast-up;
+}
+
+@keyframes shim-toast-up {
+  from { transform: translate(-50%, 30px) scale(0.9); opacity: 0; }
+}
+
 /* The thumbnail in a round seal, pressed in like a rubber stamp. */
 .shim-toast-seal {
   flex: none;
