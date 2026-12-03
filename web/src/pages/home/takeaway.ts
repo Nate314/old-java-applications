@@ -9,7 +9,8 @@ import { H, draw } from './model';
 const total = APPS.length;
 const take = H.take;
 
-function installed() {
+/** Opened from its own icon, in a window of its own. */
+export function installed() {
   return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 }
 function showInstall() {
