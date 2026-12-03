@@ -94,6 +94,10 @@ public final class GamePanel extends JPanel implements KeyListener {
    /** Whether the run just ended set a new best score, or today's best run, for the scoreboard's NEW tags. */
    private boolean newBest;
    private boolean newToday;
+   /** Game steps left of the count (3, 2, 1) a resumed flight starts with ({@link Pause}); 0 when none is on. */
+   private int countdown;
+   /** The game paused itself because its window lost the keyboard (another tab or app), for the pause screen's line. */
+   private boolean away;
 
    /**
     * A picture from the classpath (a jar of the app), or else from the folder the game is started in (as in the
@@ -121,6 +125,27 @@ public final class GamePanel extends JPanel implements KeyListener {
             }
             int x = event.getX();
             int y = event.getY();
+            if (GamePanel.this.paused) {
+               int row = overHit(GamePanel.this.pauseButtons(), x, y);
+               if (row == TITLE_BUTTON) {
+                  GamePanel.this.reset();
+               } else if (row == SOUND_BUTTON) {
+                  GamePanel.this.sounds.toggle();
+               } else {
+                  GamePanel.this.resume();
+               }
+               return;
+            }
+            if (Pause.in(Pause.corner(Main.FRAME_WIDTH, Main.FRAME_HEIGHT), x, y)) {
+               if (GamePanel.this.state == PLAYING) {
+                  GamePanel.this.pause(false);
+                  return;
+               }
+               if (GamePanel.this.state == READY || GamePanel.this.state == GAME_OVER) {
+                  GamePanel.this.toggleSound();
+                  return;
+               }
+            }
             int over = GamePanel.this.state == GAME_OVER && GamePanel.this.settled() ? overHit(GamePanel.this.overButtons(), x, y) : -1;
             if (over == REWIND_BUTTON) {
                GamePanel.this.startRewind();
@@ -138,6 +163,13 @@ public final class GamePanel extends JPanel implements KeyListener {
 
    /** Space, a click or a tap: start, flap, or (once the game over screen has settled) fly again on the same course. */
    private void press() {
+      if (this.paused) {
+         this.resume();
+         return;
+      }
+      if (this.countdown > 0) {
+         return;   // the count is the time to get a thumb ready: a flap waits for it
+      }
       if (this.state == GAME_OVER) {
          if (!this.settled()) {
             return;
@@ -153,6 +185,31 @@ public final class GamePanel extends JPanel implements KeyListener {
          this.sounds.flap();
          this.puff(5, new Color(255, 255, 255), Bird.HEIGHT / 10.0F);
       }
+   }
+
+   /**
+    * P, the corner button, or (away) the window losing the keyboard: the flight waits. Only a flight pauses; the
+    * other screens already wait.
+    */
+   void pause(boolean away) {
+      if (this.state == PLAYING && !this.paused) {
+         this.paused = true;
+         this.away = away;
+         this.countdown = 0;
+      }
+   }
+
+   /** P, Space, a click or a tap on the pause screen: the flight goes on after a count of 3, 2, 1. */
+   private void resume() {
+      this.paused = false;
+      this.countdown = (int)(this.stepsPerSecond * Pause.COUNT_SECONDS);
+      this.sounds.count();
+   }
+
+   /** M, or the corner button on the title and game over screens. */
+   private void toggleSound() {
+      this.notice = this.sounds.toggle() ? "Sound on" : "Sound off";
+      this.noticeSteps = (int)this.stepsPerSecond;
    }
 
    /** A click or tap on the title card: a course tile picks that course (the chosen one starts it), the switch turns the guide. */
@@ -237,6 +294,14 @@ public final class GamePanel extends JPanel implements KeyListener {
          this.noticeSteps--;
       }
       if (this.paused) {
+         return;
+      }
+      if (this.countdown > 0) {
+         int before = Pause.count(this.countdown, this.stepsPerSecond);
+         this.countdown--;
+         if (this.countdown > 0 && Pause.count(this.countdown, this.stepsPerSecond) < before) {
+            this.sounds.count();
+         }
          return;
       }
 
@@ -490,7 +555,12 @@ public final class GamePanel extends JPanel implements KeyListener {
 
       if (this.noticeSteps > 0) {
          int noticeX = (Main.FRAME_WIDTH - fitFont(g2, this.notice, Main.FRAME_HEIGHT / 18, Main.FRAME_WIDTH * 19 / 20)) / 2;
-         int noticeY = flying ? Main.FRAME_HEIGHT / 4 : Main.FRAME_HEIGHT / 8;
+         // On the title screen it sits under the corner button, over the name; on the game over screen, over "Game Over".
+         int noticeY = flying ? Main.FRAME_HEIGHT / 4 : this.state == READY ? Main.FRAME_HEIGHT / 6 : Main.FRAME_HEIGHT / 8;
+         if (this.state == GAME_OVER) {
+            int[] layout = this.scoreboardLayout();
+            noticeY = Math.min(noticeY, layout[6] - layout[0] * 2);
+         }
          g2.setColor(new Color(0, 0, 0, 140));
          g2.drawString(this.notice, noticeX + 2, noticeY + 2);
          g2.setColor(new Color(255, 220, 60));
@@ -507,7 +577,12 @@ public final class GamePanel extends JPanel implements KeyListener {
          this.drawScoreboard(g2);
          g2.translate(0, -lift);
       } else if (this.paused) {
-         this.drawBanner(g2, "Paused", "Press P to resume");
+         this.drawPaused(g2);
+      } else if (this.countdown > 0) {
+         this.drawCount(g2);
+      }
+      if (!this.paused && (this.state == PLAYING || this.state == READY || this.state == GAME_OVER)) {
+         this.drawCorner(g2);
       }
 
       if (this.flash > 0.0F) {
@@ -848,20 +923,85 @@ public final class GamePanel extends JPanel implements KeyListener {
       return width;
    }
 
-   /** A title and lines of text centered on the screen. */
-   private void drawBanner(Graphics2D g2, String title, String... lines) {
-      int big = Main.FRAME_HEIGHT / 8;
-      int small = Main.FRAME_HEIGHT / 20;
-      int centerY = Main.FRAME_HEIGHT * 2 / 5;
-      g2.setColor(new Color(0, 0, 0, 120));
-      g2.fillRect(0, centerY - big - small, Main.FRAME_WIDTH, big + small * (lines.length * 3 / 2 + 2));
-      g2.setColor(new Color(255, 255, 255));
-      int titleWidth = fitFont(g2, title, big, Main.FRAME_WIDTH * 3 / 5);
-      g2.drawString(title, (Main.FRAME_WIDTH - titleWidth) / 2, centerY);
-      for (int line = 0; line < lines.length; line++) {
-         int width = fitFont(g2, lines[line], small, Main.FRAME_WIDTH * 19 / 20);
-         g2.drawString(lines[line], (Main.FRAME_WIDTH - width) / 2, centerY + small * 3 / 2 * (line + 1));
+   static final int SOUND_BUTTON = REWIND_BUTTON;   // the middle of the pause screen's row
+
+   /** The pause screen's row: Title, Sound and Resume, laid out as the game over screen's row is. */
+   private int[][] pauseButtons() {
+      int[] screen = Pause.screen(Main.FRAME_WIDTH, Main.FRAME_HEIGHT);
+      return overButtons(screen[1], screen[2], screen[3], screen[0], true);
+   }
+
+   /**
+    * The pause screen: the flight dimmed, "Paused" in the score's lettering, why (when the game paused itself), and
+    * a row of buttons: Title, the sound and Resume, which a press anywhere else does too.
+    */
+   private void drawPaused(Graphics2D g2) {
+      int[] screen = Pause.screen(Main.FRAME_WIDTH, Main.FRAME_HEIGHT);
+      int u = screen[0];
+      int center = Main.FRAME_WIDTH / 2;
+      g2.setColor(new Color(6, 32, 30, 120));
+      g2.fillRect(0, 0, Main.FRAME_WIDTH, Main.FRAME_HEIGHT);
+      int titleWidth = sans(g2, "Paused", u * 12 / 5, Main.FRAME_WIDTH * 9 / 10);
+      outlined(g2, "Paused", center - titleWidth / 2, screen[4], new Color(255, 226, 196));
+      String line = this.away ? "The game waited while you were away" : "Score " + this.score() + " so far";
+      int lineWidth = sans(g2, line, u, Main.FRAME_WIDTH * 19 / 20);
+      outlined(g2, line, center - lineWidth / 2, screen[5], new Color(255, 255, 255));
+      int[][] buttons = this.pauseButtons();
+      drawButton(g2, buttons[TITLE_BUTTON], new Color(12, 64, 60, 225), new Color(255, 255, 255), "Title", 0);
+      drawButton(g2, buttons[SOUND_BUTTON], new Color(12, 64, 60, 225), new Color(255, 255, 255), this.sounds.on() ? "Sound: on" : "Sound: off", 0);
+      drawButton(g2, buttons[AGAIN_BUTTON], new Color(232, 149, 90), new Color(40, 30, 20), "Resume", 2);
+      String hint = "Space or a tap resumes after a count of 3";
+      int hintWidth = sans(g2, hint, u * 4 / 5, Main.FRAME_WIDTH * 19 / 20);
+      outlined(g2, hint, center - hintWidth / 2, screen[2] + u * 7 / 2, new Color(255, 255, 255));
+   }
+
+   /** The count before a resumed flight goes on: 3, 2, 1, each landing a little big (not with reduced motion). */
+   private void drawCount(Graphics2D g2) {
+      String text = String.valueOf(Pause.count(this.countdown, this.stepsPerSecond));
+      float part = Pause.countPart(this.countdown, this.stepsPerSecond);
+      float swell = calm() ? 0.0F : Math.max(0.0F, 1.0F - part * 3.0F);
+      g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, Math.round(Main.FRAME_HEIGHT / 5.0F * (1.0F + 0.35F * swell))));
+      int width = g2.getFontMetrics().stringWidth(text);
+      outlined(g2, text, (Main.FRAME_WIDTH - width) / 2, Main.FRAME_HEIGHT / 2 + g2.getFont().getSize() / 3, new Color(255, 226, 196));
+      this.drawCaption(g2, "Get ready to flap", Main.FRAME_HEIGHT * 5 / 8, new Color(255, 255, 255));
+   }
+
+   /**
+    * The corner button, for a finger with no keys under it: pause (two bars) in flight, and on the title and game
+    * over screens the sound (a speaker with its waves, or crossed out when off).
+    */
+   private void drawCorner(Graphics2D g2) {
+      int[] box = Pause.corner(Main.FRAME_WIDTH, Main.FRAME_HEIGHT);
+      int d = box[2];
+      int cx = box[0] + d / 2;
+      int cy = box[1] + d / 2;
+      Graphics2D g = (Graphics2D)g2.create();
+      g.setColor(new Color(0, 0, 0, 70));
+      g.fillOval(box[0] + 2, box[1] + 3, d, d);
+      g.setColor(new Color(12, 64, 60, 200));
+      g.fillOval(box[0], box[1], d, d);
+      g.setStroke(new BasicStroke(Math.max(1.5F, d / 22.0F), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+      g.setColor(new Color(255, 199, 154));
+      g.drawOval(box[0], box[1], d, d);
+      g.setColor(new Color(255, 255, 255));
+      if (this.state == PLAYING) {
+         int bar = Math.max(2, d / 8);
+         g.fillRoundRect(cx - bar * 3 / 2, cy - d / 5, bar, d * 2 / 5, bar / 2, bar / 2);
+         g.fillRoundRect(cx + bar / 2, cy - d / 5, bar, d * 2 / 5, bar / 2, bar / 2);
+      } else {
+         int s = d / 8;   // the speaker: a box and a cone, left of center
+         g.fillPolygon(new int[]{cx - s * 2, cx - s, cx + s / 2, cx + s / 2, cx - s, cx - s * 2},
+            new int[]{cy - s * 3 / 4, cy - s * 3 / 4, cy - s * 2, cy + s * 2, cy + s * 3 / 4, cy + s * 3 / 4}, 6);
+         if (this.sounds.on()) {
+            g.drawArc(cx - s / 2, cy - s, s * 2, s * 2, -50, 100);
+            g.drawArc(cx - s * 3 / 2, cy - s * 2, s * 4, s * 4, -50, 100);
+         } else {
+            g.setColor(new Color(255, 120, 100));
+            g.drawLine(cx + s * 5 / 4, cy - s, cx + s * 11 / 4, cy + s);
+            g.drawLine(cx + s * 5 / 4, cy + s, cx + s * 11 / 4, cy - s);
+         }
       }
+      g.dispose();
    }
 
    /** Sets a bold font of the given size, shrunk if the text is wider than maxWidth (a narrow browser page). Returns the text's width. */
@@ -1200,6 +1340,7 @@ public final class GamePanel extends JPanel implements KeyListener {
       this.collided = false;
       this.contact = null;
       this.paused = false;
+      this.countdown = 0;
       this.state = READY;
       this.stateSteps = 0;
       this.lastScore = 0;
@@ -1255,8 +1396,7 @@ public final class GamePanel extends JPanel implements KeyListener {
             this.startRewind();
             return;
          case KeyEvent.VK_M:
-            this.notice = this.sounds.toggle() ? "Sound on" : "Sound off";
-            this.noticeSteps = (int)this.stepsPerSecond;
+            this.toggleSound();
             return;
          case KeyEvent.VK_UP:
             this.consoleFontSize += 5;
@@ -1279,8 +1419,10 @@ public final class GamePanel extends JPanel implements KeyListener {
             this.debugMode = !this.debugMode;
             return;
          case KeyEvent.VK_P:
-            if (this.state == PLAYING) {
-               this.paused = !this.paused;
+            if (this.paused) {
+               this.resume();
+            } else {
+               this.pause(false);
             }
             return;
          case KeyEvent.VK_R:

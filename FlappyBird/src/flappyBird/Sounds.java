@@ -44,6 +44,15 @@ final class Sounds {
       return !this.muted;
    }
 
+   boolean on() {
+      return !this.muted;
+   }
+
+   /** One tick of the count before a resumed flight. */
+   void count() {
+      this.note(0, 76, 60, 0, 60);
+   }
+
    void flap() {
       this.note(0, 88, 45, 0, 40);
    }
