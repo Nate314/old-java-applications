@@ -29,7 +29,8 @@ const BODY: Record<string, Record<string, string>> = {
   // apps' icons, and the files those apps read from their own folder. Keep in step with web/nathanos/pom.xml.
   NathaNOS: {
     'data-files': [
-      'assets/NOS.png assets/NathaNOS.png assets/background.jpg assets/background.png assets/clock.png assets/cursor.png assets/transparent.png',
+      // Only the pictures its program opens: background.png (2.4 MB), NOS.png and transparent.png are in assets/ but never read.
+      'assets/NathaNOS.png assets/background.jpg assets/clock.png assets/cursor.png',
       'assets/Clock.jar assets/CircleSpawner.jar assets/FlappyBird.jar assets/Minesweeper.jar assets/RubiksCube2D.jar assets/ScreenSaver.jar assets/SpriteFloatyStars.jar assets/StockChecker.jar assets/SynthesizerKeyboard.jar assets/UltimateTicTacToe.jar assets/GroupCreator.jar assets/MusicTheoryExpert.jar assets/NumberGuess.jar assets/SimpleAlgorithms.jar assets/TankGame.jar assets/BibleDownloader.jar assets/DinoGame.jar',
       'assets/BibleDownloader.png assets/CircleSpawner.png assets/DinoGame.png assets/FlappyBird.png assets/GroupCreator.png assets/Minesweeper.png assets/MusicTheoryExpert.png assets/NumberGuess.png assets/RubiksCube2D.png assets/ScreenSaver.png assets/SimpleAlgorithms.png assets/SpriteFloatyStars.png assets/StockChecker.png assets/SynthesizerKeyboard.png assets/TankGame.png assets/UltimateTicTacToe.png',
       'bg.jpg bird.png bottomPipe.png ground.jpg topPipe.png myStocks.txt stockCheck.csv',
@@ -70,6 +71,17 @@ function TitlePicture({ app }: { app: App }) {
     'l.rel="preload";l.as="image";l.fetchPriority="high";l.href=' + href + ';document.head.appendChild(l)}' }} />;
 }
 
+/**
+ * The files the program reads (data-files), asked for with the page. The runtime fetches them at DOMContentLoaded,
+ * which waits for the program (a deferred script) to arrive and run, so they used to start only then: one more wait
+ * before Play. Its fetches pick these up (the same mode as apps.json's). Low priority, and after the program in the
+ * head, so the stylesheets, the runtime and the title picture still come first.
+ */
+function DataFiles({ body }: { body?: Record<string, string> }) {
+  const files = ((body && body['data-files']) || '').split(/\s+/).filter(Boolean);
+  return <>{files.map(f => <link key={f} rel="preload" href={f} as="fetch" crossOrigin="anonymous" fetchPriority="low" />)}</>;
+}
+
 /** The page's head: its name, the link preview tags (with the app's card from web/cards.ps1), skins and programs. */
 function AppHead({ app }: { app: App }) {
   const from = app.origin === 'original' ? 'Built from the original Java source' : 'Recovered from an old Java jar';
@@ -89,6 +101,7 @@ function AppHead({ app }: { app: App }) {
       <Preloads story />
       {/* Deferred, so it runs after the runtime module: TeaVM reads $rt_putStdoutCustom as it loads. */}
       <script defer src="classes.js" />
+      <DataFiles body={BODY[app.id]} />
     </>
   );
 }
@@ -104,7 +117,8 @@ const THEN_BODY: Record<string, Record<string, string>> = {
   // NathaNOS as first restored: its pictures, the jars on its desktop then, their icons and the files they read.
   NathaNOS: {
     'data-files': [
-      'assets/NOS.png assets/NathaNOS.jpg assets/NathaNOS.png assets/background.jpg assets/background.png assets/clock.png assets/cursor.png assets/transparent.png',
+      // As above: NathaNOS.jpg (1 MB, the same bytes as NathaNOS.png) was never opened then either.
+      'assets/NathaNOS.png assets/background.jpg assets/clock.png assets/cursor.png',
       'assets/Clock.jar assets/CircleSpawner.jar assets/FlappyBird.jar assets/Minesweeper.jar assets/RubiksCube2D.jar assets/ScreenSaver.jar assets/SpriteFloatyStars.jar assets/StockChecker.jar assets/SynthesizerKeyboard.jar assets/UltimateTicTacToe.jar assets/GroupCreator.jar assets/MusicTheoryExpert.jar assets/NumberGuess.jar assets/SimpleAlgorithms.jar assets/TankGame.jar',
       'assets/Minesweeper.png assets/NumberGuess.png assets/RubiksCube2D.png assets/StockChecker.png assets/SynthesizerKeyboard.png assets/UltimateTicTacToe.png',
       'bg.jpg bird.png bottomPipe.png ground.jpg topPipe.png myStocks.txt stockCheck.csv',
@@ -131,6 +145,7 @@ function ThenHead({ app }: { app: App }) {
       {/* The live card's known quirks (then-and-now.tsx quirks), in by the time it takes over from the early one. */}
       <link rel="preload" href="then-source/README.md" as="fetch" crossOrigin="anonymous" />
       <script defer src="then.js" />
+      <DataFiles body={THEN_BODY[app.id]} />
     </>
   );
 }

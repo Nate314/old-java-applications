@@ -68,6 +68,10 @@ for (const a of thenApps) expect(desktop.includes(a), `${a}: NathaNOS Then runs 
 for (const f of all(now, /assets\/(\w+\.(?!jar)\w+)/g)) {
   expect(existsSync(join(repo, 'NathaNOS/assets', f)), `NathaNOS: AppPage.tsx names assets/${f}, not in NathaNOS/assets`);
 }
+// The page fetches only the pictures the program opens by name (round 88 dropped 2.4 MB it never read), so a new one needs a line there.
+for (const file of readdirSync(join(repo, 'NathaNOS/src/main'))) for (const f of all(read('NathaNOS/src/main/' + file), /"(assets\/[\w.]+\.(?:png|jpe?g))"/g)) {
+  expect(now.includes(f), `NathaNOS: ${file} opens ${f}, which AppPage.tsx BODY does not list in data-files`);
+}
 
 const menu = read('NathaNOS/src/main/StartMenu.java');
 const kind = new Map([...menu.matchAll(/KIND\.put\("(\w+)", "(\w+)"\)/g)].map(m => [m[1], m[2]]));
