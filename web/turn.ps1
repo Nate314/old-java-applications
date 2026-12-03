@@ -1,7 +1,7 @@
 # Checks, in headless Chrome over the DevTools protocol (web/cdp.ps1), what an installed app (?embed&full as the page
 # itself) does when its phone is turned (followFrame in src/runtime/screen-floor.ts): an app nobody has touched
-# starts again in its other layout by itself; a touched one goes on and asks with a toast, the toast goes when the
-# phone is turned back, and its Start again button restarts the app. Prints one PASS or FAIL line per step and exits 1
+# starts again in its other layout by itself; a touched one goes on and asks with a toast that stays until answered (start-again.tsx), the toast goes when the
+# phone is turned back, a newer build found meanwhile joins the same toast, and its Start again button restarts the app. Prints one PASS or FAIL line per step and exits 1
 # when any fails. Sound is off (--mute-audio, new AudioContexts suspended) and Chrome's profile is a throwaway folder
 # under -ProfileRoot. Build first, then run from the repo root:
 #   ./web/turn.ps1 -Port 8107 -DebugPort 9307 -ProfileRoot C:\some\scratch   (no defaults for these three)
@@ -73,6 +73,8 @@ try {
     Check 'touched: turned upright, it asks with a toast' (Wait-For $Toast)
     Check 'touched: it did not start again' ((Invoke-Js $Loads) -eq 2)
     Save-Shot 'toast-upright'
+    Start-Sleep -Seconds 10   # a toast that is no question fades after 9
+    Check 'ten seconds on, it is still asking' ([bool](Invoke-Js $Toast))
 
     Turn $false
     Check 'turned back: the toast goes' (Wait-For "!document.querySelector('.shim-toast')")
@@ -88,6 +90,18 @@ try {
     Turn $false
     Check 'a key counts as a touch' (Wait-For $Toast)
     Save-Shot 'toast-on-its-side'
+
+    # The worker's word of a newer build (launch-newer.tsx), sent here by hand, with the screen's question still up.
+    if (Invoke-Js '!!navigator.serviceWorker.controller') {
+        $Title = "[].map.call(document.querySelectorAll('.shim-toast:not(.gone) strong'), function (s) { return s.textContent; }).join('|')"
+        Invoke-Js 'navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { oldjavaNewer: true } }))' | Out-Null
+        Check 'a newer build joins the same question' ((Invoke-Js $Title) -eq 'A newer version is ready')
+        Save-Shot 'toast-both'
+        Turn $true
+        Start-Sleep -Seconds 1
+        Check 'turned back: the newer build is still offered' ((Invoke-Js $Title) -eq 'A newer version is ready')
+        Check 'and nothing started again' ((Invoke-Js $Loads) -eq 3)
+    } else { Check 'the page has its service worker (for the newer build step)' $false }
 } finally {
     Stop-Headless $session
 }
