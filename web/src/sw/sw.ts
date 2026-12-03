@@ -16,7 +16,8 @@
 // Preview clips are kept whole the first time one plays (or by Save all) and cut to the asked range offline.
 // An installed app's window (its manifest's start_url, <App>/index.html?embed&full, as the top page) starts from the
 // device: the kept page and what it asks for answer from the cache at once, and the network brings the next launch's
-// copies in behind it (launched, catchUp). Every other page stays network first.
+// copies in behind it (launched, catchUp). Every other page stays network first. When the copy brought in is a
+// newer build, the window is told (tellNewer; runtime/launch-newer.tsx starts an untouched app again on it).
 // Built by vite/pages.ts into the site root as sw.js (a service worker's scope is its own folder and below).
 import { CACHE, cacheKey, isProgram, pageNames } from './offline-files';
 declare const self: ServiceWorkerGlobalScope;
@@ -57,13 +58,15 @@ function fetchOk(url: string): Promise<Response> {
 // it needs that is not kept yet (a changed program, a new data file), go in NEXT before it takes over. Data files
 // keep their names across builds, so a kept copy is reused. If anything fails to load, this build waits and the one
 // already installed keeps answering from its own whole copies.
-function restage(saved: Cache, next: Cache, request: Request): Promise<unknown> {
-  return fetch(request.url, { cache: 'no-cache' }).then((response): Promise<unknown> => {
-    if (response.status === 404) return saved.delete(request);   // gone from the site
+/** Resolves to whether the server's page differs from the kept one. */
+function restage(saved: Cache, next: Cache, request: Request): Promise<boolean> {
+  return fetch(request.url, { cache: 'no-cache' }).then((response): Promise<boolean> => {
+    if (response.status === 404) return saved.delete(request).then(() => false);   // gone from the site
     if (!response.ok) throw new Error(response.status + ' ' + request.url);
-    return response.clone().text().then(html => Promise.all(needs(response.url, html).map(f => next.match(f).then((hit): unknown => hit ||
+    return response.clone().text().then(html => (Promise.all(needs(response.url, html).map(f => next.match(f).then((hit): unknown => hit ||
       saved.match(f).then(kept => kept || fetchOk(f)).then(r => next.put(f, r))))))
-      .then(() => next.put(request, response));
+      .then(() => saved.match(request)).then(was => was ? was.text() : html)
+      .then(was => next.put(request, response).then(() => was !== html)));
   });
 }
 function stage(saved: Cache, next: Cache): Promise<unknown> {
@@ -77,8 +80,13 @@ sw.addEventListener('install', e => {
 });
 
 // ---- activate: swap the staged copies in, then prune (pages' requests wait meanwhile) ----
-function swapIn(saved: Cache, next: Cache): Promise<unknown> {
-  return next.keys().then(staged => Promise.all(staged.map(r => next.match(r).then(hit => hit && saved.put(r, hit)))));
+/** Resolves to the kept pages this build changed. */
+function swapIn(saved: Cache, next: Cache): Promise<string[]> {
+  return next.keys().then(staged => Promise.all(staged.map(r => Promise.all([next.match(r), saved.match(r)]).then(([hit, was]) => {
+    if (!hit) return '';
+    return (was && isPage(r.url) ? Promise.all([hit.clone().text(), was.text()]).then(([a, b]) => a !== b) : Promise.resolve(false))
+      .then(changed => saved.put(r, hit).then(() => changed ? r.url : ''));
+  })))).then(changed => changed.filter(Boolean));
 }
 /** Every other oldjava- cache (NEXT, now swapped in, and any older build's) goes. */
 function dropOtherCaches(): Promise<unknown> {
@@ -102,8 +110,8 @@ function prune(saved: Cache): Promise<unknown> {
 }
 sw.addEventListener('activate', e => {
   e.waitUntil(Promise.all([caches.open(CACHE), caches.open(NEXT)]).then(([saved, next]) =>
-    swapIn(saved, next).then(dropOtherCaches).then(() => prune(saved)))
-    .then(() => sw.clients.claim()));
+    swapIn(saved, next).then(changed => dropOtherCaches().then(() => prune(saved))
+      .then(() => sw.clients.claim()).then(() => Promise.all(changed.map(tellNewer))))));
 });
 
 // ---- keeping answers from the network ----
@@ -147,6 +155,11 @@ sw.addEventListener('message', e => {
     return caches.match(k).then(hit => hit || fetch(url.href, page ? { cache: 'no-cache' } : undefined).then(r => keep(k, r, page))).catch(() => undefined);
   })));
 });
+// A launched window asks once it can listen (launch-newer.tsx): the newer copy may have come in before it could.
+sw.addEventListener('message', e => {
+  const from = e.source as Client | null;
+  if (e.data && e.data.oldjavaLaunched && from && from.url && newer.has(cacheKey(from.url))) from.postMessage({ oldjavaNewer: true });
+});
 
 // ---- an installed app's launch ----
 /** The address an installed app opens (appManifest's start_url in vite/pages.ts): the program alone, filling the window. */
@@ -168,8 +181,18 @@ function launched(e: FetchEvent): Promise<boolean> {
  * changed only an app's program, which leaves sw.js as it was and so installs no new worker.
  */
 function catchUp(request: Request, k: string, page: boolean): Promise<unknown> {
-  return (page ? caches.open(CACHE).then(cache => restage(cache, cache, new Request(k))) : fetch(request).then(r => keep(k, r, false)))
+  return (page ? caches.open(CACHE).then(cache => restage(cache, cache, new Request(k))).then(changed => changed && tellNewer(k)) : fetch(request).then(r => keep(k, r, false)))
     .catch(() => undefined);   // no connection: the kept copy stays
+}
+
+/** Kept pages (cache keys) that a newer build replaced while a launched window may still run the one before. */
+const newer = new Set<string>();
+/** Tells the launched windows of a kept page that the copy now kept is a newer build than the one they run. */
+function tellNewer(k: string): Promise<unknown> {
+  newer.add(k);
+  return sw.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(windows => windows.forEach(c => {
+    if (c.frameType === 'top-level' && startUrl(c.url) && cacheKey(c.url) === k) c.postMessage({ oldjavaNewer: true });
+  }));
 }
 
 // ---- answering ----
@@ -220,6 +243,7 @@ sw.addEventListener('fetch', e => {
   const fixed = fixedName(new URL(k));
   e.respondWith(launched(e).then(launch => (fixed || launch ? caches.match(k) : Promise.resolve(undefined)).then(hit => {
     if (hit && !fixed && isClip(url)) return ranged(request, hit);
+    if (launch && request.mode === 'navigate') newer.delete(k);   // this window runs what is kept now
     if (hit && !fixed) e.waitUntil(catchUp(request, k, page));
     return hit || fetch(request, page ? { cache: 'no-cache' } : undefined).then(response => {
       e.waitUntil(keep(k, response.clone(), page));
