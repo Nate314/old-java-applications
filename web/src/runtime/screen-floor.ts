@@ -10,8 +10,11 @@ import { askRestart, restart, wasTouched } from './start-again';
 // drawn scaled down into the frame, so the app lays out as on a small desktop and all of it shows. A phone-
 // shaped frame (360 x 640) is left alone, so apps keep their upright phone layouts there. The site's own
 // frames already keep a big enough screen their own way (play.html at least 640 x 520, the home page's
-// player at least 900 x 520, or a phone's own screen on purpose), so plain ?embed, app pages, a popped-out
-// desktop and the pretend Windows pages (their shell is drawn on the page, outside #desktop) are unchanged.
+// player at least 900 x 520, or a phone's own screen on purpose), so plain ?embed, app pages and a popped-out
+// desktop are unchanged. The pretend Windows pages (<body data-shell>) were left out too until round 93, because
+// their shell is drawn on the page, outside #desktop. That left them with no screen of their own: nothing kept
+// Windows' keys on a turned phone (keepScreenFloor) and nothing drew WindowsE clear of the Start again question.
+// They get the screen every app gets now, and the shell's layer keeps to the same room (shim.css, .shim-shell).
 const FLOOR_LONG = 640;
 
 const FLOOR_SHORT = 360;
@@ -40,7 +43,7 @@ let unheldWidth = 0;
  */
 export function screenFloor(desktop: HTMLElement, held?: number[] | null, content?: number[] | null): Floor {
   var html = document.documentElement;
-  var on = desktop.ownerDocument === document && html.hasAttribute('data-full') && !document.body.hasAttribute('data-shell');
+  var on = desktop.ownerDocument === document && html.hasAttribute('data-full');
   if (!on) { html.removeAttribute('data-ask-side'); return unfloored(desktop); }   // before reading the frame's size, which lays the page out
   var px = function (name: string) { return parseFloat(html.style.getPropertyValue(name)) || 0; };
   // Above the frame's own controller (padInFrame), and under an installed app's menu strip (shim.css moves #desktop's top).

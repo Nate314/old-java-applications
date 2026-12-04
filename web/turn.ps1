@@ -7,12 +7,11 @@
 # under -ProfileRoot. Build first, then run from the repo root:
 #   ./web/turn.ps1 -Port 8107 -DebugPort 9307 -ProfileRoot C:\some\scratch   (no defaults for these three)
 # Both ways up the app must be drawn the same size with the question up as with it closed, and on its side the
-# question must be beside the app (round 91, screen-floor.ts). WindowsE (data-shell) fails "on its side, the app is
-# drawn clear of the question", as it did before round 91.
-# -App picks the app (NumberGuess by default). Windows could not be checked before round 92 (the step's press in the
-# middle of the screen landed on its Windows key, which opens NathaNOS); with its dock it runs, and fails the last
-# step, "and every window is still on the screen": a data-shell page's screen is not kept (screenFloor), so the dock
-# stays where the other way up put it, off the screen, until Start again is pressed.
+# question must be beside the app (round 91, screen-floor.ts).
+# -App picks the app (NumberGuess by default). The pretend Windows pages (data-shell: Windows, WindowsE) pass every
+# step since round 93, when they were given the screen every other app has (screenFloor): before, WindowsE failed
+# "on its side, the app is drawn clear of the question" and Windows the last step, "and every window is still on the
+# screen" (its keys stayed where the other way up had put them, off the screen, until Start again was pressed).
 # CircleSpawner places its own windows: since round 90 the screen it placed them on is kept while it runs
 # (keepScreenFloor), so they are all still on a screen turned on its side (the last step, question closed).
 param(
@@ -129,9 +128,7 @@ try {
     Turn $false
     Check 'a key counts as a touch' (Wait-For $Toast)
     Check 'on its side, the app is drawn clear of the question' (Wait-For $Clear 3000)
-    if (-not (Invoke-Js "document.body.hasAttribute('data-shell')")) {   # a pretend Windows page is not fitted round the question (WindowsE fails the step above)
-        Check 'on its side, the question is beside the app' ([bool](Invoke-Js "document.documentElement.hasAttribute('data-ask-side')"))
-    }
+    Check 'on its side, the question is beside the app' ([bool](Invoke-Js "document.documentElement.hasAttribute('data-ask-side')"))
     Save-Shot 'toast-on-its-side'
 
     # The worker's word of a newer build (launch-newer.tsx), sent here by hand, with the screen's question still up.

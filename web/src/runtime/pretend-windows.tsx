@@ -98,13 +98,14 @@ export function pretendWindows() {
   function openExplorer() {
     if (explorers.length >= MAX_EXPLORERS) return;
     // Cascaded down and to the right from the top left, as Windows does, starting over when the next would
-    // not fit. The bottom 44 px are left to the tray.
-    var tall = layer.clientHeight - 44;
-    var width = Math.min(560, layer.clientWidth - 16), height = Math.max(160, Math.min(380, tall - 16));
+    // not fit. The bottom 44 px are left to the tray. All of it clear of the app's always-on-top windows (workArea):
+    // on a phone on its side Windows' keys covered the right 190 px of every window opened.
+    var area = workArea(layer), tall = area.height - 44;
+    var width = Math.min(560, area.width - 16), height = Math.max(160, Math.min(380, tall - 16));
     var step = 28;
-    var room = Math.max(1, Math.floor(Math.min(layer.clientWidth - width, tall - height) / step));
+    var room = Math.max(1, Math.floor(Math.min(area.width - width, tall - height) / step));
     var at = 8 + (opened++ % room) * step;
-    var w: Win = { seq: ++seq, left: at, top: at, width: width, height: height, z: 0, snap: '', min: false, moving: false, sel: null };
+    var w: Win = { seq: ++seq, left: area.left + at, top: area.top + at, width: width, height: height, z: 0, snap: '', min: false, moving: false, sel: null };
     explorers.push(w);
     raise(w);
     if (!tray) tray = { seq: ++seq };
@@ -177,9 +178,9 @@ export function pretendWindows() {
       : now === (how === 'left' ? 'right' : 'left') ? '' : how;
     if (to === 'min') { minimize(w); draw(); playSound('close'); return; }
     if (!now) w.restore = [w.left, w.top, w.width, w.height];
-    var wide = layer.clientWidth, tall = layer.clientHeight - 44, half = Math.floor(wide / 2);
-    var r = to === 'left' ? [0, 0, half, tall] : to === 'right' ? [half, 0, wide - half, tall]
-      : to === 'max' ? [0, 0, wide, tall] : w.restore!;
+    var area = workArea(layer), x = area.left, y = area.top, wide = area.width, tall = area.height - 44, half = Math.floor(wide / 2);
+    var r = to === 'left' ? [x, y, half, tall] : to === 'right' ? [x + half, y, wide - half, tall]
+      : to === 'max' ? [x, y, wide, tall] : w.restore!;
     w.snap = to;
     w.moving = true;
     w.left = r[0];
@@ -343,18 +344,18 @@ function Pic({ app, className }: { app: CatalogApp; className: string }) {
 }
 
 /**
- * The app's always-on-top windows (Windows' on-screen key) stand over the Start menu, so the menu opens in the
- * biggest space they leave on the layer: above, below, left or right of them. Tapping the key then closes the
- * menu, as pressing it does on a PC. With no such window, or no space of a usable size, it keeps its place.
+ * The app's always-on-top windows (Windows' on-screen keys) stand over everything on the layer, so what the layer
+ * opens goes in the biggest space they leave on it: above, below, left or right of them. A space counts by the size
+ * a box of at most maxW x maxH would have in it, 10 px in from its edges. Returns that space in the layer's own
+ * pixels, or null with no such window on the layer or no space of a usable size.
  */
-function makeRoom(menu: HTMLElement) {
-  const s = menu.style, layer = menu.parentElement!.getBoundingClientRect();
-  s.left = s.bottom = s.width = s.height = '';
+function clearSpace(layerEl: HTMLElement, maxW: number, maxH: number) {
+  const layer = layerEl.getBoundingClientRect();
   // TDesktop.restack gives always-on-top windows a z-index from 1000000 up.
   const keys = [...document.querySelectorAll<HTMLElement>('#desktop > .window')]
     .filter(w => +w.style.zIndex >= 1000000 && w.getClientRects().length).map(w => w.getBoundingClientRect())
     .filter(k => k.right > layer.left && k.left < layer.right && k.bottom > layer.top && k.top < layer.bottom);
-  if (!keys.length) return;
+  if (!keys.length) return null;
   const k = {
     left: Math.min(...keys.map(r => r.left)), top: Math.min(...keys.map(r => r.top)),
     right: Math.max(...keys.map(r => r.right)), bottom: Math.max(...keys.map(r => r.bottom)),
@@ -364,15 +365,31 @@ function makeRoom(menu: HTMLElement) {
     { left: layer.left, right: layer.right, top: k.bottom, bottom: layer.bottom },
     { left: layer.left, right: k.left, top: layer.top, bottom: layer.bottom },
     { left: k.right, right: layer.right, top: layer.top, bottom: layer.bottom },
-  ].map(r => ({ r, w: Math.min(620, r.right - r.left - 20), h: Math.min(560, r.bottom - r.top - 20) }))
+  ].map(r => ({ left: r.left - layer.left, top: r.top - layer.top, width: r.right - r.left, height: r.bottom - r.top }))
+    .map(r => ({ r, w: Math.min(maxW, r.width - 20), h: Math.min(maxH, r.height - 20) }))
     .filter(o => o.w >= 240 && o.h >= 200)
     .sort((a, b) => b.w * b.h - a.w * a.h);
-  if (!spaces.length) return;
-  const { r, w, h } = spaces[0];
-  s.left = (r.left + r.right) / 2 - layer.left + 'px';   // the menu centres itself on left (translateX(-50%))
-  s.bottom = layer.bottom - r.bottom + 10 + 'px';
-  s.width = w + 'px';
-  s.height = h + 'px';
+  return spaces.length ? spaces[0].r : null;
+}
+
+/** Where the layer's own windows go: the space clear of the app's always-on-top windows, or all of the layer. */
+function workArea(layer: HTMLElement) {
+  return clearSpace(layer, 560, 440) || { left: 0, top: 0, width: layer.clientWidth, height: layer.clientHeight };
+}
+
+/**
+ * The Start menu opens in the space the app's always-on-top windows leave (clearSpace). Tapping the key then closes
+ * the menu, as pressing it does on a PC. With no such window, or no space of a usable size, it keeps its place.
+ */
+function makeRoom(menu: HTMLElement) {
+  const s = menu.style, layer = menu.parentElement!;
+  s.left = s.bottom = s.width = s.height = '';
+  const r = clearSpace(layer, 620, 560);
+  if (!r) return;
+  s.left = r.left + r.width / 2 + 'px';   // the menu centres itself on left (translateX(-50%))
+  s.bottom = layer.getBoundingClientRect().height - r.top - r.height + 10 + 'px';
+  s.width = Math.min(620, r.width - 20) + 'px';
+  s.height = Math.min(560, r.height - 20) + 'px';
 }
 
 function StartMenu({ shell, query }: { shell: ShellModel; query: string }) {
@@ -426,9 +443,22 @@ function StartMenu({ shell, query }: { shell: ShellModel; query: string }) {
 }
 
 function Tray({ shell }: { shell: ShellModel }) {
-  const n = shell.explorers.length;
+  const n = shell.explorers.length, box = useRef<HTMLDivElement>(null);
+  // Its place is the layer's bottom left, where an app that fills a small screen may keep buttons of its own
+  // (WindowsE's Add step and Clear on a phone on its side, still under the tray after Show desktop). So after each
+  // draw it takes the first corner where it covers none of the app's buttons (shim.css, data-at), or stays.
+  useLayoutEffect(() => {
+    const el = box.current!;
+    const buttons = [...document.querySelectorAll('#desktop button')].map(b => b.getBoundingClientRect()).filter(r => r.width > 0);
+    for (const at of ['', 'right', 'top', 'top right']) {
+      el.dataset.at = at;
+      const t = el.getBoundingClientRect();
+      if (!buttons.some(r => r.right > t.left && r.left < t.right && r.bottom > t.top && r.top < t.bottom)) return;
+    }
+    el.dataset.at = '';
+  });
   return (
-    <div className="shim-shell-tray">
+    <div className="shim-shell-tray" ref={box}>
       <span className="shim-folder-mini" />
       <span className="shim-shell-count">{'File Explorer: ' + n + (n === 1 ? ' window' : ' windows') + (n >= MAX_EXPLORERS ? ' (the most this page opens)' : '')}</span>
       <button type="button" title="Hide the windows, or bring them back (Win+D)" onClick={shell.showDesktop}>Show desktop</button>

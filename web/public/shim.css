@@ -861,6 +861,17 @@ canvas.paint.top {
   top: calc(env(safe-area-inset-top, 0px) + 24px);
 }
 
+/* A pretend Windows' shell keeps to the room the app is drawn in while the Start again question is up
+   (screen-floor.ts): above the question, or left of it when it stands beside the app (its 160px and two 8px margins). */
+:root[data-full] .shim-shell {
+  bottom: max(var(--pad-h, 0px), var(--ask-h, 0px));
+}
+
+:root[data-full][data-ask-side] .shim-shell {
+  right: calc(max(8px, env(safe-area-inset-right)) + 168px);
+  bottom: var(--pad-h, 0px);
+}
+
 .shim-appmenu-handle {
   position: fixed;
   top: env(safe-area-inset-top, 0px);
@@ -3939,6 +3950,17 @@ body[data-app="Windows"] #desktop > * {
   max-width: calc(100% - 20px);
   padding: 5px 6px 5px 12px;
   border-radius: max(var(--window-radius), 4px);
+}
+
+/* Where it covers none of the app's own buttons (pretend-windows.tsx Tray). */
+.shim-shell-tray[data-at~="right"] {
+  left: auto;
+  right: 10px;
+}
+
+.shim-shell-tray[data-at~="top"] {
+  top: 10px;
+  bottom: auto;
 }
 
 .shim-shell-count {
