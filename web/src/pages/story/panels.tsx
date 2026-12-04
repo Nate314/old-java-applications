@@ -235,28 +235,43 @@ export function EraPanel() {
   );
 }
 
-// ---- 4. the chain, counted from history.txt (one "@@<time> <subject>" line per commit, then its folders) ----
-interface Chain { commits: number; days: number; counts: { app: typeof APPS[number]; n: number }[]; first: number; last: number }
+// ---- 4. the chain, counted from history-all.txt and history.txt (one "@@<time> <subject>" line per commit, then its folders) ----
+interface Commit { t: number; subject: string; dirs: Record<string, 1> }
+interface Chain { commits: number; days: number; counts: { app: typeof APPS[number]; changes: Commit[] }[]; first: number; last: number }
 
-/** The chain's numbers and each app's changes as bars that fill once in view; gone if history.txt cannot be read. */
+/** A history file's commits, and the titles ("##" lines) of the pull requests whose commits it holds. */
+function parseHistory(history: string) {
+  const commits: Commit[] = [];
+  const titles: Record<string, 1> = {};
+  let cur: Commit | null = null;
+  history.split(/\r?\n/).forEach(line => {
+    const m = /^@@(\d+) (.*)$/.exec(line);
+    if (m) { cur = { t: +m[1] * 1000, subject: m[2], dirs: {} }; commits.push(cur); }
+    else if (line.startsWith('##')) titles[line.slice(2)] = 1;
+    else if (cur && line.trim()) cur.dirs[line.trim()] = 1;
+  });
+  return { commits, titles };
+}
+
+/** The chain's numbers and each app's changes as bars that fill once in view; a row opens the list of its changes. Gone if history.txt cannot be read. */
 export function ChainShow() {
   const [chain, setChain] = useState<Chain | 'gone' | null>(null);
   const [filled, setFilled] = useState(false);
+  const [open, setOpen] = useState('');
   const bars = useRef<HTMLOListElement>(null);
   useEffect(() => {
-    text('history.txt').then(history => {
-      const commits: { t: number; dirs: Record<string, 1> }[] = [];
-      let cur: { t: number; dirs: Record<string, 1> } | null = null;
-      history.split(/\r?\n/).forEach(line => {
-        const m = /^@@(\d+) /.exec(line);
-        if (m) { cur = { t: +m[1] * 1000, dirs: {} }; commits.push(cur); }
-        else if (cur && line.trim()) cur.dirs[line.trim()] = 1;
-      });
+    // history-all.txt (web/allhistory.mjs) holds the commits inside the squashed pull requests; history.txt adds what came after it.
+    Promise.all([text('history.txt'), text('history-all.txt').catch(() => '')]).then(([live, all]) => {
+      const kept = parseHistory(all);
+      const have: Record<string, 1> = {};
+      kept.commits.forEach(c => { have[c.t + ' ' + c.subject] = 1; });
+      const commits = kept.commits.concat(parseHistory(live).commits.filter(c => !kept.titles[c.subject] && !have[c.t + ' ' + c.subject]))
+        .sort((a, b) => b.t - a.t);
       if (!commits.length) throw new Error('history.txt is empty');
-      const counts = APPS.map(a => ({ app: a, n: commits.filter(c => c.dirs[a.id]).length }))
-        .filter(c => c.n > 0).sort((a, b) => b.n - a.n || a.app.name.localeCompare(b.app.name));
-      const first = Math.min(...commits.map(c => c.t));
-      const last = Math.max(...commits.map(c => c.t));
+      const counts = APPS.map(a => ({ app: a, changes: commits.filter(c => c.dirs[a.id]) }))
+        .filter(c => c.changes.length > 0).sort((a, b) => b.changes.length - a.changes.length || a.app.name.localeCompare(b.app.name));
+      const first = commits[commits.length - 1].t;
+      const last = commits[0].t;
       const dayMs = 86400000;
       const days = Math.floor(new Date(last).setHours(0, 0, 0, 0) / dayMs - new Date(first).setHours(0, 0, 0, 0) / dayMs + 0.5) + 1;
       setChain({ commits: commits.length, days, counts, first, last });
@@ -265,7 +280,7 @@ export function ChainShow() {
   const c = chain && chain !== 'gone' ? chain : null;
   useEffect(() => { if (c) return whenSeen(bars.current!, () => setFilled(true)); }, [!!c]);
   function day(t: number) { const d = new Date(t); return MONTHS[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear(); }
-  const top = c && c.counts.length ? c.counts[0].n : 1;
+  const top = c && c.counts.length ? c.counts[0].changes.length : 1;
   return (
     <div className="show" hidden={chain === 'gone'}>
       <div className="tiles">
@@ -277,20 +292,31 @@ export function ChainShow() {
         <div className="panel-head"><strong>Changes to each app's folder</strong><span>most first</span></div>
         <ol className="bars" id="bars" ref={bars}>
           {c && c.counts.map(x => {
-            const w = (100 * x.n / top).toFixed(1) + '%';
+            const n = x.changes.length;
+            const w = (100 * n / top).toFixed(1) + '%';
+            const shown = open === x.app.id;
             return (
               <li key={x.app.id}>
-                <a href={x.app.id + '/index.html'} title={x.app.name + ': ' + x.n + (x.n === 1 ? ' change' : ' changes') + '. Play it'}>
+                <button type="button" aria-expanded={shown} aria-controls={'changes-' + x.app.id} onClick={() => setOpen(shown ? '' : x.app.id)}
+                  title={x.app.name + ': ' + n + (n === 1 ? ' change' : ' changes') + (shown ? '. Hide them' : '. List them')}>
                   <span className="name">{x.app.name}</span>
                   <span className="track"><span className="fill" data-w={w} style={filled ? { width: w } : undefined} /></span>
-                  <span className="n">{String(x.n)}</span>
-                </a>
+                  <span className="n">{String(n)}</span>
+                </button>
+                {shown && (
+                  <div className="changes" id={'changes-' + x.app.id}>
+                    <a href={x.app.id + '/index.html'}>Play {x.app.name}</a>
+                    <ol>
+                      {x.changes.map((k, i) => <li key={i}><time dateTime={new Date(k.t).toISOString()}>{day(k.t)}</time> {k.subject}</li>)}
+                    </ol>
+                  </div>
+                )}
               </li>
             );
           })}
         </ol>
       </div>
-      <p className="caption" id="chain-note">{c ? 'Every commit from ' + day(c.first) + ' to ' + day(c.last) + ', merges left out. A change can touch several apps.' : null}</p>
+      <p className="caption" id="chain-note">{c ? 'Every commit from ' + day(c.first) + ' to ' + day(c.last) + ', merges left out, the ones inside squashed pull requests included. A change can touch several apps. Press an app to list its changes.' : null}</p>
     </div>
   );
 }

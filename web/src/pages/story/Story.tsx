@@ -156,7 +156,7 @@ export function Story() {
                 Then and now, game controllers, screen readers, instant replay, the computer playing the games, and much more app work.
               </li>
             </ol>
-            <p>The numbers on the right are counted from the repo's own history, the same one the home page's What's new reads.</p>
+            <p>The numbers on the right are counted from the repo's own history: every commit of every pull request, not only the one commit each run became in the end. Press an app to list each change made to it.</p>
           </div>
           <ChainShow />
         </section>
