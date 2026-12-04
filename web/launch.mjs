@@ -10,22 +10,11 @@
 // afterwards, and the server and Chrome are stopped by PID. -Shots dir also saves a picture of each launch there.
 // Build first, then from the repo root:
 //   node web/launch.mjs -Port 8125 -DebugPort 9325 -ProfileRoot C:\some\scratch   (no defaults for these three)
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { connect, devtools, discard, kill, launch, options, serve, sleep, stubs, workFolder } from './harness.mjs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { options, sleep, tabCheck } from './harness.mjs';
 
 const opt = options('launch', { Shots: '' }, '[-Shots dir] ');
-const site = resolve(opt.Site), base = 'http://localhost:' + +opt.Port + '/';
-if (!existsSync(join(site, 'apps.json'))) { console.error('No built site in ' + site + '. Run: mvn -f web/pom.xml package'); process.exit(2); }
-const apps = JSON.parse(readFileSync(join(site, 'apps.json'), 'utf8'));
-const work = workFolder(opt, 'launch');
-if (opt.Shots) mkdirSync(opt.Shots, { recursive: true });
-
-let server, chrome, ws, failed = 0;
-const report = (what, problems) => {
-  if (problems.length) failed++;
-  console.log((problems.length ? 'FAIL ' : 'PASS ') + what + (problems.length ? ': ' + problems.join('; ') : ''));
-};
 // In every page before its scripts: notes a "Loading..." box if one is ever drawn, and whether the launch screen was
 // still whole (shown, not fading) when the app's first window came.
 const WATCH = `window.__sawLoading = false; new MutationObserver(function () {
@@ -39,17 +28,10 @@ const LOOK = `(function () { var e = document.getElementById('shim-launch'); if 
   return { box: [r.left, r.top, r.width, r.height], bg: c.backgroundColor, presses: c.pointerEvents, name: e.querySelector('b').textContent,
     icon: [i.width, i.height, getComputedStyle(e.querySelector('i')).backgroundImage], gone: e.classList.contains('gone') }; })()`;
 const STARTED = '!!document.querySelector("#desktop .window")';
-try {
-  server = await serve(+opt.Port, site);
-  chrome = launch(opt, work);
-  const tab = await devtools(+opt.DebugPort, 'list', l => l.find(t => t.type === 'page'));
-  let send;
-  ({ ws, send } = await connect(tab.webSocketDebuggerUrl, 60000));
-  await send('Page.enable');
+await tabCheck('launch', opt, async ({ send, js, apps, base, report }) => {
+  if (opt.Shots) mkdirSync(opt.Shots, { recursive: true });
   await send('Network.enable');
   await send('Network.setBypassServiceWorker', { bypass: true });   // every launch downloads, so each one lasts
-  await send('Page.addScriptToEvaluateOnNewDocument', { source: stubs() + WATCH });
-  const js = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value;
   /** Waits until `ready` (script text) is truthy in the page, or `ms`, looking every 50 ms; returns its value. */
   const until = async (ready, ms = 30000) => {
     for (let t = 0; t < ms / 50; t++) { const got = await js(ready).catch(() => null); if (got) return got; await sleep(50); }
@@ -118,13 +100,4 @@ try {
     if (framed !== 'none') none.push('in a frame: ' + framed);
   } catch (e) { none.push(e.message); }
   report('no launch screen on the ordinary page or in a frame', none);
-} catch (e) {
-  failed++;
-  console.log('FAIL launch ran: ' + e.message);
-} finally {
-  if (ws) ws.close();
-  if (chrome) kill(chrome);
-  if (server) kill(server);
-  await discard(work);
-}
-process.exit(failed ? 1 : 0);
+}, WATCH);
