@@ -200,6 +200,7 @@ public class GameStateCheck {
 
       checkLesson();
       checkSounds();
+      checkCloseUp();
       System.out.println("GameStateCheck passed (hard beat easy " + hardWins + " of " + games + ")");
    }
 
@@ -238,6 +239,23 @@ public class GameStateCheck {
       }
       check(Lesson.STEPS[4].wrong(Lesson.STEPS[4].start(), 5 * 9 + 1) != null, "sending O to its two in a row is turned away");
       check(Lesson.STEPS[5].wrong(Lesson.STEPS[5].start(), 8 * 9 + 8) == null, "the winning move wins the lesson game");
+   }
+
+   /**
+    * A phone's close-up shows the picked board while any may be played, the board a move sends to after it, the first
+    * open board once the picked one is finished, and the last move's board in a review or a finished game.
+    */
+   private static void checkCloseUp() {
+      GameState game = new GameState();
+      check(GameFrame.closeUpFor(game, false, 7) == 7, "the close-up starts on the picked board");
+      game.play(7, 2);
+      check(GameFrame.closeUpFor(game, false, 7) == 2, "the close-up follows the board a move sends to");
+      check(GameFrame.closeUpFor(game, true, 7) == 7, "a review's close-up is on the last move's board");
+      game.activeBoard = -1;
+      game.boardResults[0] = "X";
+      check(GameFrame.closeUpFor(game, false, 0) == 1, "a finished picked board gives way to the first open one");
+      game.winner = "X";
+      check(GameFrame.closeUpFor(game, false, 0) == 7, "a finished game's close-up is on the last move's board");
    }
 
    /**

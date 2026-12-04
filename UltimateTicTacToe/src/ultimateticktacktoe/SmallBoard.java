@@ -22,6 +22,14 @@ public final class SmallBoard extends JPanel {
       this.layoutCells();
    }
 
+   /** Makes this the close-up, showing board {@code index}: its cells paint and play that board's cells. */
+   void closeUp(int index) {
+      for (CellButton cell : this.cells) {
+         cell.closeUp(index);
+      }
+      this.repaint();
+   }
+
    /** Three by three cells filling the board; the cells draw their marks to fit. */
    public final void layoutCells() {
       this.cellWidth = this.getWidth() / 3;
