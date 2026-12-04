@@ -53,17 +53,22 @@ function Rail() {
 /** The player bar's buttons: on a phone a row that fades out at its right edge while there is more to scroll to. */
 function Actions({ children }: { children: ReactNode }) {
   const row = useRef<HTMLDivElement>(null);
-  const [end, setEnd] = useState(false);
+  const due = useRef(0);
+  // Measured once per frame, just before it is painted, and written on the row itself (React's className never
+  // changes, so it leaves the class alone). Measuring in every drawing's layout effect made the browser lay the whole
+  // page out again each time: the page draws about 15 times as it starts, 1.7 to 2.7 s of a slowed phone's first 5.
   function edge() {
-    const r = row.current!;
-    setEnd(r.scrollLeft + r.clientWidth >= r.scrollWidth - 4);
+    due.current = 0;
+    const r = row.current;
+    if (r) r.classList.toggle('end', r.scrollLeft + r.clientWidth >= r.scrollWidth - 4);
   }
-  useLayoutEffect(edge);   // after every drawing, as buttons show and hide
+  function soon() { due.current ||= requestAnimationFrame(edge); }
+  useLayoutEffect(soon);   // after every drawing, as buttons show and hide
   useLayoutEffect(() => {
-    window.addEventListener('resize', edge);
-    return () => window.removeEventListener('resize', edge);
+    window.addEventListener('resize', soon);
+    return () => { window.removeEventListener('resize', soon); cancelAnimationFrame(due.current); };
   }, []);
-  return <div className={'actions' + (end ? ' end' : '')} ref={row} onScroll={edge}>{children}</div>;
+  return <div className="actions" ref={row} onScroll={soon}>{children}</div>;
 }
 
 /** The player's hint: the app's, a Then app's first quirk, or a controller's buttons for a while. */
@@ -179,9 +184,14 @@ function Tab({ id, label }: { id: string; label: string }) {
   const tab = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (!on) return;
-    const t = tab.current!, strip = t.parentNode as HTMLElement;
-    if (t.offsetLeft < strip.scrollLeft) strip.scrollLeft = t.offsetLeft;
-    else if (t.offsetLeft + t.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = t.offsetLeft + t.offsetWidth - strip.clientWidth;
+    // Before the frame is painted, once however often the page was drawn in it (see Actions: a measurement here lays the page out).
+    const frame = requestAnimationFrame(() => {
+      const t = tab.current, strip = t && t.parentNode as HTMLElement | null;
+      if (!t || !strip) return;
+      if (t.offsetLeft < strip.scrollLeft) strip.scrollLeft = t.offsetLeft;
+      else if (t.offsetLeft + t.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = t.offsetLeft + t.offsetWidth - strip.clientWidth;
+    });
+    return () => cancelAnimationFrame(frame);
   });
   return (
     <button type="button" role="tab" id={'tab-' + id} aria-controls={id} aria-selected={on} tabIndex={on ? 0 : -1} hidden={!tabShown(id)} ref={tab}
