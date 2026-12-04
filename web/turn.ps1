@@ -9,8 +9,10 @@
 # Both ways up the app must be drawn the same size with the question up as with it closed, and on its side the
 # question must be beside the app (round 91, screen-floor.ts). WindowsE (data-shell) fails "on its side, the app is
 # drawn clear of the question", as it did before round 91.
-# -App picks the app (NumberGuess by default). Not Windows: the step's press in the middle of the screen lands on its
-# Windows key, which opens NathaNOS, so the page under test is gone. The other 19 apps pass (round 86).
+# -App picks the app (NumberGuess by default). Windows could not be checked before round 92 (the step's press in the
+# middle of the screen landed on its Windows key, which opens NathaNOS); with its dock it runs, and fails the last
+# step, "and every window is still on the screen": a data-shell page's screen is not kept (screenFloor), so the dock
+# stays where the other way up put it, off the screen, until Start again is pressed.
 # CircleSpawner places its own windows: since round 90 the screen it placed them on is kept while it runs
 # (keepScreenFloor), so they are all still on a screen turned on its side (the last step, question closed).
 param(
