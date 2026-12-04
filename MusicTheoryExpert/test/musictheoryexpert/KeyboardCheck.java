@@ -10,6 +10,9 @@ import java.awt.image.BufferedImage;
  */
 public class KeyboardCheck {
 	public static void main(String[] args) {
+		// A phone on its side is low (one row of keys, parts side by side); upright it is narrow, and a desktop window neither.
+		assert Look.isShort(800, 342) && !Look.isShort(390, 342) && !Look.isShort(780, 560);
+		check(776, 74, false);
 		check(720, 116, false);
 		check(368, 116, true);
 		check(368, 108, true);

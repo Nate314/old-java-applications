@@ -31,6 +31,14 @@ final class Look {
 	/** Tabs narrower than this (a phone held upright, in the browser) stack their parts in one column. */
 	static final int NARROW = 600;
 
+	/** Wide tabs shorter than this (a phone held on its side) put their parts side by side over a low keyboard. */
+	static final int SHORT = 440;
+
+	/** Whether a tab of this size is a phone's held on its side. */
+	static boolean isShort(int width, int height) {
+		return width >= NARROW && height < SHORT;
+	}
+
 	private Look() {
 	}
 
