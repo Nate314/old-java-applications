@@ -56,6 +56,9 @@ final class ShortcutShelf extends JButton {
    private int hover = -1;
    private int held = -1;
    private int picked;
+   /** On a phone (Test.dock): every shortcut a keycap a finger wide, two rows of two over the four arrows, no hover row. */
+   private boolean dock;
+   private static final int DOCK_GAP = 6;
 
    ShortcutShelf(WindowsKey.Keys keys) {
       this(keys, () -> false, () -> { });
@@ -140,6 +143,10 @@ final class ShortcutShelf extends JButton {
       });
    }
 
+   void setDock(boolean dock) {
+      this.dock = dock;
+   }
+
    static int count() {
       return CODES.length;
    }
@@ -181,7 +188,7 @@ final class ShortcutShelf extends JButton {
 
    /** How much bigger than the small key's shelf this one is (the window's size picks it). */
    double scale() {
-      return this.getWidth() > 0 ? this.getWidth() / (double) Test.WIDTH : 1;
+      return this.getWidth() > 0 && !this.dock ? this.getWidth() / (double) Test.WIDTH : 1;
    }
 
    /**
@@ -189,6 +196,16 @@ final class ShortcutShelf extends JButton {
     * quarter of the last row for an arrow.
     */
    Rectangle rect(int i) {
+      if (this.dock) {
+         if (i == HOVER_ROW) {
+            return new Rectangle();
+         }
+         int w = this.getWidth() - 2 * DOCK_GAP;
+         int row = (this.getHeight() - 4 * DOCK_GAP) / 3;
+         int cell = i < ROWS ? (w - DOCK_GAP) / 2 : (w - 3 * DOCK_GAP) / 4;
+         int column = i < ROWS ? i % 2 : i - ROWS;
+         return new Rectangle(DOCK_GAP + column * (cell + DOCK_GAP), DOCK_GAP + (i < ROWS ? i / 2 : 2) * (row + DOCK_GAP), cell, row);
+      }
       int w = (int) Math.round(this.getWidth() / this.scale()) - 2 * PAD;
       if (i < ROWS || i == HOVER_ROW) {
          return new Rectangle(PAD, PAD + (i < ROWS ? i * ROW : ROWS * ROW + ARROW_ROW), w, ROW - 3);
@@ -225,7 +242,8 @@ final class ShortcutShelf extends JButton {
    }
 
    private void pick(int step) {
-      this.picked = (this.picked + step + HOVER_ROW + 1) % (HOVER_ROW + 1);
+      int rows = this.dock ? HOVER_ROW : HOVER_ROW + 1;
+      this.picked = (this.picked + step + rows) % rows;
       this.name();
       this.repaint();
    }
@@ -261,7 +279,7 @@ final class ShortcutShelf extends JButton {
       g.setColor(WindowsKey.BACK);
       g.fillRect(0, 0, this.getWidth(), this.getHeight());
       g.scale(this.scale(), this.scale());
-      Font capFont = new Font("SansSerif", Font.BOLD, 11);
+      Font capFont = new Font("SansSerif", Font.BOLD, this.dock ? 15 : 11);
       Font nameFont = new Font("SansSerif", Font.PLAIN, 11);
       boolean focus = this.isFocusOwner();
       boolean held = this.keyHeld();
@@ -270,8 +288,12 @@ final class ShortcutShelf extends JButton {
          boolean lit = i == this.held;
          boolean arrow = i >= ROWS && i < HOVER_ROW;
          // An arrow is a key of its own, a keycap like the big key's; the other rows hold a keycap and a name.
-         int sink = arrow && lit ? 2 : 0;
-         if (arrow) {
+         boolean cap = arrow || this.dock && i < ROWS;
+         int sink = cap && lit ? 2 : 0;
+         if (r.isEmpty()) {
+            continue;
+         }
+         if (cap) {
             WindowsKey.drawCap(g, r.x, r.y, r.width, r.height, 8, 3, lit ? LIT : i == this.hover ? WindowsKey.mix(WindowsKey.FACE, Color.WHITE, 0.12)
                : WindowsKey.FACE, lit || held ? WindowsKey.ACCENT_SIDE : WindowsKey.SIDE, sink, lit || held ? 1 : 0.25);
          } else {
@@ -296,7 +318,14 @@ final class ShortcutShelf extends JButton {
          }
          int capW = i < ROWS ? Math.max(18, g.getFontMetrics().stringWidth(CAPS[i]) + 8) : r.width;
          int base = r.y + (r.height + g.getFontMetrics().getAscent()) / 2 - 2;
-         if (i < ROWS) {
+         if (i < ROWS && this.dock) {
+            // The whole row is the key: its letter where a keycap has it, what it opens under it.
+            g.setColor(lit || held ? Color.WHITE : WindowsKey.ACCENT_TEXT);
+            g.drawString(CAPS[i], r.x + 10, r.y + 20 + sink);
+            g.setFont(nameFont);
+            g.setColor(lit || held ? Color.WHITE : TEXT);
+            g.drawString(NAMES[i], r.x + 10, r.y + r.height - 11 + sink);
+         } else if (i < ROWS) {
             // A backlit cap: its letter glows in the accent; pressed, or the big key held, the whole cap lights.
             WindowsKey.drawCap(g, r.x + 3, r.y + 2, capW, r.height - 4, 6, 3, lit ? Color.WHITE : held ? LIT : WindowsKey.FACE,
                lit || held ? WindowsKey.ACCENT_SIDE : WindowsKey.SIDE, lit ? 2 : 0, lit || held ? 1 : 0.3);
@@ -318,7 +347,7 @@ final class ShortcutShelf extends JButton {
                g.drawRoundRect(r.x, r.y, r.width - 1, r.height - 1, 8, 8);
             }
             // Where the window goes, over the arrow that sends it there.
-            WindowsKey.drawSnap(g, CODES[i], r.x + 4, r.y + 4 + sink, r.width - 8, 12, lit || held || i == this.hover ? Color.WHITE : DIM,
+            WindowsKey.drawSnap(g, CODES[i], r.x + 4, r.y + 4 + sink, r.width - 8, this.dock ? 16 : 12, lit || held || i == this.hover ? Color.WHITE : DIM,
                lit ? Color.WHITE : CAP);
             g.setColor(lit || held ? Color.WHITE : WindowsKey.ACCENT_TEXT);
             g.drawString(CAPS[i], r.x + (r.width - g.getFontMetrics().stringWidth(CAPS[i])) / 2, r.y + r.height - 7 + sink);

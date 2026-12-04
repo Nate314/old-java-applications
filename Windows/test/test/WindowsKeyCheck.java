@@ -316,8 +316,67 @@ public class WindowsKeyCheck {
       java.nio.file.Files.write(file.toPath(), "x=12\nbottom=oops\nsize=9\nshelf=on\njunk\n".getBytes("utf-8"));
       back = Placement.load(file);
       check(back.x == -1 && back.bottom == -1 && back.size == 0 && back.shelf, "damaged lines are skipped, half a place is none");
+      // A phone gets the dock: every shortcut a key a finger wide, none over another, each found where it is drawn.
+      check(Test.dock(390, 776) && Test.dock(800, 366) && !Test.dock(800, 600) && !Test.dock(1920, 1080), "a phone's screen gets the dock, a bigger one the small key");
+      for (int width : new int[] {360 - Test.DOCK_KEY, Test.DOCK_WIDTH - Test.DOCK_KEY}) {
+         List<String> sent = new ArrayList<>();
+         ShortcutShelf docked = new ShortcutShelf(new WindowsKey.Keys() {
+            @Override
+            public void press(int keyCode) {
+               sent.add("+" + keyCode);
+            }
+
+            @Override
+            public void release(int keyCode) {
+               sent.add("-" + keyCode);
+            }
+         });
+         docked.setDock(true);
+         docked.setSize(width, Test.DOCK_HEIGHT - Test.DOCK_STRIP);
+         for (int i = 0; i < ShortcutShelf.count(); i++) {
+            java.awt.Rectangle r = docked.rect(i);
+            check(r.width >= 44 && r.height >= 44 && new java.awt.Rectangle(docked.getSize()).contains(r), "the dock's key " + i + " is a finger wide and on the dock: " + r);
+            for (int j = 0; j < i; j++) {
+               check(!r.intersects(docked.rect(j)), "the dock's keys " + j + " and " + i + " do not overlap");
+            }
+            sent.clear();
+            click(docked, r.x + r.width / 2, r.y + r.height / 2, r.x + r.width / 2, r.y + r.height / 2);
+            check(sent.equals(List.of("+" + win, "+" + ShortcutShelf.code(i), "-" + ShortcutShelf.code(i), "-" + win)), "a tap on the dock's key " + i + " makes Win+it: " + sent);
+         }
+         check(docked.rect(ShortcutShelf.HOVER_ROW).isEmpty() && docked.at(width / 2, Test.DOCK_HEIGHT - Test.DOCK_STRIP - 2) < ShortcutShelf.HOVER_ROW, "the dock has no hover to press switch");
+         paint(docked);
+      }
       if (!java.awt.GraphicsEnvironment.isHeadless()) {
          SwingUtilities.invokeAndWait(() -> {
+            file.delete();
+            // On a phone's screen, upright and on its side: the dock, across the bottom above the taskbar.
+            Placement mine = new Placement();
+            mine.x = 300;
+            mine.bottom = 500;
+            mine.hover = true;
+            mine.save(file);
+            for (java.awt.Dimension phone : new java.awt.Dimension[] {new java.awt.Dimension(390, 776), new java.awt.Dimension(800, 366)}) {
+               JFrame dock = Test.open(keys, file, phone);
+               int w = Math.min(phone.width, Test.DOCK_WIDTH);
+               check(dock.getBounds().equals(new java.awt.Rectangle(phone.width - w, phone.height - Test.DOCK_TASKBAR - Test.DOCK_HEIGHT, w, Test.DOCK_HEIGHT)),
+                  "the dock lies across the bottom of a " + phone.width + " by " + phone.height + " screen: " + dock.getBounds());
+               check(find(dock.getContentPane(), Test.KEY_SIZE + "Small, click for Medium") == null, "the dock has no size button");
+               // As below: a peer (still hidden) lets validate() lay out a window that was never shown.
+               dock.addNotify();
+               dock.validate();
+               ShortcutShelf keysOf = (ShortcutShelf) find(dock.getContentPane(), null);
+               check(keysOf.getWidth() == w - Test.DOCK_KEY && keysOf.getHeight() == Test.DOCK_HEIGHT - Test.DOCK_STRIP, "its shortcuts lie beside the key: " + keysOf.getBounds());
+               if (System.getProperty("dockshot") != null && phone.width < 600) {
+                  shot(dock, System.getProperty("dockshot"));
+               }
+               javax.swing.JButton hide = find(dock.getContentPane(), Test.HIDE_SHORTCUTS);
+               hide.doClick();
+               check(dock.getWidth() == Test.DOCK_KEY && dock.getX() + dock.getWidth() == phone.width && dock.getHeight() == Test.DOCK_HEIGHT, "without its shortcuts the dock is the key alone: " + dock.getBounds());
+               hide.doClick();
+               Placement kept = Placement.load(file);
+               check(kept.x == 300 && kept.bottom == 500 && kept.hover && kept.shelf, "the dock leaves the small key's own place as it was: " + kept.x + ", " + kept.bottom);
+               dock.dispose();
+            }
             file.delete();
             JFrame frame = Test.open(keys, file);
             check(frame.isAlwaysOnTop() && !frame.getFocusableWindowState() && frame.isUndecorated(),

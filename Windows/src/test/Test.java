@@ -31,6 +31,13 @@ public class Test {
    static final String SHOW_SHORTCUTS = "Show shortcuts";
    static final String HIDE_SHORTCUTS = "Hide shortcuts";
    static final String KEY_SIZE = "Key size: ";
+   /** The dock a phone gets: at most this wide, the key this wide at its left, under a strip this tall. */
+   static final int DOCK_WIDTH = 420;
+   static final int DOCK_KEY = 144;
+   static final int DOCK_STRIP = 32;
+   static final int DOCK_HEIGHT = 196;
+   /** The room the dock leaves under it, for the taskbar. */
+   static final int DOCK_TASKBAR = 48;
 
    public static void main(String[] args) throws Exception {
       Robot robot = new Robot();
@@ -84,10 +91,26 @@ public class Test {
     * screen above the taskbar.
     */
    static JFrame open(WindowsKey.Keys keys, File file) {
+      return open(keys, file, Toolkit.getDefaultToolkit().getScreenSize());
+   }
+
+   /**
+    * A phone's screen, upright or on its side: there the small window is a spot too small for a finger, so the key
+    * and its shortcuts are a dock at the bottom of the screen, a piece of keyboard with every key a finger wide.
+    */
+   static boolean dock(int screenWidth, int screenHeight) {
+      return screenWidth < 600 || screenHeight < 420;
+   }
+
+   /** As {@link #open(WindowsKey.Keys, File)}, on a screen of that size. */
+   static JFrame open(WindowsKey.Keys keys, File file, Dimension screen) {
       JFrame frame = new JFrame(TITLE);
       // After the first component: in the browser, that is what puts the saved files in place.
       Placement place = Placement.load(file);
-      WindowsKey key = new WindowsKey(keys, () -> place.hover);
+      boolean dock = dock(screen.width, screen.height);
+      // A finger does not hover, and the dock has no switch for it.
+      java.util.function.BooleanSupplier hover = () -> place.hover && !dock;
+      WindowsKey key = new WindowsKey(keys, hover);
       JPanel grip = new JPanel(new BorderLayout());
       JLabel name = new JLabel(" Windows");
       JButton close = stripButton(() -> "×");
@@ -100,12 +123,13 @@ public class Test {
          key.setDown(false);
          System.exit(0);
       });
-      ShortcutShelf shelf = new ShortcutShelf(keys, () -> place.hover, () -> {
+      ShortcutShelf shelf = new ShortcutShelf(keys, hover, () -> {
          place.hover = !place.hover;
          key.repaint();
          // Every move rewrites the place, so the rest of it is current.
          place.save(file);
       }, key);
+      shelf.setDock(dock);
       shelf.setVisible(place.shelf);
       if (!place.slid) {
          key.teach(WindowsKey.LESSON_WAIT);
@@ -128,9 +152,24 @@ public class Test {
          size.getAccessibleContext().setAccessibleName(KEY_SIZE + now + ", click for " + next);
       };
       nameSize.run();
-      JButton[] signs = {size, more, close};
+      JButton[] signs = dock ? new JButton[] {more, close} : new JButton[] {size, more, close};
       // Sizes everything for the scale picked and puts the window back on the screen, its bottom right corner kept.
       Runnable fit = () -> {
+         if (dock) {
+            // The dock has one size and one place: across the bottom, above the taskbar; without its shortcuts, the key alone.
+            int w = shelf.isVisible() ? Math.min(screen.width, DOCK_WIDTH) : DOCK_KEY;
+            grip.setPreferredSize(new Dimension(w, DOCK_STRIP));
+            for (JButton b : signs) {
+               b.setPreferredSize(new Dimension(44, DOCK_STRIP));
+               b.repaint();
+            }
+            name.setFont(new Font("SansSerif", Font.PLAIN, 13));
+            key.setPreferredSize(new Dimension(DOCK_KEY, DOCK_HEIGHT - DOCK_STRIP));
+            frame.setBounds(screen.width - w, Math.max(0, screen.height - DOCK_TASKBAR - DOCK_HEIGHT), w, DOCK_HEIGHT);
+            frame.validate();
+            frame.repaint();
+            return;
+         }
          double s = place.scale();
          int w = (int) Math.round(WIDTH * s);
          int h = (int) Math.round((shelf.isVisible() ? HEIGHT + ShortcutShelf.HEIGHT : HEIGHT) * s);
@@ -142,7 +181,6 @@ public class Test {
          }
          name.setFont(new Font("SansSerif", Font.PLAIN, (int) Math.round(11 * s)));
          shelf.setPreferredSize(new Dimension(w, (int) Math.round(ShortcutShelf.HEIGHT * s)));
-         Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
          int x = Math.max(0, Math.min(frame.getX() + frame.getWidth() - w, screen.width - w));
          int y = Math.max(0, Math.min(frame.getY() + frame.getHeight(), screen.height) - h);
          frame.setBounds(x, y, w, h);
@@ -150,8 +188,11 @@ public class Test {
          frame.repaint();
       };
       Runnable keep = () -> {
-         place.x = frame.getX();
-         place.bottom = frame.getY() + frame.getHeight();
+         if (!dock) {
+            // The dock's place is not one the user picked: the small key keeps its own for a bigger screen.
+            place.x = frame.getX();
+            place.bottom = frame.getY() + frame.getHeight();
+         }
          place.shelf = shelf.isVisible();
          place.save(file);
       };
@@ -171,7 +212,9 @@ public class Test {
       });
       JPanel buttons = new JPanel(new BorderLayout());
       buttons.setBackground(BAR);
-      buttons.add(size, BorderLayout.WEST);
+      if (!dock) {
+         buttons.add(size, BorderLayout.WEST);
+      }
       buttons.add(more, BorderLayout.CENTER);
       buttons.add(close, BorderLayout.EAST);
       grip.add(name, BorderLayout.CENTER);
@@ -202,18 +245,24 @@ public class Test {
             keep.run();
          }
       };
-      grip.addMouseListener(drag);
-      grip.addMouseMotionListener(drag);
-      name.addMouseListener(drag);
-      name.addMouseMotionListener(drag);
       frame.setUndecorated(true);
       frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-      frame.add(top, BorderLayout.NORTH);
-      frame.add(key, BorderLayout.CENTER);
+      if (dock) {
+         // The key at the left, where a keyboard has it, its shortcuts beside it; a dock is not dragged.
+         frame.add(grip, BorderLayout.NORTH);
+         frame.add(key, BorderLayout.WEST);
+         frame.add(shelf, BorderLayout.CENTER);
+      } else {
+         grip.addMouseListener(drag);
+         grip.addMouseMotionListener(drag);
+         name.addMouseListener(drag);
+         name.addMouseMotionListener(drag);
+         frame.add(top, BorderLayout.NORTH);
+         frame.add(key, BorderLayout.CENTER);
+      }
       frame.setAlwaysOnTop(true);
       // An on-screen key must not take the keyboard from the window it presses keys on.
       frame.setFocusableWindowState(false);
-      Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
       // shortcut: 64 px is a guess at the taskbar's height; GraphicsEnvironment's usable bounds would be exact on the desktop.
       // An empty window at the bottom right corner it will have; fit grows it from there, onto the screen.
       frame.setBounds(place.x >= 0 ? place.x + (int) Math.round(WIDTH * place.scale()) : screen.width - 24,
