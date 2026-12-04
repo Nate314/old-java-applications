@@ -17,31 +17,12 @@
 // afterwards, and the server and Chrome are stopped by PID. Prints PASS or FAIL per step, exits 1 on any FAIL.
 // Build first, then from the repo root:
 //   node web/appgrid.mjs -Port 8128 -DebugPort 9328 -ProfileRoot C:\some\scratch   (no defaults for these three)
-import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { connect, devtools, discard, kill, launch, options, serve, sleep, stubs, workFolder } from './harness.mjs';
+import { options, sleep, tabCheck } from './harness.mjs';
 
 const opt = options('appgrid');
-const site = resolve(opt.Site), base = 'http://localhost:' + +opt.Port + '/';
-if (!existsSync(join(site, 'apps.json'))) { console.error('No built site in ' + site + '. Run: mvn -f web/pom.xml package'); process.exit(2); }
-const apps = JSON.parse(readFileSync(join(site, 'apps.json'), 'utf8'));
-const work = workFolder(opt, 'appgrid');
 const OPENED = 'NumberGuess';   // keeps its own time and makes no sound on start
 
-let server, chrome, ws, failed = 0;
-const report = (what, problems) => {
-  if (problems.length) failed++;
-  console.log((problems.length ? 'FAIL ' : 'PASS ') + what + (problems.length ? ': ' + problems.join('; ') : ''));
-};
-try {
-  server = await serve(+opt.Port, site);
-  chrome = launch(opt, work);
-  const tab = await devtools(+opt.DebugPort, 'list', l => l.find(t => t.type === 'page'));
-  let send;
-  ({ ws, send } = await connect(tab.webSocketDebuggerUrl, 60000));
-  await send('Page.enable');
-  await send('Page.addScriptToEvaluateOnNewDocument', { source: stubs() });
-  const js = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value;
+await tabCheck('appgrid', opt, async ({ send, js, apps, base, report }) => {
   /** Waits until `ready` (script text) is true in the page, or 20 s. */
   const until = async ready => {
     for (let t = 0; t < 100; t++) { await sleep(200); if (await js(ready).catch(() => false)) return true; }
@@ -118,13 +99,4 @@ try {
     } catch (e) { problems.push(e.message); }
     report('standalone: a press on an icon starts ' + OPENED + ', and a played app is no longer New' + at, problems);
   }
-} catch (e) {
-  failed++;
-  console.log('FAIL appgrid ran: ' + e.message);
-} finally {
-  if (ws) ws.close();
-  if (chrome) kill(chrome);
-  if (server) kill(server);
-  await discard(work);
-}
-process.exit(failed ? 1 : 0);
+});

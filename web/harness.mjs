@@ -4,7 +4,7 @@
 // to carry its own copy, and only one copy had --disable-extensions (without it a fresh profile stayed locked for
 // about a minute on one machine). A new check imports these instead of copying them a fourth time.
 import { spawn, execSync } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -92,4 +92,43 @@ export const stubs = (onDialog = '') => `(function () {
 export async function discard(work) {
   for (let t = 0; t < 30 && existsSync(work); t++) { await sleep(500); try { rmSync(work, { recursive: true, force: true }); } catch { } }
   if (existsSync(work)) console.warn('Could not remove ' + work);
+}
+
+/** A whole check of a built site in one tab, the window Chrome opens (not a new browser context: Chrome treats those
+ *  as incognito, where nothing installs). installs.mjs, appgrid.mjs and launch.mjs each carried this start and end.
+ *  Serves opt.Site, starts Chrome, puts the stubs (and `script`) in every new page, then awaits body with
+ *  { send, js, apps, base, report }: js(text) is the text's value in the page, apps is the site's apps.json, base the
+ *  site's address, and report(what, problems) prints PASS or FAIL and counts the failures in report.failed. Whatever
+ *  body does, the server and Chrome are stopped by PID and the profile deleted. Exits 1 on any failure, 2 with no built site. */
+export async function tabCheck(name, opt, body, script = '') {
+  const site = resolve(opt.Site), base = 'http://localhost:' + +opt.Port + '/';
+  if (!existsSync(join(site, 'apps.json'))) { console.error('No built site in ' + site + '. Run: mvn -f web/pom.xml package'); process.exit(2); }
+  const apps = JSON.parse(readFileSync(join(site, 'apps.json'), 'utf8'));
+  const work = workFolder(opt, name);
+  let server, chrome, ws;
+  const report = (what, problems) => {
+    if (problems.length) report.failed++;
+    console.log((problems.length ? 'FAIL ' : 'PASS ') + what + (problems.length ? ': ' + problems.join('; ') : ''));
+  };
+  report.failed = 0;
+  try {
+    server = await serve(+opt.Port, site);
+    chrome = launch(opt, work);
+    const tab = await devtools(+opt.DebugPort, 'list', l => l.find(t => t.type === 'page'));
+    let send;
+    ({ ws, send } = await connect(tab.webSocketDebuggerUrl, 60000));
+    await send('Page.enable');
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: stubs() + script });
+    const js = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value;
+    await body({ send, js, apps, base, report });
+  } catch (e) {
+    report.failed++;
+    console.log('FAIL ' + name + ' ran: ' + e.message);
+  } finally {
+    if (ws) ws.close();
+    if (chrome) kill(chrome);
+    if (server) kill(server);
+    await discard(work);
+  }
+  process.exit(report.failed ? 1 : 0);
 }

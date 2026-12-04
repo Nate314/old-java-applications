@@ -16,30 +16,18 @@
 // Build first (mvn -f web/pom.xml package), then from the repo root:
 //   node web/installs.mjs -Port 8107 -DebugPort 9307 -ProfileRoot C:\some\scratch   (no defaults for these three)
 //   node web/installs.mjs -Site <site> -Port 8107 -DebugPort 9307 -ProfileRoot C:\some\scratch
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { connect, devtools, discard, kill, launch, options, serve, sleep, stubs, workFolder } from './harness.mjs';
+import { options, sleep, tabCheck } from './harness.mjs';
 
 const opt = options('installs');
-const site = resolve(opt.Site), DEBUG = +opt.DebugPort, base = 'http://localhost:' + +opt.Port + '/';
-if (!existsSync(join(site, 'index.html')) || !existsSync(join(site, 'apps.json'))) { console.error('No built site in ' + site + '. Run: mvn -f web/pom.xml package'); process.exit(2); }
-const apps = JSON.parse(readFileSync(join(site, 'apps.json'), 'utf8'));
-const work = workFolder(opt, 'installs');
+const site = resolve(opt.Site);
+if (!existsSync(join(site, 'index.html'))) { console.error('No built site in ' + site + '. Run: mvn -f web/pom.xml package'); process.exit(2); }
 
 /** A PNG's "WxH" from its header, or '' when the bytes are not a PNG. */
 const pngSize = b => b.length > 24 && b.toString('latin1', 1, 4) === 'PNG' ? b.readUInt32BE(16) + 'x' + b.readUInt32BE(20) : '';
 
-let server, chrome, ws, failed = 0;
-try {
-  server = await serve(+opt.Port, site);
-  chrome = launch(opt, work);
-  // The window Chrome opened, not a new browser context: Chrome treats those as incognito, where nothing installs.
-  const tab = await devtools(DEBUG, 'list', l => l.find(t => t.type === 'page'));
-  let send;
-  ({ ws, send } = await connect(tab.webSocketDebuggerUrl, 60000));
-  await send('Page.enable');
-  await send('Page.addScriptToEvaluateOnNewDocument', { source: stubs() });
-
+await tabCheck('installs', opt, async ({ send, apps, base, report }) => {
   /** Opens a page and returns what Chrome makes of the manifest it links: its URL, Chrome's id for it, the parsed file and every complaint. */
   async function installOf(path) {
     await send('Page.navigate', { url: base + path });
@@ -58,10 +46,6 @@ try {
   }
 
   const owner = new Map();   // Chrome's id -> the first page that had it
-  const report = (path, problems) => {
-    if (problems.length) failed++;
-    console.log((problems.length ? 'FAIL ' : 'PASS ') + path + (problems.length ? ': ' + problems.join('; ') : ''));
-  };
   const arcade = [];
   for (const path of ['index.html', ...apps.filter(a => a.then).slice(0, 1).map(a => a.id + '/then.html')]) {
     try {
@@ -99,14 +83,5 @@ try {
       report(path, problems);
     } catch (e) { report(path, [e.message]); }
   }
-  console.log('installs: ' + apps.length + ' apps and the arcade, ' + (failed ? failed + ' pages failed' : owner.size + ' apps to install, each its own'));
-} catch (e) {
-  failed++;
-  console.log('FAIL installs ran: ' + e.message);
-} finally {
-  if (ws) ws.close();
-  if (chrome) kill(chrome);
-  if (server) kill(server);
-  await discard(work);
-}
-process.exit(failed ? 1 : 0);
+  console.log('installs: ' + apps.length + ' apps and the arcade, ' + (report.failed ? report.failed + ' pages failed' : owner.size + ' apps to install, each its own'));
+});
