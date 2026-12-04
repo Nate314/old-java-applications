@@ -226,7 +226,7 @@ Adding an app takes its sources and a jar entry in `nathanos/pom.xml`, a line in
 - `art.ps1`: renders the apps' own pictures (FlappyBird's images, BibleDownloader's icon, NathaNOS's icons and cursor) from their SVG sources in each app's `art/` folder with headless Chrome, to the PNG and JPEG files the Java code loads: `./web/art.ps1 -ProfileRoot <a scratch folder>` (`-Only bird,bible` for some files only). `-ProfileRoot` is required, as in the other harness scripts: Chrome's throwaway profile and the raw screenshots go there, and the profile is deleted afterwards. The SVGs are original art for this repo; they replaced pictures taken from the apps these imitate (see [HISTORY.md](../HISTORY.md#original-art)).
 - `public/agents-timeline.svg`: the timeline of the agents that made the 100 attempts, shown on the story page and in HISTORY.md.
 - `public/continued-timeline.svg`: the same for the continued run's 150 attempts (#97 to #134), drawn from the session's transcripts.
-- `public/third-timeline.svg` and `public/fourth-timeline.svg`: the same for the third run's 250 attempts (#138 to #173) and the fourth run's 21 (#177 to #179).
+- `public/third-timeline.svg` and `public/fourth-timeline.svg`: the same for the third run's 250 attempts (#138 to #173) and the fourth run's 50 (#177 to #184).
 
 ## Home page
 
