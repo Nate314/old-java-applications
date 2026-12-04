@@ -55,6 +55,8 @@ public final class EarTrainer extends JPanel {
 	private final List<Rectangle> drillRows = new ArrayList<>();
 	private final List<Rectangle> choiceBoxes = new ArrayList<>();
 	private Rectangle playButton = new Rectangle();
+	/** The baseline of the question's line. */
+	private int promptY;
 	private Rectangle againButton = new Rectangle();
 	private Rectangle nextButton = new Rectangle();
 	private Object hover;
@@ -280,8 +282,13 @@ public final class EarTrainer extends JPanel {
 		return getWidth() < NARROW;
 	}
 
+	/** A phone held on its side: no header, the drills down the left edge, the round beside them from the top. */
+	private boolean low() {
+		return Look.isShort(getWidth(), getHeight());
+	}
+
 	private int mainX() {
-		return narrow() ? 14 : 236;
+		return narrow() ? 14 : low() ? 200 : 236;
 	}
 
 	/** How far the round sits below where it does on a wide tab: narrow, the drills are a row of chips above it. */
@@ -290,7 +297,8 @@ public final class EarTrainer extends JPanel {
 	}
 
 	private int choiceColumns(int count) {
-		return count <= 3 ? count : count == 4 ? 2 : count <= 6 || narrow() ? 3 : 4;
+		// Low, at most two rows: four in one row, twelve as six and six.
+		return count <= 3 || low() && count == 4 ? count : count == 4 ? 2 : count <= 6 || narrow() ? 3 : low() ? 6 : 4;
 	}
 
 	/** Works out where everything goes, so painting and the mouse agree. */
@@ -299,23 +307,32 @@ public final class EarTrainer extends JPanel {
 		drillRows.clear();
 		int drills = Drill.values().length;
 		int chip = (width - 28 - 6 * (drills - 1)) / drills;
+		boolean low = low();
+		int pitch = Math.min(58, (getHeight() - 10) / drills);
 		for (int i = 0; i < drills; i++) {
-			drillRows.add(narrow() ? new Rectangle(14 + i * (chip + 6), 60, chip, 46) : new Rectangle(14, 66 + i * 58, mainX() - 32, 50));
+			drillRows.add(narrow() ? new Rectangle(14 + i * (chip + 6), 60, chip, 46)
+					: low ? new Rectangle(12, 8 + i * pitch, mainX() - 24, pitch - 6) : new Rectangle(14, 66 + i * 58, mainX() - 32, 50));
 		}
 		int x = mainX(), dy = dy();
 		int mainWidth = Math.max(200, width - x - (narrow() ? 14 : 18));
-		playButton = new Rectangle(x, 128 + dy, Math.min(mainWidth, 300), 52);
+		promptY = low ? 28 : 82 + dy;
+		playButton = low ? new Rectangle(x, 66, Math.min(mainWidth, 300), 42) : new Rectangle(x, 128 + dy, Math.min(mainWidth, 300), 52);
 		choiceBoxes.clear();
 		int count = round.drill().choiceCount();
 		int columns = choiceColumns(count);
 		int gap = 10;
 		int boxWidth = (mainWidth - gap * (columns - 1)) / columns;
 		for (int i = 0; i < count; i++) {
-			choiceBoxes.add(new Rectangle(x + (i % columns) * (boxWidth + gap), 200 + dy + (i / columns) * 54, boxWidth, 44));
+			choiceBoxes.add(new Rectangle(x + (i % columns) * (boxWidth + gap), (low ? 118 : 200 + dy) + (i / columns) * (low ? 50 : 54), boxWidth, 44));
 		}
 		int buttonWidth = Math.min(180, (mainWidth - gap) / 2);
-		againButton = new Rectangle(x, 284 + dy, buttonWidth, 46);
-		nextButton = new Rectangle(x + buttonWidth + gap, 284 + dy, buttonWidth, 46);
+		againButton = new Rectangle(x, 284 + resultDy(), buttonWidth, 46);
+		nextButton = new Rectangle(x + buttonWidth + gap, 284 + resultDy(), buttonWidth, 46);
+	}
+
+	/** How far the result sits below where it does on a wide tab. */
+	private int resultDy() {
+		return low() ? -80 : dy();
 	}
 
 	private Object targetAt(int x, int y) {
@@ -365,20 +382,24 @@ public final class EarTrainer extends JPanel {
 			g.drawString(Look.fit(g, (drill.ordinal() + 1) + ". " + drill.title() + (best >= 0 ? "   best " + best + "/" + Round.QUESTIONS : ""),
 					getWidth() - x - 14), x, 126);
 		}
+		boolean low = low();
 		g.setColor(TEXT);
 		g.setFont(new Font("SansSerif", Font.BOLD, 18));
-		g.drawString(round.drill().prompt(), x, 82 + dy);
-		paintProgress(g, x, 106 + dy);
+		// Low, the stars won so far end the same line.
+		g.drawString(Look.fit(g, round.drill().prompt(), getWidth() - x - (low ? 110 : 18)), x, promptY);
+		paintProgress(g, x, promptY + (low ? 22 : 24));
 		int used;
 		if (round.isOver()) {
 			paintResult(g, x);
-			used = 380 + dy;
+			used = low ? 284 : 380 + dy;
 		} else {
 			paintPlayButton(g);
 			paintChoices(g);
 			Rectangle last = choiceBoxes.get(choiceBoxes.size() - 1);
-			paintFeedback(g, x, last.y + last.height + 28);
-			used = last.y + last.height + (comparing() ? 86 : 64);
+			// Low, the lines sit closer, so two rows of answers leave the keyboard its height.
+			int line = low ? 20 : 22;
+			paintFeedback(g, x, last.y + last.height + line + 4, line);
+			used = last.y + last.height + line * (comparing() ? 3 : 2) + (low ? 12 : 20);
 		}
 		// The keyboard fills the bottom: up to 116 px tall (176 px for a narrow tab's two rows), never over the feedback.
 		int top = Math.max(used, getHeight() - (narrow() ? 190 : 130));
@@ -386,16 +407,21 @@ public final class EarTrainer extends JPanel {
 	}
 
 	private void paintHeader(Graphics2D g) {
-		g.setColor(CARD);
-		g.fillRect(0, 0, getWidth(), 52);
+		// Low, the tab names it: only the stars are left, at the end of the question's line.
+		int up = low() ? 6 : 0;
+		if (up == 0) {
+			g.setColor(CARD);
+			g.fillRect(0, 0, getWidth(), 52);
+			g.setColor(TEXT);
+			g.setFont(new Font("SansSerif", Font.BOLD, 22));
+			g.drawString("Ear Training", 18, 34);
+		}
 		g.setColor(TEXT);
-		g.setFont(new Font("SansSerif", Font.BOLD, 22));
-		g.drawString("Ear Training", 18, 34);
 		String total = records.totalStars() + " / " + Drill.values().length * 3;
 		g.setFont(new Font("SansSerif", Font.BOLD, 16));
 		int width = g.getFontMetrics().stringWidth(total);
-		g.drawString(total, getWidth() - 18 - width, 33);
-		paintStar(g, getWidth() - 34 - width, 27, 10, GOLD);
+		g.drawString(total, getWidth() - 18 - width, 33 - up);
+		paintStar(g, getWidth() - 34 - width, 27 - up, 10, GOLD);
 	}
 
 	private void paintDrills(Graphics2D g) {
@@ -434,7 +460,7 @@ public final class EarTrainer extends JPanel {
 				g.drawString("star on " + (i) + " opens it", row.x + 48, row.y + 41);
 			}
 		}
-		if (narrow()) {
+		if (narrow() || low()) {
 			return;
 		}
 		g.setColor(SOFT);
@@ -524,16 +550,20 @@ public final class EarTrainer extends JPanel {
 			}
 			boolean live = started && !answered || comparing;
 			g.setColor(live || fill != CARD ? TEXT : SOFT);
-			g.setFont(Look.fitFont(g, drill.choice(i), Font.BOLD, 16, box.width - 36));
-			g.drawString(drill.choice(i), box.x + 14, box.y + 28);
+			// Low, six answers share a row: the number key (a phone has none) leaves its room to the name.
+			boolean keyed = !low();
+			g.setFont(Look.fitFont(g, drill.choice(i), Font.BOLD, 16, box.width - (keyed ? 36 : comparing ? 34 : 22)));
+			g.drawString(drill.choice(i), box.x + (keyed ? 14 : 11), box.y + 28);
 			g.setFont(new Font("SansSerif", Font.PLAIN, 12));
 			g.setColor(live || fill != CARD ? SOFT : DIM);
 			if (fill != CARD && fill != CARD_HOVER) {
 				g.setColor(new Color(255, 255, 255, 200));
 			}
 			String key = String.valueOf(CHOICE_KEYS.charAt(i));
-			int keyX = box.x + box.width - 12 - g.getFontMetrics().stringWidth(key);
-			g.drawString(key, keyX, box.y + 27);
+			int keyX = keyed ? box.x + box.width - 12 - g.getFontMetrics().stringWidth(key) : box.x + box.width + 2;
+			if (keyed) {
+				g.drawString(key, keyX, box.y + 27);
+			}
 			if (comparing) {
 				// A small play mark: this answer can be heard.
 				int cx = keyX - 12, cy = box.y + 23;
@@ -542,7 +572,7 @@ public final class EarTrainer extends JPanel {
 		}
 	}
 
-	private void paintFeedback(Graphics2D g, int x, int y) {
+	private void paintFeedback(Graphics2D g, int x, int y, int lineHeight) {
 		Drill.Question question = round.question();
 		String line;
 		String detail = "";
@@ -583,17 +613,17 @@ public final class EarTrainer extends JPanel {
 		if (!detail.isEmpty()) {
 			g.setColor(SOFT);
 			g.setFont(Look.fitFont(g, detail, Font.PLAIN, 14, getWidth() - x - 18));
-			g.drawString(detail, x, y + 22);
+			g.drawString(detail, x, y + lineHeight);
 		}
 		if (!compare.isEmpty()) {
 			g.setColor(compareColor);
 			g.setFont(Look.fitFont(g, compare, Font.BOLD, 14, getWidth() - x - 18));
-			g.drawString(compare, x, y + 44);
+			g.drawString(compare, x, y + 2 * lineHeight);
 		}
 	}
 
 	private void paintResult(Graphics2D g, int x) {
-		int dy = dy();
+		int dy = resultDy();
 		g.setColor(TEXT);
 		g.setFont(new Font("SansSerif", Font.BOLD, 40));
 		String score = round.score() + " / " + Round.QUESTIONS;
@@ -617,7 +647,7 @@ public final class EarTrainer extends JPanel {
 		}
 		g.drawString(Look.fit(g, extra, getWidth() - x - 18), x, 256 + dy);
 		if (!notice.isEmpty()) {
-			g.drawString(Look.fit(g, notice, getWidth() - x - 18), x, 360 + dy);
+			g.drawString(Look.fit(g, notice, getWidth() - x - 18), x, (low() ? 352 : 360) + dy);
 		}
 		paintButton(g, againButton, "Again", "R", hover == againButton ? BLUE_HOVER : BLUE);
 		if (nextDrill() != null) {

@@ -41,6 +41,8 @@ public final class ChordFinder extends JPanel {
 	private static final String PIANO_KEYS = "awsedftgyhujkolp;";
 	private static final int TRAIL_SIZE = 8;
 	private static final int HEADER = 46;
+	/** The column the keys, the trail and Build are in: the card's, or low the one beside the card. */
+	private int colX, colW;
 	private static final int ARPEGGIO_MILLIS = 170;
 	private static final Quality[] BUILD_QUALITIES = { Quality.MAJOR, Quality.MINOR, Quality.DOMINANT_7, Quality.MAJOR_7,
 			Quality.MINOR_7, Quality.DIMINISHED, Quality.AUGMENTED, Quality.SUS2, Quality.SUS4, Quality.HALF_DIMINISHED,
@@ -390,22 +392,38 @@ public final class ChordFinder extends JPanel {
 	private void layOut() {
 		int width = getWidth(), height = getHeight();
 		int x = 16, w = width - 32;
-		demoButton = new Rectangle(width - 16 - 128, 9, 128, 28);
-		instrumentButton = new Rectangle(demoButton.x - 8 - 96, 9, 96, 28);
-		card = new Rectangle(x, HEADER + 6, w, 150);
-		int staffWidth = w >= 600 ? 230 : 0;
+		boolean low = low();
+		// Low, the keyboard's height is settled first and the rest shares what is over it.
+		int lowKeys = height - 8 - Math.max(50, Math.min(110, height - 262));
+		if (low) {
+			// The card at the left with the two header buttons under it; the keys, the trail and Build beside it.
+			int left = Math.min(340, width * 42 / 100), half = (left - 8) / 2;
+			card = new Rectangle(12, 6, left, lowKeys - 6 - 6 - 34);
+			instrumentButton = new Rectangle(12, lowKeys - 6 - 28, half, 28);
+			demoButton = new Rectangle(12 + half + 8, instrumentButton.y, left - half - 8, 28);
+			x = 12 + left + 14;
+			w = width - 12 - x;
+			keysLine = 22;
+		} else {
+			demoButton = new Rectangle(width - 16 - 128, 9, 128, 28);
+			instrumentButton = new Rectangle(demoButton.x - 8 - 96, 9, 96, 28);
+			card = new Rectangle(x, HEADER + 6, w, 150);
+			keysLine = card.y + card.height + 20;
+		}
+		colX = x;
+		colW = w;
+		int staffWidth = w >= 600 && !low ? 230 : 0;
 		staff = new Rectangle(card.x + card.width - staffWidth, card.y, staffWidth, card.height);
 		playButton = new Rectangle(staff.x - 12 - 84, card.y + card.height - 38, 84, 28);
 		clearButton = new Rectangle(playButton.x - 8 - 70, playButton.y, 70, 28);
-		keysLine = card.y + card.height + 20;
-		trailLine = keysLine + 26;
+		trailLine = keysLine + (low ? 30 : 26);
 		int gap = 6;
-		// Narrow (a phone held upright), Add sits at the end of the heading and the chords take the whole row.
+		// Narrow (a phone held upright) or low, Add sits at the end of the heading and the chords take the whole row.
 		boolean narrow = width < NARROW;
-		addButton = narrow ? new Rectangle(x + w - 96, trailLine - 21, 96, 28) : new Rectangle(x, trailLine + 8, 96, 40);
+		addButton = narrow || low ? new Rectangle(x + w - 96, trailLine - 21, 96, 28) : new Rectangle(x, trailLine + 8, 96, 40);
 		slots.clear();
 		removers.clear();
-		int slotLeft = narrow ? x : addButton.x + addButton.width + 10;
+		int slotLeft = narrow || low ? x : addButton.x + addButton.width + 10;
 		int sw = (x + w - slotLeft - gap * (TRAIL_SIZE - 1)) / TRAIL_SIZE;
 		for (int i = 0; i < TRAIL_SIZE; i++) {
 			Rectangle slot = new Rectangle(slotLeft + i * (sw + gap), trailLine + 8, sw, 40);
@@ -423,7 +441,17 @@ public final class ChordFinder extends JPanel {
 		rootButtons.clear();
 		qualityButtons.clear();
 		int keysTop;
-		if (narrow) {
+		if (low) {
+			// Roots in one row and types in two rows of eight, with no labels: their names say what they are.
+			int rw = (w - gap * 11) / 12, qw = (w - gap * 7) / 8;
+			for (int i = 0; i < 12; i++) {
+				rootButtons.add(new Rectangle(x + i * (rw + gap), fitTop + 36, rw, 26));
+			}
+			for (int i = 0; i < BUILD_QUALITIES.length; i++) {
+				qualityButtons.add(new Rectangle(x + i % 8 * (qw + gap), fitTop + 68 + i / 8 * 32, qw, 26));
+			}
+			keysTop = lowKeys;
+		} else if (narrow) {
 			// Roots in two rows of six and types in three rows of five, under the Build heading.
 			int rw = (w - gap * 5) / 6, qw = (w - gap * 4) / 5;
 			for (int i = 0; i < 12; i++) {
@@ -445,7 +473,8 @@ public final class ChordFinder extends JPanel {
 			}
 			keysTop = buildLine + 48;
 		}
-		keyboard = new Rectangle(x, keysTop, w, Math.max(50, height - 8 - keysTop));
+		// Low, the keyboard runs under the card too.
+		keyboard = low ? new Rectangle(12, keysTop, width - 24, height - 8 - keysTop) : new Rectangle(x, keysTop, w, Math.max(50, height - 8 - keysTop));
 	}
 
 	private Object targetAt(int x, int y) {
@@ -505,20 +534,27 @@ public final class ChordFinder extends JPanel {
 		}
 	}
 
+	/** A phone held on its side: no header, the card beside the rest, the keyboard low across the bottom. */
+	private boolean low() {
+		return Look.isShort(getWidth(), getHeight());
+	}
+
 	private void paintHeader(Graphics2D g) {
 		g.setColor(CARD);
-		g.fillRect(0, 0, getWidth(), HEADER);
-		g.setColor(TEXT);
 		g.setFont(new Font("SansSerif", Font.BOLD, 22));
 		int titleEnd = 18 + g.getFontMetrics().stringWidth("Chord finder") + 16;
-		// Narrow, the tab already names it; the hint is for a computer keyboard.
-		if (getWidth() >= NARROW) {
+		if (low()) {
+			// Low, the tab names it and the two buttons sit under the card.
+		} else if (getWidth() >= NARROW) {
+			g.fillRect(0, 0, getWidth(), HEADER);
+			g.setColor(TEXT);
 			g.drawString("Chord finder", 18, 31);
 			g.setColor(SOFT);
 			g.setFont(new Font("SansSerif", Font.PLAIN, 12));
 			String hint = "Type A W S E D F T G Y H U J K like a piano (C" + (typedBase / 12 - 1) + " up), Z / X: octave";
 			g.drawString(Look.fit(g, hint, instrumentButton.x - titleEnd - 10), titleEnd, 29);
 		} else {
+			g.fillRect(0, 0, getWidth(), HEADER);
 			g.setColor(SOFT);
 			g.setFont(new Font("SansSerif", Font.PLAIN, 12));
 			g.drawString(Look.fit(g, "Tap keys below", instrumentButton.x - 26), 16, 29);
@@ -713,12 +749,12 @@ public final class ChordFinder extends JPanel {
 
 	/** One row: the keys the chord belongs to. */
 	private void paintKeys(Graphics2D g) {
-		int x = card.x;
+		int x = colX;
 		g.setColor(SOFT);
 		g.setFont(new Font("SansSerif", Font.BOLD, 13));
 		g.drawString("In these keys", x, keysLine);
 		int cx = x + g.getFontMetrics().stringWidth("In these keys") + 12;
-		int end = card.x + card.width;
+		int end = colX + colW;
 		Reading best = readings.isEmpty() ? null : readings.get(0);
 		List<InKey> keys = best == null || Integer.bitCount(ChordNamer.maskOf(held())) < 3 ? new ArrayList<>()
 				: ChordNamer.keysOf(best.root, best.quality);
@@ -750,13 +786,13 @@ public final class ChordFinder extends JPanel {
 	private void paintTrail(Graphics2D g) {
 		g.setColor(SOFT);
 		g.setFont(new Font("SansSerif", Font.BOLD, 13));
-		g.drawString("Your chords", card.x, trailLine);
+		g.drawString("Your chords", colX, trailLine);
 		g.setColor(DIM);
 		g.setFont(new Font("SansSerif", Font.PLAIN, 12));
 		String help = trail.isEmpty() ? "Add chords from a song you know (Enter), and see which key it is in."
 				: "Click one to hear it again. Backspace takes the last one off.";
 		boolean narrow = getWidth() < NARROW;
-		g.drawString(Look.fit(g, help, narrow ? addButton.x - card.x - 104 : card.width - 100), card.x + 96, trailLine);
+		g.drawString(Look.fit(g, help, narrow || low() ? addButton.x - colX - 104 : colW - 100), colX + 96, trailLine);
 		paintButton(g, addButton, "Add (Enter)", true);
 		for (int i = 0; i < slots.size(); i++) {
 			Rectangle s = slots.get(i);
@@ -789,8 +825,8 @@ public final class ChordFinder extends JPanel {
 		g.setFont(new Font("SansSerif", Font.PLAIN, 13));
 		String fitLine = trail.isEmpty() ? "" : fits.isEmpty() ? "No major or minor key holds these chords."
 				: "Click a key to write these in the Songwriter:";
-		int fitLeft = fitButtons.isEmpty() || narrow ? card.x + card.width : fitButtons.get(0).x;
-		g.drawString(Look.fit(g, fitLine, fitLeft - card.x - 8), card.x, fitTop + (narrow ? 16 : 18));
+		int fitLeft = fitButtons.isEmpty() || narrow ? colX + colW : fitButtons.get(0).x;
+		g.drawString(Look.fit(g, fitLine, fitLeft - colX - 8), colX, fitTop + (narrow ? 16 : 18));
 		for (int i = 0; i < fitButtons.size(); i++) {
 			KeyFit fit = fits.get(i);
 			Rectangle b = fitButtons.get(i);
@@ -804,10 +840,10 @@ public final class ChordFinder extends JPanel {
 		g.setColor(SOFT);
 		g.setFont(new Font("SansSerif", Font.BOLD, 13));
 		if (getWidth() < NARROW) {
-			g.drawString("Build a chord: a root, then a type", card.x, buildLine);
-		} else {
-			g.drawString("Build", card.x, buildLine);
-			g.drawString("type", card.x, buildLine + 30);
+			g.drawString("Build a chord: a root, then a type", colX, buildLine);
+		} else if (!low()) {
+			g.drawString("Build", colX, buildLine);
+			g.drawString("type", colX, buildLine + 30);
 		}
 		Reading best = readings.isEmpty() ? null : readings.get(0);
 		for (int i = 0; i < 12; i++) {

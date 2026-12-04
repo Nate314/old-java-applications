@@ -566,6 +566,10 @@ public final class Songwriter extends JPanel {
 			layOutNarrow(width, height);
 			return;
 		}
+		if (low()) {
+			layOutLow(width, height);
+			return;
+		}
 		radius = Math.max(90, Math.min(140, Math.min((width - 380) / 2, (height - HEADER - 200) / 2)));
 		circleX = 18 + radius;
 		circleY = HEADER + 14 + radius;
@@ -658,6 +662,62 @@ public final class Songwriter extends JPanel {
 		mineButton = new Rectangle(keepButton.x + keepButton.width + 6, 10, 68, 32);
 	}
 
+	/** A phone held on its side: no header and the tab the height of what a wide tab shows over its keyboard. */
+	private boolean low() {
+		return Look.isShort(getWidth(), getHeight());
+	}
+
+	/**
+	 * A phone held on its side: the circle at the left with Sheet music and Save MIDI under it, and beside it the
+	 * chords, the progression, one row of controls and options and one row of famous progressions. Send song ends
+	 * the line over the keyboard, which keeps the bottom.
+	 */
+	private void layOutLow(int width, int height) {
+		int gap = 6;
+		keysTop = height - 8 - Math.max(48, Math.min(96, height - 268));
+		int floor = keysTop - 34; // where the line over the keyboard starts
+		radius = Math.max(60, Math.min(110, (floor - 6 - 38) / 2));
+		circleX = 12 + radius;
+		circleY = 6 + radius;
+		int x = circleX + radius + 16, w = width - x - 12;
+		chordButtons.clear();
+		int cw = (w - gap * 6) / 7;
+		for (int i = 0; i < 7; i++) {
+			chordButtons.add(new Rectangle(x + i * (cw + gap), 20, cw, 48));
+		}
+		slots.clear();
+		int sw = (w - gap * (Progression.MAX_CHORDS - 1)) / Progression.MAX_CHORDS;
+		for (int i = 0; i < Progression.MAX_CHORDS; i++) {
+			slots.add(new Rectangle(x + i * (sw + gap), 88, sw, 60));
+		}
+		int row = 154;
+		playButton = new Rectangle(x, row, 92, 36);
+		slower = new Rectangle(x + 98, row, 30, 36);
+		faster = new Rectangle(x + 98 + 30 + 52, row, 30, 36);
+		// Play chords and Voicing end the row, each a label over its value.
+		int option = Math.max(84, Math.min(130, (w - 410) / 2));
+		voicingButton = new Rectangle(x + w - option, row, option, 36);
+		styleButton = new Rectangle(voicingButton.x - gap - option, row, option, 36);
+		clearButton = new Rectangle(styleButton.x - gap - 54, row, 54, 36);
+		int melodyX = faster.x + faster.width + gap;
+		melodyButton = new Rectangle(melodyX, row, Math.max(64, clearButton.x - gap - melodyX), 36);
+		presetButtons.clear();
+		int presets = Preset.values().length;
+		int pw = (w - gap * (presets - 1)) / presets;
+		for (int i = 0; i < presets; i++) {
+			presetButtons.add(new Rectangle(x + i * (pw + gap), row + 42, pw, Math.max(24, Math.min(34, floor - row - 44))));
+		}
+		melodyRoll = new Rectangle(x, row + 54, w, Math.max(20, floor - row - 54));
+		sheetArea = new Rectangle(8, 2, width - 16, floor - 2); // from the top, so no heading shows over it
+		int half = radius - 3;
+		sheetButton = sheet ? new Rectangle(16, sheetArea.y + sheetArea.height - 38, 190, 30) : new Rectangle(12, circleY + radius + 6, half, 30);
+		midiButton = new Rectangle(sheetButton.x + sheetButton.width + 6, sheetButton.y, sheet ? 130 : half, 30);
+		// Send song ends the line over the keyboard; a friend's song has Keep it and Mine before it.
+		sendButton = new Rectangle(width - 16 - 96, keysTop - 32, 96, 28);
+		mineButton = new Rectangle(sendButton.x - 6 - 64, sendButton.y, 64, 28);
+		keepButton = new Rectangle(mineButton.x - 6 - 72, sendButton.y, 72, 28);
+	}
+
 	private int keyboardHeight() {
 		return Math.max(40, getHeight() - 12 - keysTop);
 	}
@@ -745,10 +805,14 @@ public final class Songwriter extends JPanel {
 	}
 
 	private void paintHeader(Graphics2D g) {
-		g.setColor(CARD);
-		g.fillRect(0, 0, getWidth(), HEADER);
+		// Low, there is no header: its buttons end the line over the keyboard.
+		boolean low = low();
+		if (!low) {
+			g.setColor(CARD);
+			g.fillRect(0, 0, getWidth(), HEADER);
+		}
 		// Narrow, the tab names the Songwriter and the circle's middle the key, so the header keeps only its buttons.
-		if (getWidth() >= NARROW) {
+		if (getWidth() >= NARROW && !low) {
 			g.setColor(TEXT);
 			g.setFont(new Font("SansSerif", Font.BOLD, 22));
 			g.drawString("Songwriter", 18, 34);
@@ -770,7 +834,7 @@ public final class Songwriter extends JPanel {
 			g.setColor(GOLD);
 			g.setFont(new Font("SansSerif", Font.BOLD, 13));
 			// Narrow, Save MIDI has the label's place; the gold Keep it and the line over the keys say whose song it is.
-			if (getWidth() >= NARROW) {
+			if (getWidth() >= NARROW && !low) {
 				g.drawString("From a friend:", b.x + b.width + 10, b.y + 21);
 			}
 			// On the header's card color: Keep it filled gold, Mine outlined.
@@ -852,7 +916,7 @@ public final class Songwriter extends JPanel {
 		String mode = song.isMinor() ? "minor" : "major";
 		g.drawString(mode, circleX - g.getFontMetrics().stringWidth(mode) / 2, circleY + 18);
 		// Under it, how to use it (narrow, the chords take that room).
-		if (getWidth() < NARROW) {
+		if (getWidth() < NARROW || low()) {
 			return;
 		}
 		g.setFont(new Font("SansSerif", Font.PLAIN, 12));
@@ -1095,8 +1159,10 @@ public final class Songwriter extends JPanel {
 		g.fillRoundRect(b.x, b.y, b.width, b.height, 12, 12);
 		g.setColor(sheet ? Color.WHITE : TEXT);
 		String label = sheet ? "Back to the circle" : "Sheet music";
-		g.setFont(Look.fitFont(g, label, Font.BOLD, 14, b.width - 24));
-		g.drawString(label, b.x + 12, b.y + 22);
+		// A button too thin for its key's letter keeps less of an edge, for the label's sake.
+		int edge = b.width > 110 ? 12 : 7;
+		g.setFont(Look.fitFont(g, label, Font.BOLD, 14, b.width - 2 * edge));
+		g.drawString(label, b.x + edge, b.y + 22);
 		if (b.width > 110) {
 			g.setColor(sheet ? Color.WHITE : DIM);
 			g.setFont(new Font("SansSerif", Font.PLAIN, 11));
@@ -1108,8 +1174,9 @@ public final class Songwriter extends JPanel {
 		g.setColor(hover == b ? CARD_HOVER : lit ? SELECTED : CARD);
 		g.fillRoundRect(b.x, b.y, b.width, b.height, 12, 12);
 		g.setColor(TEXT);
-		g.setFont(Look.fitFont(g, "Save MIDI", Font.BOLD, 14, b.width - 24));
-		g.drawString("Save MIDI", b.x + 12, b.y + (b.y < HEADER ? 21 : 22));
+		edge = b.width > 110 ? 12 : 7;
+		g.setFont(Look.fitFont(g, "Save MIDI", Font.BOLD, 14, b.width - 2 * edge));
+		g.drawString("Save MIDI", b.x + edge, b.y + (b.y < HEADER ? 21 : 22));
 		if (b.width > 110) {
 			g.setColor(lit ? TEXT : DIM);
 			g.setFont(new Font("SansSerif", Font.PLAIN, 11));
@@ -1154,7 +1221,9 @@ public final class Songwriter extends JPanel {
 		Rectangle first = presetButtons.get(0);
 		g.setColor(SOFT);
 		g.setFont(new Font("SansSerif", Font.BOLD, 13));
-		g.drawString("Famous progressions (P)", first.x, first.y - 8);
+		if (!low()) {
+			g.drawString("Famous progressions (P)", first.x, first.y - 8);
+		}
 		Preset current = song.matchingPreset();
 		for (int i = 0; i < presetButtons.size(); i++) {
 			Preset preset = Preset.values()[i];
@@ -1163,7 +1232,7 @@ public final class Songwriter extends JPanel {
 			g.fillRoundRect(b.x, b.y, b.width, b.height, 10, 10);
 			g.setColor(preset == current ? GOLD : TEXT);
 			g.setFont(Look.fitFont(g, preset.title(), Font.BOLD, 13, b.width - 12));
-			g.drawString(preset.title(), b.x + 8, b.y + 20);
+			g.drawString(preset.title(), b.x + 8, b.y + b.height / 2 + 5);
 		}
 	}
 
@@ -1194,8 +1263,9 @@ public final class Songwriter extends JPanel {
 			line = "Space plays your progression round and round, with a bass line. Click the keys below (or R) to add a melody.";
 		}
 		g.setColor(color);
-		g.setFont(Look.fitFont(g, line, Font.BOLD, 14, getWidth() - 32));
-		g.drawString(Look.fit(g, line, getWidth() - 32), 16, y);
+		int room = low() ? (visiting ? keepButton.x : sendButton.x) - 28 : getWidth() - 32;
+		g.setFont(Look.fitFont(g, line, Font.BOLD, 14, room));
+		g.drawString(Look.fit(g, line, room), 16, y);
 	}
 
 	/**
