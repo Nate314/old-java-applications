@@ -297,6 +297,50 @@ public class GameCheck {
 		check(Challenge.message(null, game).equals(code) && Challenge.message("https://x.io/a.html", game).equals("https://x.io/a.html?challenge=" + code), "message");
 
 		checkWarmth();
+		checkCodes();
+	}
+
+	/** Codes: the answers count right and wrong places, bad guesses are not counted, the code always fits, and it fits the boards. */
+	private static void checkCodes() {
+		check(Codebreak.ALL.size() == 3024 && Codebreak.valid(1234) && Codebreak.valid(9876) && !Codebreak.valid(1123) && !Codebreak.valid(1230)
+				&& !Codebreak.valid(123) && !Codebreak.valid(12345), "codes are four different digits from 1 to 9");
+		check(Codebreak.answer(1234, 1234) == 40 && Codebreak.answer(1234, 1243) == 22 && Codebreak.answer(1234, 5678) == 0
+				&& Codebreak.answer(1234, 4321) == 4 && Codebreak.answer(1234, 1567) == 10 && Codebreak.answer(1234, 5167) == 1, "answers");
+		Codebreak code = new Codebreak(4271);
+		check(code.guess(4270) == Codebreak.Read.BAD && code.guess(4471) == Codebreak.Read.BAD && code.guesses().isEmpty(), "bad codes not counted");
+		check(code.guess(1234) == Codebreak.Read.SCORED && code.answers().get(0) == 12 && code.guess(1234) == Codebreak.Read.REPEAT
+				&& code.guesses().size() == 1 && code.left() < 3024 && code.fits(4271) && !code.fits(1234), "a guess narrows it");
+		check(code.canHold(0, 4) && code.canHold(0, 1) == code.fitting().stream().anyMatch(c -> Codebreak.digit(c, 0) == 1), "places");
+		check(code.guess(4271) == Codebreak.Read.FOUND && code.isOver() && code.left() == 1, "cracked");
+		// Random guesses always keep the code; guessing the first code that still fits cracks every one within the limit.
+		Random random = new Random(5);
+		int most = 0;
+		for (int secret : Codebreak.ALL) {
+			code = new Codebreak(secret);
+			while (!code.isOver()) {
+				code.guess(Codebreak.ALL.get(random.nextInt(Codebreak.ALL.size())));
+				check(code.fits(secret), "codes keep " + secret);
+			}
+			code = new Codebreak(secret);
+			while (!code.isOver()) {
+				code.guess(code.fitting().get(0));
+			}
+			check(code.isFound(), "guessing what fits cracks " + secret);
+			most = Math.max(most, code.guesses().size());
+		}
+		check(most == 8, "guessing the first code that fits needs at most 8, not " + most);
+		// The latest guesses show on every board: all ten on the wide one, at least four on the shortest phone.
+		java.awt.Rectangle[] areas = { new java.awt.Rectangle(20, 122, 600, 216), new java.awt.Rectangle(20, 122, 336, 306),
+				new java.awt.Rectangle(20, 122, 300, 200) };
+		int[] room = { Codebreak.LIMIT, Codebreak.LIMIT, 4 };
+		for (int i = 0; i < areas.length; i++) {
+			java.awt.Rectangle list = CodebreakView.list(areas[i]), grid = CodebreakView.grid(areas[i]);
+			boolean wide = areas[i].width >= 500;
+			check(grid.x + grid.width <= areas[i].x + areas[i].width && (wide ? grid.x + grid.width < list.x : grid.y + grid.height < list.y)
+					&& CodebreakView.capacity(list, wide ? list.width : list.width / 2) >= room[i], "codes fit " + areas[i].width + "x" + areas[i].height);
+		}
+		check(CodebreakView.note(code, 0) == null && CodebreakView.note(code, 12).equals("Type 2 more digits") && CodebreakView.warns(code, 1203)
+				&& !CodebreakView.warns(code, 123) && CodebreakView.warns(code, 1123), "typed notes");
 	}
 
 	/** Hot and cold: warmer and colder split at the halfway point, the number always still fits, and par is right. */

@@ -27,7 +27,8 @@ import javax.swing.Timer;
  * it guesses the number under the pointer, even in 1 to 1,000,000. The guesses so far sit underneath as chips.
  * The Magic tab is a card trick instead: see {@link MagicCards}, drawn by {@link MagicView}. The Duel tab is a race
  * against the computer to find each other's number: see {@link Duel}, drawn by {@link DuelView}. Hot and cold answers
- * only warmer or colder than the guess before: see {@link Warmth}, drawn by {@link WarmthView}.
+ * only warmer or colder than the guess before: see {@link Warmth}, drawn by {@link WarmthView}. Codes is a code of four
+ * digits to crack from how many are in the right place: see {@link Codebreak}, drawn by {@link CodebreakView}.
  */
 @SuppressWarnings("serial")
 public final class Board extends JPanel {
@@ -66,7 +67,7 @@ public final class Board extends JPanel {
 	private static final int ZOOM_Y = 198, ZOOM_HEIGHT = 36;
 	private static final int CHIPS_Y = 264;
 	/** The tabs after the five ranges. */
-	private static final int DUEL_TAB = Level.values().length, PICK_TAB = DUEL_TAB + 1, MAGIC_TAB = DUEL_TAB + 2, WARM_TAB = DUEL_TAB + 3;
+	private static final int DUEL_TAB = Level.values().length, PICK_TAB = DUEL_TAB + 1, MAGIC_TAB = DUEL_TAB + 2, WARM_TAB = DUEL_TAB + 3, CODE_TAB = DUEL_TAB + 4;
 
 	private final Records records;
 	private final Random random = new Random();
@@ -84,6 +85,8 @@ public final class Board extends JPanel {
 	private final DuelView duelView = new DuelView(this::repaint);
 	private Warmth warm;
 	private final WarmthView warmView = new WarmthView();
+	private Codebreak code;
+	private final CodebreakView codeView = new CodebreakView();
 	/** Makes the computer's guess in a duel, a moment after yours. */
 	private final Timer computerTurn = new Timer(DuelView.thinkMillis(), event -> computerGuesses());
 	private String headline = "";
@@ -188,13 +191,17 @@ public final class Board extends JPanel {
 		return warm != null;
 	}
 
+	public boolean isCode() {
+		return code != null;
+	}
+
 	public boolean isOver() {
-		return isWarm() ? warm.isOver() : isDuel() ? duel.isOver() : isMagic() ? magic.isDone() : isPicking() ? reader.isOver() : game.isOver();
+		return isCode() ? code.isOver() : isWarm() ? warm.isOver() : isDuel() ? duel.isOver() : isMagic() ? magic.isDone() : isPicking() ? reader.isOver() : game.isOver();
 	}
 
 	/** The open tab: a range's ordinal, then Duel, You pick and Magic. */
 	private int tab() {
-		return isWarm() ? WARM_TAB : isDuel() ? DUEL_TAB : isMagic() ? MAGIC_TAB : isPicking() ? PICK_TAB : level.ordinal();
+		return isCode() ? CODE_TAB : isWarm() ? WARM_TAB : isDuel() ? DUEL_TAB : isMagic() ? MAGIC_TAB : isPicking() ? PICK_TAB : level.ordinal();
 	}
 
 	/** Which buttons the window needs: 0 for guessing, 1 for You pick, 2 for Magic, 3 for a won range (Challenge a friend), 4 for hiding a number in Duel. */
@@ -230,6 +237,7 @@ public final class Board extends JPanel {
 		reader = null;
 		magic = null;
 		warm = null;
+		code = null;
 		endDuel();
 		game = new Game(level, random);
 		newBest = false;
@@ -261,6 +269,7 @@ public final class Board extends JPanel {
 		game = null;
 		magic = null;
 		warm = null;
+		code = null;
 		endDuel();
 		askReader();
 		reset();
@@ -273,6 +282,7 @@ public final class Board extends JPanel {
 		reader = null;
 		game = null;
 		warm = null;
+		code = null;
 		endDuel();
 		magicView.dealt(false);
 		askMagic();
@@ -290,6 +300,7 @@ public final class Board extends JPanel {
 		game = null;
 		magic = null;
 		warm = null;
+		code = null;
 		say("Duel: hide a number from 1 to " + Duel.MAX, TEXT, "Then race the computer to find each other's. You guess first each round.");
 		slide.stop();
 		repaint();
@@ -301,11 +312,28 @@ public final class Board extends JPanel {
 		int before = kind();
 		endDuel();
 		warm = new Warmth(random);
+		code = null;
 		reader = null;
 		game = null;
 		magic = null;
 		say("Hot and cold: find a number from 1 to " + Warmth.MAX, TEXT, "Each answer only says warmer or colder than your last guess. Par " + Warmth.PAR
 				+ ", " + Warmth.LIMIT + " guesses.");
+		slide.stop();
+		repaint();
+		switched(before);
+	}
+
+	/** Codes: a new code of four different digits to crack. */
+	public void startCode() {
+		int before = kind();
+		endDuel();
+		code = new Codebreak(random);
+		reader = null;
+		game = null;
+		magic = null;
+		warm = null;
+		say("Crack a code of four different digits, 1 to 9", TEXT, "Each answer counts digits in the right place (green) and in the wrong place (gold). "
+				+ Codebreak.LIMIT + " guesses.");
 		slide.stop();
 		repaint();
 		switched(before);
@@ -318,7 +346,9 @@ public final class Board extends JPanel {
 
 	/** The same game again: a new number in this range, a new duel, or a new round of You pick. */
 	public void again() {
-		if (isWarm()) {
+		if (isCode()) {
+			startCode();
+		} else if (isWarm()) {
 			startWarm();
 		} else if (isDuel()) {
 			startDuel();
@@ -341,7 +371,7 @@ public final class Board extends JPanel {
 		while (index > 0 && index < DUEL_TAB && !records.isOpen(Level.values()[index])) {
 			index += by;
 		}
-		if (index >= 0 && index <= WARM_TAB) {
+		if (index >= 0 && index <= CODE_TAB) {
 			openTab(index);
 		}
 	}
@@ -384,6 +414,10 @@ public final class Board extends JPanel {
 
 	/** A typed or clicked guess. */
 	public void guess(int number) {
+		if (isCode()) {
+			codeGuess(number);
+			return;
+		}
 		if (isWarm()) {
 			warmGuess(number);
 			return;
@@ -511,6 +545,34 @@ public final class Board extends JPanel {
 				boolean above = (number > before) == warmer;
 				say(number + (warmer ? " is warmer" : " is colder") + " than " + before, warmer ? HIGH : LOW, (warmer ? "Closer" : "Further")
 						+ ", so it is " + (above ? "above" : "below") + " halfway, " + half(number + before) + ". " + fit);
+			}
+			break;
+		}
+		repaint();
+	}
+
+	private void codeGuess(int number) {
+		if (code.isOver()) {
+			startCode();
+			return;
+		}
+		switch (code.guess(number)) {
+		case BAD:
+			notice("Guess four different digits from 1 to 9, as 1234. Not counted.");
+			return;
+		case REPEAT:
+			notice(number + " was guessed already. Not counted.");
+			return;
+		case FOUND:
+			say("Cracked it: " + number + " in " + guesses(code.guesses().size()) + "!", RIGHT, "Enter or a click on the board plays a new code.");
+			break;
+		default:
+			int answer = code.answers().get(code.answers().size() - 1), left = code.left();
+			if (code.isOver()) {
+				say("Out of guesses. It was " + code.code(), HIGH, "Press Enter or click the board for a new code.");
+			} else {
+				say(number + ": " + answer / 10 + " right, " + answer % 10 + " in the wrong place", answer / 10 > 0 ? RIGHT : answer % 10 > 0 ? GOLD : TEXT,
+						Level.commas(left) + (left == 1 ? " code fits" : " codes fit") + ". " + guessesLeft(code.guessesLeft()) + ".");
 			}
 			break;
 		}
@@ -756,6 +818,10 @@ public final class Board extends JPanel {
 	// ---- mouse ----
 
 	private void openTab(int index) {
+		if (index == CODE_TAB) {
+			startCode();
+			return;
+		}
 		if (index == WARM_TAB) {
 			startWarm();
 			return;
@@ -791,6 +857,12 @@ public final class Board extends JPanel {
 			}
 		}
 		y -= shift();
+		if (isCode()) {
+			if (code.isOver() && y > TABS_Y + TAB_HEIGHT) {
+				again();
+			}
+			return;
+		}
 		if (isWarm()) {
 			int number = warmView.numberAt(x, y);
 			if (number > 0 || warm.isOver() && y > TABS_Y + TAB_HEIGHT) {
@@ -867,6 +939,7 @@ public final class Board extends JPanel {
 		}
 		duelView.type(typed);
 		warmView.type(typed);
+		codeView.type(typed);
 		repaint();
 	}
 
@@ -901,9 +974,9 @@ public final class Board extends JPanel {
 		if (narrow) {
 			// The five ranges on one row, the four other games on the next.
 			addTabs(0, DUEL_TAB, TABS_Y);
-			addTabs(DUEL_TAB, WARM_TAB + 1 - DUEL_TAB, TABS_Y + TAB_HEIGHT + 6);
+			addTabs(DUEL_TAB, CODE_TAB + 1 - DUEL_TAB, TABS_Y + TAB_HEIGHT + 6);
 		} else {
-			addTabs(0, WARM_TAB + 1, TABS_Y);
+			addTabs(0, CODE_TAB + 1, TABS_Y);
 		}
 		zoom = new Rectangle(MARGIN, ZOOM_Y, width - 2 * MARGIN, ZOOM_HEIGHT);
 	}
@@ -976,6 +1049,10 @@ public final class Board extends JPanel {
 			magicView.paint(g, magic, new Rectangle(MARGIN, 122, getWidth() - 2 * MARGIN, bottom - 122 - 12));
 			return;
 		}
+		if (isCode()) {
+			codeView.paint(g, code, new Rectangle(MARGIN, 122, getWidth() - 2 * MARGIN, bottom - 122 - 12));
+			return;
+		}
 		if (isWarm()) {
 			warmView.paint(g, warm, new Rectangle(MARGIN, 122, getWidth() - 2 * MARGIN, bottom - 122 - 12));
 			return;
@@ -1001,6 +1078,7 @@ public final class Board extends JPanel {
 			boolean picking = i == PICK_TAB;
 			boolean magicTab = i == MAGIC_TAB;
 			boolean warmTab = i == WARM_TAB;
+			boolean codeTab = i == CODE_TAB;
 			Level tabLevel = i < DUEL_TAB ? Level.values()[i] : null;
 			boolean selected = i == tab();
 			boolean open = tabLevel == null || records.isOpen(tabLevel);
@@ -1012,7 +1090,7 @@ public final class Board extends JPanel {
 			}
 			g.setFont(new Font("SansSerif", Font.BOLD, 13));
 			g.setColor(open ? TEXT : DIM);
-			String label = warmTab ? "Hot & cold" : duelTab ? "Duel" : picking ? "You pick" : magicTab ? "Magic" : tabLevel.label();
+			String label = codeTab ? "Codes" : warmTab ? "Hot & cold" : duelTab ? "Duel" : picking ? "You pick" : magicTab ? "Magic" : tabLevel.label();
 			if (g.getFontMetrics().stringWidth(label) > tab.width - 6) {
 				g.setFont(new Font("SansSerif", Font.BOLD, 11));
 			}
@@ -1022,8 +1100,9 @@ public final class Board extends JPanel {
 			if (tabLevel == null) {
 				g.setFont(new Font("SansSerif", Font.PLAIN, 11));
 				g.setColor(SOFT);
-				String sub = warmTab ? "Warmer?" : duelTab ? "Race me" : picking ? "I guess yours" : "Card trick";
-				g.drawString(sub, centerX - g.getFontMetrics().stringWidth(sub) / 2, tab.y + 35);
+				String sub = codeTab ? "Crack it" : warmTab ? "Warmer?" : duelTab ? "Race me" : picking ? "I guess yours" : "Card trick";
+				int subWidth = Math.min(g.getFontMetrics().stringWidth(sub), tab.width - 4);
+				drawFitted(g, sub, centerX - subWidth / 2, tab.y + 35, tab.width - 4);
 			} else if (!open) {
 				paintLock(g, centerX, tab.y + 31);
 			} else {
