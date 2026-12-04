@@ -85,6 +85,13 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
    private boolean music;
    /** Cycling, in the last moments of a saver: the next one, already running in its corner screen, or null. */
    private Saver upNext;
+   /** A press that may become a swipe to the saver beside (a finger on a phone), or null. */
+   private Swipe swipe;
+   /** Swiping: the saver being pulled in beside the one on screen (null with the picture where it was), and from which side. */
+   private Saver beside;
+   private int besideDir;
+   /** A key has been pressed, so there is a keyboard: the caption names the keys even on a small screen. */
+   private boolean keyed;
 
    public Main() {
       this.savers = Arrays.asList(new Tiles(Tiles.GREEN_CIRCLES), new Tiles(Tiles.GREEN_SQUARES), new Tiles(Tiles.BRIGHT_CIRCLES),
@@ -124,6 +131,7 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
 
    /** Switches to saver number index, fading in from black, and shows the caption. */
    private void show(int index, boolean save) {
+      this.dropSwipe();
       if (this.saver != null) {
          this.saver.touch(null, false);
       }
@@ -159,11 +167,106 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
       }
       this.zoomLeft = Math.max(0, this.zoomLeft - millis);
       this.saver.tick(millis * this.speedFor(this.saver));
-      this.shownFor += millis;
+      this.tickSwipe(millis);
       this.fadeLeft = Math.max(0, this.fadeLeft - millis);
       this.captionLeft = Math.max(0, this.captionLeft - millis);
       this.tickUpNext(millis);
       this.screen.repaint();
+   }
+
+   /** The saver a swipe is pulling in runs (quietly) beside the one on screen, whose turn waits meanwhile. */
+   private void tickSwipe(double millis) {
+      Saver b = this.beside;
+      if (b == null) {
+         this.shownFor += millis;
+      } else {
+         Music.quietly(() -> b.tick(millis * this.speedFor(b)));
+      }
+      if (this.swipe != null && this.swipe.released() && this.swipe.settle(millis, calm())) {
+         if (this.swipe.result() != 0 && b != null) {
+            // Like the corner screen's hand over: the saver pulled in carries on from where it was.
+            this.saver.touch(null, false);
+            this.saver = b;
+            this.settings.saver = this.index();
+            this.shownFor = 0;
+            this.captionLeft = CAPTION_MILLIS;
+            this.settings.save();
+         }
+         this.dropSwipe();
+         this.pickedMillis = System.currentTimeMillis();
+         this.firstMouse = null;
+      }
+   }
+
+   /** The finger moved: the saver on the side it uncovers starts over there, the next one on the right, the previous on the left. */
+   private void follow(int x, int y) {
+      this.swipe.dragTo(x, y);
+      int dir = this.swipe.direction();
+      if (dir == this.besideDir) {
+         return;
+      }
+      int count = this.savers.size();
+      this.besideDir = dir;
+      this.beside = dir == 0 ? null : this.savers.get((this.index() + dir + count) % count);
+      if (this.beside != null) {
+         Saver b = this.beside;
+         b.reset(this.SCREEN_WIDTH, this.SCREEN_HEIGHT, this.random);
+         // A saver that has only just started is mostly black: it comes in as it looks three seconds on.
+         Music.quietly(() -> {
+            for (int i = 0; i < 30; i++) {
+               b.tick(100 * this.speedFor(b));
+            }
+         });
+         // No corner screen while swiping: the next saver's turn starts counting again after it.
+         this.shownFor = Math.min(this.shownFor, CYCLE_MILLIS - PREVIEW_MILLIS - 1);
+         this.upNext = null;
+      }
+   }
+
+   /** The press ends: a tap wakes to the wall, a swipe goes on across to the saver beside or springs back. */
+   private void letGo() {
+      if (this.swipe.released()) {
+         return;
+      }
+      if (this.swipe.tap()) {
+         this.swipe = null;
+         this.wake(false);
+      } else {
+         this.swipe.release(this.screen.getWidth());
+         // A finger lifted also leaves the window: that must not wake it.
+         this.pickedMillis = System.currentTimeMillis();
+      }
+   }
+
+   private void dropSwipe() {
+      this.swipe = null;
+      this.beside = null;
+      this.besideDir = 0;
+   }
+
+   /** Both savers of a swipe, side by side under the finger, and a row of dots: one per saver, lit where the picture is. */
+   private void paintSwipe(Graphics2D g, int width, int height) {
+      int dx = (int)this.swipe.dx;
+      this.paintBetween(g, this.saver, new Rectangle(dx, 0, width, height), 0, width, height);
+      this.paintBetween(g, this.beside, new Rectangle(dx + this.besideDir * width, 0, width, height), 0, width, height);
+      int count = this.savers.size();
+      int gap = Math.max(16, Math.min(width, height) / 22);
+      double at = this.index() - this.swipe.dx / width;
+      for (int i = 0; i < count; i++) {
+         double away = Math.abs(i - at);
+         double lit = Math.max(0, 1 - Math.min(away, count - away));
+         int d = (int)(gap * (0.4 + 0.3 * lit));
+         int x = width / 2 + (int)((i - (count - 1) / 2.0) * gap);
+         g.setColor(new Color(0, 0, 0, 150));
+         g.fillOval(x - d / 2 - 2, height - gap * 2 - d / 2 - 2, d + 4, d + 4);
+         g.setColor(new Color(110 + (int)(30 * lit), 110 + (int)(145 * lit), 110 + (int)(30 * lit)));
+         g.fillOval(x - d / 2, height - gap * 2 - d / 2, d, d);
+      }
+   }
+
+   /** A phone's screen (as when installed as its own app there): a finger does everything, so the caption names no keys. */
+   static boolean phone(int width, int height) {
+      return width < 600 || height < 500;
    }
 
    /**
@@ -261,6 +364,7 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
 
    /** G: every saver at once. The ones not on screen start over at full size, to be painted small. */
    private void openGallery() {
+      this.dropSwipe();
       this.saver.touch(null, false);
       for (Saver s : this.savers) {
          if (s != this.saver) {
@@ -344,7 +448,9 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
          }
          return;
       }
-      if (this.zoomLeft > 0) {
+      if (this.beside != null) {
+         this.paintSwipe(g, width, height);
+      } else if (this.zoomLeft > 0) {
          this.paintBetween(g, this.saver, this.zoomFrom, 1 - this.zoomLeft / Gallery.ZOOM_MILLIS, width, height);
       } else {
          this.saver.paint(g);
@@ -353,7 +459,7 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
          g.setColor(new Color(0, 0, 0, (int)(255 * this.fadeLeft / FADE_MILLIS)));
          g.fillRect(0, 0, width, height);
       }
-      if (this.captionLeft > 0) {
+      if (this.captionLeft > 0 && this.beside == null) {
          this.paintCaption(g, width, height);
       }
       if (this.upNext != null) {
@@ -384,6 +490,9 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
       String cycle = this.settings.cycle ? "C: stop cycling (next in " + (int)Math.ceil((CYCLE_MILLIS - this.shownFor) / 1000) + " s)"
          : "C: cycle every 30 s";
       String head = this.saver.name() + "   " + (this.index() + 1) + " of " + this.savers.size();
+      if (!this.keyed && phone(this.SCREEN_WIDTH, this.SCREEN_HEIGHT)) {
+         return phoneCaption(head, this.saver, this.play);
+      }
       String keys = "N / P: next, previous   1-9, 0: pick   G: see all   " + cycle;
       if (this.saver instanceof Aquarium) {
          return new String[] {head, ((Aquarium)this.saver).status(), keys,
@@ -395,6 +504,13 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
          "Left / Right: speed " + speed + (this.saver instanceof Tiles ? "   Up / Down: tile size" : "") + "   " + this.musicKey() + "   H: these keys",
          this.closeLine(),
       };
+   }
+
+   /** The caption on a phone: what a finger does, in lines short enough to stay large. */
+   static String[] phoneCaption(String head, Saver s, boolean play) {
+      String first = play ? "Playing: " + playHint(s).replace("the mouse", "a finger").replace("click", "tap") : "Swipe: next, previous";
+      String second = play ? "Done: back to all ten" : "Tap: all ten, play, music, close";
+      return s instanceof Aquarium ? new String[] {head, ((Aquarium)s).status(), first, second} : new String[] {head, first, second};
    }
 
    /** The speed set, and when calm holds this saver slower, the speed it really runs at. */
@@ -485,6 +601,7 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
    public void keyReleased(KeyEvent e) {
       int keyCode = e.getKeyCode();
       int count = this.savers.size();
+      this.keyed = true;
       if (keyCode == KeyEvent.VK_ESCAPE) {
          this.kill();
       } else if (this.gallery != null) {
@@ -566,7 +683,7 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
    public void keyTyped(KeyEvent e) {
    }
 
-   /** Any click wakes the saver to the wall, except in the gallery (where letting go picks) and just after a pick. */
+   /** A press let go wakes the saver to the wall, except in the gallery (where letting go picks) and just after a pick. */
    private void clicked(MouseEvent e, boolean release) {
       if (this.playing() && this.done(this.screen.getWidth(), this.screen.getHeight()).contains(e.getX(), e.getY())) {
          if (release) {
@@ -592,16 +709,18 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
          } else if (index >= 0) {
             this.pick(index, true);
          }
-      } else if (!this.justPicked()) {
-         this.wake(!release);
+      } else if (this.swipe != null) {
+         if (release) {
+            this.letGo();
+         }
+      } else if (!release) {
+         // Not awake yet: a press let go where it is wakes it, one dragged sideways swipes to the saver beside.
+         this.swipe = new Swipe(e.getX(), e.getY());
       }
    }
 
    @Override
    public void mouseClicked(MouseEvent e) {
-      if (!this.playing()) {
-         this.clicked(e, false);
-      }
    }
 
    /** Play is on and a saver (not the gallery) is showing. */
@@ -627,6 +746,8 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
    public void mouseExited(MouseEvent e) {
       if (this.playing()) {
          this.saver.touch(null, false);
+      } else if (this.swipe != null) {
+         this.letGo();
       } else if (!this.inGrace() && this.gallery == null) {
          this.wake(false);
       }
@@ -641,6 +762,10 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
       Point point = e.getLocationOnScreen();
       if (this.playing()) {
          this.saver.touch(e.getPoint(), down);
+      } else if (this.swipe != null) {
+         if (down && !this.swipe.released()) {
+            this.follow(e.getX(), e.getY());
+         }
       } else if (this.gallery != null) {
          int index = this.gallery.at(e.getX(), e.getY());
          if (index >= 0) {

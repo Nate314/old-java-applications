@@ -189,7 +189,7 @@ class Gallery {
       if (g.getFontMetrics().stringWidth(keys) > width - margin * 2) {
          keys = "Click one to watch it, or its Play to play with it";
       }
-      if (g.getFontMetrics().stringWidth(keys) > width - margin * 2) {
+      if (Main.phone(width, height) || g.getFontMetrics().stringWidth(keys) > width - margin * 2) {
          keys = "Tap one to watch, its Play to play";
       }
       g.drawString(keys, margin, margin + size * 2 + size / 3);
