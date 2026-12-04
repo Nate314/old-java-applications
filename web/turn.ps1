@@ -8,8 +8,8 @@
 #   ./web/turn.ps1 -Port 8107 -DebugPort 9307 -ProfileRoot C:\some\scratch   (no defaults for these three)
 # -App picks the app (NumberGuess by default). Not Windows: the step's press in the middle of the screen lands on its
 # Windows key, which opens NathaNOS, so the page under test is gone. The other 19 apps pass (round 86).
-# CircleSpawner fails one step since round 89, "on its side, the app is drawn clear of the question": it places its
-# own windows, and those it placed upright hang past the bottom of a screen on its side, question or no question.
+# CircleSpawner places its own windows: since round 90 the screen it placed them on is kept while it runs
+# (keepScreenFloor), so they are all still on a screen turned on its side (the last step, question closed).
 param(
     [string]$App = 'NumberGuess',
     [int]$Port = $(throw '-Port is required (no default: two runs must never share a port)'),
@@ -43,6 +43,9 @@ $Clear = "(function () { var t = document.querySelector('.shim-toast.stay'), a =
     " var top = t.getBoundingClientRect().top, one = document.documentElement.hasAttribute('data-full-one'), n = 0;" +   # a lone window shows only its content (stage.ts fullBox)
     " for (var i = 0; i < a.length; i++) { var w = one && [].find.call(a[i].children, function (c) { return !c.classList.contains('titlebar') && c.offsetWidth > 0; }) || a[i]," +
     " r = w.getBoundingClientRect(); if (!r.width) continue; n++; if (r.bottom > top + 0.5) return false; } return n > 0; })()"
+# Every window the app shows is wholly on the screen.
+$Inside = "(function () { var a = document.getElementById('desktop').children, n = 0; for (var i = 0; i < a.length; i++) { var r = a[i].getBoundingClientRect(); if (!r.width) continue; n++;" +
+    " if (r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5) return false; } return n > 0; })()"
 $Room = "getComputedStyle(document.documentElement).getPropertyValue('--ask-h')"
 
 function Wait-For([string]$expr, [int]$ms = 8000) {
@@ -119,6 +122,15 @@ try {
         Check 'turned back: the newer build is still offered' ((Invoke-Js $Title) -eq 'A newer version is ready')
         Check 'and nothing started again' ((Invoke-Js $Loads) -eq 3)
     } else { Check 'the page has its service worker (for the newer build step)' $false }
+
+    # Closed with its x, the question is gone and the app goes on in the layout it has: all of it must still show.
+    Turn $false
+    Check 'on its side again, it asks about the screen' (Wait-For "/fits/.test((document.querySelector('.shim-toast.stay:not(.gone) .shim-toast-text') || {}).textContent)")
+    Invoke-Js "document.querySelector('.shim-toast.stay button:not(.shim-toast-go)').click()" | Out-Null
+    Check 'closed, the question gives its room back' (Wait-For "$Room === '0px'" 3000)
+    if (-not (Invoke-Js "document.documentElement.hasAttribute('data-full-one')")) {   # a lone window is fitted by its content (stage.ts fullBox)
+        Check 'and every window is still on the screen' (Wait-For $Inside 3000)
+    }
 } finally {
     Stop-Headless $session
 }
