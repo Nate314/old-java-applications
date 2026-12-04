@@ -4,6 +4,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import './home.css';
 import './gallery-cards.css';
+import './gallery-shelf.css';
 import './first-screen.css';
 import './offscreen.css';
 import { APPS, webp, type App } from '../../shared/catalog';
@@ -206,13 +207,14 @@ const CardPic = ({ shot, className, alt }: { shot: string; className?: string; a
  */
 function Gallery() {
   const t = H.take, c = H.clip, news = H.news.view, records = useRecordLines(), rank = H.filter === 'yours' ? playedRank() : null;
+  const [open, setOpen] = useState<string | null>(null);   // the card showing its whole hint (gallery-shelf.css)
   return (
     <ul className="apps" id="apps">
       {/* Yours puts the last played first in the page itself (not with CSS order), so Tab goes in the order shown. */}
       {(rank ? [...APPS].sort((x, y) => (rank[x.id] ?? APPS.length) - (rank[y.id] ?? APPS.length)) : APPS).map(a => {
         const ok = !!t.saved[a.id];
         const cls = [played(a) && 'played', H.current === a && 'playing', news && news.changed[a.id] && 'updated',
-          t.checked && t.offline && !ok && 'unavailable', c.current === a.id && c.playing && 'previewing'].filter(Boolean).join(' ');
+          t.checked && t.offline && !ok && 'unavailable', c.current === a.id && c.playing && 'previewing', open === a.id && 'open'].filter(Boolean).join(' ');
         return (
           <li key={a.id} data-app={a.id} data-clip={a.clip && !c.broken[a.id] ? '' : undefined} data-then={a.then ? '' : undefined}
               data-origin={a.origin} data-cat={a.cat} data-min-width={a.minWidth} data-min-height={a.minHeight}
@@ -234,11 +236,13 @@ function Gallery() {
             </a>
             <div className="body">
               <strong>{a.name}</strong>
-              <span>{a.hint}</span>
+              <span id={'about-' + a.id}>{a.hint}</span>
               {records[a.id] && <p className="record">{records[a.id]}</p>}
               <div className="actions">
                 <a className="btn primary play" href={page(a.id)} aria-label={'Play ' + a.name} onClick={e => P.cardClick(e, a)}>Play</a>
                 <a className="btn" href={page(a.id)} aria-label={'Full page: ' + a.name}>Full page</a>
+                <button type="button" className="about" aria-label={'More about ' + a.name} aria-expanded={open === a.id} aria-controls={'about-' + a.id}
+                  title="Show all of what it does" onClick={() => setOpen(open === a.id ? null : a.id)}>i</button>
               </div>
             </div>
           </li>
