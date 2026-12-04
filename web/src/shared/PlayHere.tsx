@@ -31,8 +31,12 @@ export function PlayHere({ root = '', back }: { root?: string; back: string }) {
     let keepY = scrollY, up = false;   // up: this page has shown the sheet since its last close
     // from open() on, not just once the dialog shows: the page can grow (and move) between pushState and showModal
     const onScroll = () => { if (up) keepY = scrollY; };
+    // The link that opened the sheet and where it was in the window: the page can grow above it under the sheet (the
+    // story fills a table in after its load) and scroll anchoring does not always hold it, so closing puts it back.
+    let from: Element | null = null, fromTop = 0;
+    const settle = () => { if (from?.isConnected) scrollBy(0, from.getBoundingClientRect().top - fromTop); };
     /** Show a, on a new history entry, or on the sheet's own one when it is already open (an exit screen's pick). */
-    function open(a: App) {
+    function open(a: App, link: Element | null = null) {
       const url = location.pathname + location.search + '#play=' + a.id;
       if (playing()) history.replaceState({ ...history.state, [KEY]: a.id }, '', url);
       else {
@@ -40,6 +44,8 @@ export function PlayHere({ root = '', back }: { root?: string; back: string }) {
         // keeps it still), so the scroll saved at the push would move it. The sheet's entry restores as usual.
         history.scrollRestoration = 'manual';
         keepY = scrollY;
+        from = link;
+        if (link) fromTop = link.getBoundingClientRect().top;
         history.pushState({ [KEY]: a.id }, '', url);
         history.scrollRestoration = 'auto';
       }
@@ -48,12 +54,13 @@ export function PlayHere({ root = '', back }: { root?: string; back: string }) {
     }
     function onPop() {
       const a = byId(playing());
-      if (a) { up = true; return setApp(a); }
+      if (a) { up = true; from = null; return setApp(a); }   // Forward: the page may have been scrolled since, so no link to put back
       if (dialog.current!.open) dialog.current!.close();
       // back from the sheet's entry (Back, or the close button's history.back): Chrome scrolls to the page's chapter
       // after popstate, before hashchange, so put the page back where it was then
       const y = keepY;
-      if (up && location.hash) addEventListener('hashchange', () => scrollTo(scrollX, y), { once: true });
+      if (up && location.hash) addEventListener('hashchange', () => { scrollTo(scrollX, y); settle(); }, { once: true });
+      else if (up) settle();
       up = false;
       history.scrollRestoration = 'auto';   // Chrome has already chosen this traversal's mode by the time popstate runs
     }
@@ -66,7 +73,7 @@ export function PlayHere({ root = '', back }: { root?: string; back: string }) {
       const a = m && APPS.find(x => x.id === m[1]);
       if (!a) return;
       e.preventDefault();
-      open(a);
+      open(a, link);
     }
     function onMessage(e: MessageEvent) {
       if (e.origin !== location.origin || e.source !== frame.current?.contentWindow || !e.data) return;
