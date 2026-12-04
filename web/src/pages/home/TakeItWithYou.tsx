@@ -4,10 +4,12 @@ import './take-it-with-you.css';
 import { APPS, webp } from '../../shared/catalog';
 import { H } from './model';
 import * as P from './player';
+import { useKept } from './later';
 import { countSaved, installClick, saveClick, saveOne } from './takeaway';
 
-export function TakeItWithYou({ off }: { off: string }) {
-  const t = H.take;
+/** `full`: the cartridge case is wanted (the tab is on and near the window). */
+export function TakeItWithYou({ off, full }: { off: string; full: boolean }) {
+  const t = H.take, cartridges = useKept(full);
   return (
     <section className={'takeaway' + off} id="takeaway" role="tabpanel" aria-labelledby="tab-takeaway" hidden={!t.shown}>
       <div className="takeaway-head">
@@ -23,7 +25,7 @@ export function TakeItWithYou({ off }: { off: string }) {
           <button className="btn" type="button" id="takeaway-save" disabled={t.saving} onClick={saveClick}>{t.saveText}</button>
         </div>
       </div>
-      <Case />
+      {cartridges && <Case />}
       <ul className="perks"><li>Its own window and icon</li><li>Saved apps play with no connection</li><li>No account, no ads</li></ul>
       <p className="note" id="takeaway-note" hidden={!t.note}>To install, use Install app or Add to Home Screen in your browser's menu.</p>
     </section>

@@ -39,7 +39,7 @@ final class SkyPicker extends JPanel {
       "Every star its own color, bouncing off the edges.",
       "Stars that meet share their speed, so they drift together.",
       "Click to place up to four suns; the stars fall round them.",
-      "Type a message and the stars swoop in to spell it.",
+      "Type a message or draw a picture, and the stars swoop in to make it.",
    };
    private final StarField[] skies = new StarField[StarField.MODE_NAMES.length];
    private final BufferedImage[] frames = new BufferedImage[this.skies.length];

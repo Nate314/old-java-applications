@@ -217,7 +217,7 @@ $EarlyRows = @'
   document.body.prepend(early);
   try {
     await Promise.all([].map.call(early.querySelectorAll('img'), function (i) { return i.decode().catch(function () {}); }));
-    var rows = ['.shim-title-card', '.shim-title-art', '.shim-title-art ul', '.shim-title-cat', 'h1', '.shim-title-play', '.shim-title-press', '.shim-title-hint',
+    var rows = ['.shim-title-card', '.shim-title-art', '.shim-title-art ul', '.shim-title-cat', 'h1', '.shim-title-play', '.shim-title-press', '.shim-title-hint', '.shim-title-points',
       '.shim-title-stamp', '.shim-title-saver', '.shim-title-watch', '.shim-title-now', '.shim-title-more'], bad = [];
     rows.forEach(function (s) {
       var e = early.querySelector(s), l = live.querySelector(s);
@@ -412,7 +412,9 @@ function Test-SheetClose($wait) {
         & $ways[$way]
         if (-not (& $wait "!document.querySelector('.play-here[open], .play-here iframe') && location.hash === window.__smokeHash" 5000)) { return "sheet: $way did not close it, left its app running or did not put the address back" }
         $moved = Invoke-Js 'Math.round(window.__smokeLink.getBoundingClientRect().top - window.__smokeTop)'
-        if ($moved) { return "sheet: the page moved $moved px under it ($way)" }
+        # 1 px is let through: a link pressed while the page's pictures are still coming in drifts by parts of a pixel as
+        # scroll anchoring holds it (seen on some runs, always -1 px after Back); a jump to a chapter is hundreds.
+        if ([Math]::Abs($moved) -gt 1) { return "sheet: the page moved $moved px under it ($way)" }
         if ($reopen[$way]) { Invoke-Js $reopen[$way] | Out-Null }
     }
 }

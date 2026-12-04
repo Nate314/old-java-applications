@@ -73,8 +73,10 @@ let shownToast: { remove(): void } | null = null;
 
 // A toast in the page's corner (the home page, where there is no band news line): a picture, a title, a line,
 // more under it, and actions(close) after it. It goes by itself after 9 seconds; a new one replaces it.
-export function floatToast(shot: string, titleText: string, lineText: string, more: ReactNode, actions: (close: () => void) => ReactNode) {
-  if (shownToast) shownToast.remove();
+// stay (start-again.tsx): a question that waits for its answer, in a place of its own: it neither goes by itself nor
+// replaces, or is replaced by, another toast.
+export function floatToast(shot: string, titleText: string, lineText: string, more: ReactNode, actions: (close: () => void) => ReactNode, stay = false) {
+  if (!stay && shownToast) shownToast.remove();
   var gone = false;
   function remove() {
     if (gone) return;
@@ -83,9 +85,10 @@ export function floatToast(shot: string, titleText: string, lineText: string, mo
     if (shownToast === handle) shownToast = null;
   }
   var fade: (() => void) | null = null;
-  const close = openLayer(<Toast shot={shot} title={titleText} line={lineText} more={more} actions={actions(remove)} onClose={remove}
+  const close = openLayer(<Toast stay={stay} shot={shot} title={titleText} line={lineText} more={more} actions={actions(remove)} onClose={remove}
     onMount={f => { fade = f; }} />);
-  const handle = { remove };
+  const handle = { remove, /** Still on screen. */ shown: () => !gone };
+  if (stay) return handle;
   shownToast = handle;
   setTimeout(function () {
     if (gone) return;
@@ -95,15 +98,15 @@ export function floatToast(shot: string, titleText: string, lineText: string, mo
   return handle;
 }
 
-function Toast({ shot, title, line, more, actions, onClose, onMount }: {
-  shot: string; title: string; line: string; more: ReactNode; actions: ReactNode; onClose: () => void; onMount: (fade: () => void) => void;
+function Toast({ stay, shot, title, line, more, actions, onClose, onMount }: {
+  stay: boolean; shot: string; title: string; line: string; more: ReactNode; actions: ReactNode; onClose: () => void; onMount: (fade: () => void) => void;
 }) {
   const toast = useRef<HTMLDivElement>(null);
   const [going, setGoing] = useState(false);
   useOwnKeys(toast);
   useLayoutEffect(() => { onMount(() => setGoing(true)); }, []);
   return (
-    <div className={'shim-toast' + (going ? ' gone' : '')} role="status" ref={toast}>
+    <div className={'shim-toast' + (stay ? ' stay' : '') + (going ? ' gone' : '')} role="status" ref={toast}>
       <span className="shim-toast-seal"><img src={shot} alt="" /></span>
       <div className="shim-toast-text">
         <strong>{title}</strong>
@@ -176,7 +179,7 @@ function confetti() {
 // An app page is stamped by the first click or key press in the app itself (not in the site's own panels),
 // so the home page's player does not stamp Minesweeper just by loading it. A console program
 // (<body data-console>) has nothing to press: running it counts.
-const CHROME = '.shim-toolbar, .shim-drawer, .shim-share, .shim-scrim, .shim-overlay, .shim-toast, .shim-pad, .shim-title, .shim-source';
+export const CHROME = '.shim-appmenu-handle, .shim-toolbar, .shim-drawer, .shim-share, .shim-scrim, .shim-overlay, .shim-toast, .shim-pad, .shim-title, .shim-source';
 
 export function stampOnPlay() {
   var id = appId();

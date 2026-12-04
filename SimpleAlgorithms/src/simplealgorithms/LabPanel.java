@@ -154,6 +154,7 @@ public class LabPanel extends JPanel {
 					button.action.run();
 				}
 			}
+			syncDrags();
 			repaint();
 			return;
 		}
@@ -177,6 +178,7 @@ public class LabPanel extends JPanel {
 		for (Page.Button button : page().buttons) {
 			if (button.key == key) {
 				button.action.run();
+				syncDrags();
 				repaint();
 				return;
 			}

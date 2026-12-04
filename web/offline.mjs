@@ -1,5 +1,5 @@
 // An offline check of the built site in headless Chrome over the DevTools protocol, with Node's built-ins only (no
-// npm packages). It serves the site with serve.ps1 (the same headers a visitor gets) and walks four flows:
+// npm packages). It serves the site with serve.ps1 (the same headers a visitor gets) and walks five flows:
 //   0. the story, compare.html, then play.html (with an app and with none) and the lost page, each as the first page of a visit (no worker yet), then offline: each loads again;
 //   1. first visit, then offline: home, story, play.html, an app page and compare.html, visited once online, each load again with
 //      no connection; a mistyped address offline gets the lost page, a page not saved yet the worker's Offline page;
@@ -8,6 +8,8 @@
 //      hashed script and stylesheet renamed, every program marked 'B' and restamped), served in its place; a home page
 //      left open from build A must still open Find once B's worker takes it over, and the same pages offline must all
 //      run build B whole: B's runtime, B's program, only B's files.
+//   4. an installed app's launch (Minesweeper/index.html?embed&full as the top page) after a build that changed only
+//      that app's program: the launch starts on the kept build and, untouched, starts again on the new program; the next one runs it, and so does one offline.
 // Offline means no network for the page AND the service worker (each gets Network.emulateNetworkConditions), with
 // Chrome's HTTP cache cleared first, so answers can only come from the worker's cache. A page step fails on an
 // uncaught error, a console error, a failed or 4xx/5xx request, the worker's "Offline" page, no window after Play or
@@ -20,32 +22,18 @@
 // Build first (mvn -f web/pom.xml package), then run from the repo root:
 //   node web/offline.mjs -Port 8107 -DebugPort 9307 -ProfileRoot C:\some\scratch   (no defaults for these three)
 //   node web/offline.mjs -Site <site> -Port 8107 -DebugPort 9307 -ProfileRoot C:\some\scratch
-import { spawn, execFileSync, execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { appendFileSync, cpSync, existsSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
+import { connect, devtools, discard, here, kill, launch, options, serve as serveSite, sleep, stubs, workFolder } from './harness.mjs';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const opt = { Site: join(here, 'target/site'), Port: '', DebugPort: '', ProfileRoot: '',
-  Chrome: join(process.env.ProgramFiles || 'C:\\Program Files', 'Google\\Chrome\\Application\\chrome.exe') };
-for (let i = 2; i < process.argv.length; i += 2) {
-  const k = process.argv[i].replace(/^-+/, '');
-  if (!(k in opt) || process.argv[i + 1] === undefined) { console.error('Usage: node web/offline.mjs [-Site dir] -Port n -DebugPort n -ProfileRoot dir [-Chrome exe]'); process.exit(2); }
-  opt[k] = process.argv[i + 1];
-}
-// No defaults: two runs on one machine must never share a port or a Chrome profile folder.
-for (const k of ['Port', 'DebugPort', 'ProfileRoot']) if (!opt[k]) { console.error('Pass -' + k + ': -Port, -DebugPort and -ProfileRoot have no defaults.'); process.exit(2); }
+const opt = options('offline');
 const site = resolve(opt.Site), PORT = +opt.Port, DEBUG = +opt.DebugPort;
 if (!existsSync(join(site, 'index.html')) || !existsSync(join(site, 'sw.js'))) { console.error('No built site in ' + site + '. Run: mvn -f web/pom.xml package'); process.exit(2); }
-mkdirSync(opt.ProfileRoot, { recursive: true });
-// Its 8.3 short form, with backslashes: a long or forward-slash profile path makes Chrome's CacheStorage writes fail.
-const root = execSync('cmd /c for %I in ("' + resolve(opt.ProfileRoot) + '") do @echo %~sI', { encoding: 'utf8' }).trim();
-const name = 'offline-' + PORT + '-' + Math.random().toString(36).slice(2, 8);
-const work = join(root, name);   // Chrome's profile goes here
-const copy = join(resolve(opt.ProfileRoot), name, 'siteB');   // the same folder, by its long name: serve.ps1 answers 404 under an 8.3 root
+const work = workFolder(opt, 'offline');   // Chrome's profile goes here
+const copy = join(resolve(opt.ProfileRoot), basename(work), 'siteB');   // the same folder, by its long name: serve.ps1 answers 404 under an 8.3 root
 const BASE = 'http://localhost:' + PORT + '/';
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 const total = Date.now();
 
 // ---- the second build: a copy of the site with boot.js marked, every hashed file renamed everywhere it is named
@@ -76,27 +64,12 @@ function secondBuild(dst) {
 
 // ---- server (serve.ps1) and Chrome ----
 let server = null;
-const kill = p => { try { execSync('taskkill /PID ' + p.pid + ' /T /F', { stdio: 'ignore' }); } catch { } };
 async function serve(dir) {
-  if (server) { kill(server); await sleep(800); }
-  server = spawn('pwsh', ['-NoProfile', '-File', join(here, 'serve.ps1'), '-Port', String(PORT), '-Root', dir], { stdio: 'ignore' });
-  for (let i = 0; i < 75; i++) { try { if ((await fetch(BASE + 'index.html')).ok) return; } catch { } await sleep(200); }
-  throw new Error('serve.ps1 did not answer on port ' + PORT);
+  if (server) { kill(server); server = null; await sleep(800); }
+  server = await serveSite(PORT, dir);
 }
 
-const GUARD = `(function () {
-  var s; Object.defineProperty(window, '__shimSynth', { configurable: true, get: function () { return s; },
-    set: function (v) { if (v) v.noteOn = function () {}; s = v; } });
-  ['AudioContext', 'webkitAudioContext'].forEach(function (n) {
-    var A = window[n]; if (!A) return;
-    window[n] = function (o) { var c = new A(o); c.suspend(); c.resume = function () { return Promise.resolve(); }; return c; };
-    window[n].prototype = A.prototype;
-  });
-  var ok = function () { return Promise.resolve(); };
-  try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: ok, write: ok, readText: function () { return Promise.resolve(''); }, read: function () { return Promise.resolve([]); } } }); } catch (e) {}
-  document.execCommand = function () { return false; };
-  ['alert', 'confirm', 'prompt'].forEach(function (n) { window[n] = function () { console.error('offline check: page called ' + n + '()'); return null; }; });
-})();`;
+const GUARD = stubs("console.error('offline check: page called ' + n + '()');");
 
 let chrome, ws, failed = 0, steps = 0;
 function report(name, why, t0, note = '') {
@@ -108,30 +81,11 @@ function report(name, why, t0, note = '') {
 }
 
 try {
-  mkdirSync(work, { recursive: true });
   const { dir: siteB, boot: bootB, bootA } = secondBuild(copy);
   await serve(site);
-  chrome = spawn(opt.Chrome, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--mute-audio', '--no-first-run',
-    '--remote-debugging-port=' + DEBUG, '--user-data-dir=' + join(work, 'p'), '--window-size=960,600', 'about:blank'], { stdio: 'ignore' });
-  let ver;
-  for (let i = 0; i < 75 && !ver; i++) { await sleep(200); try { ver = await (await fetch('http://127.0.0.1:' + DEBUG + '/json/version')).json(); } catch { } }
-  if (!ver) throw new Error("Chrome's DevTools port " + DEBUG + ' did not answer');
-  ws = new WebSocket(ver.webSocketDebuggerUrl);
-  await new Promise((ok, no) => { ws.addEventListener('open', ok); ws.addEventListener('error', no); });
-
-  let nid = 0;
-  const waiting = new Map(), listeners = [];
-  ws.addEventListener('message', m => {
-    const msg = JSON.parse(m.data);
-    if (msg.id && waiting.has(msg.id)) { const w = waiting.get(msg.id); waiting.delete(msg.id); msg.error ? w.no(new Error(msg.error.message)) : w.ok(msg.result); }
-    else listeners.forEach(f => f(msg));
-  });
-  const send = (method, params = {}, sessionId) => new Promise((ok, no) => {
-    const id = ++nid;
-    waiting.set(id, { ok, no });
-    setTimeout(() => { if (waiting.delete(id)) no(new Error('timeout: ' + method)); }, 15000);
-    ws.send(JSON.stringify({ id, method, params, sessionId }));
-  });
+  chrome = launch(opt, work, ['--disable-gpu', '--hide-scrollbars', '--window-size=960,600']);
+  let send, listeners;
+  ({ ws, send, listeners } = await connect((await devtools(DEBUG, 'version')).webSocketDebuggerUrl, 15000));
 
   // Offline for the page and for every service worker of the site, as they start (a new build's worker too).
   let offline = false;
@@ -355,17 +309,36 @@ try {
   });
   await page('home (build B online)', 'index.html', home);
   await savedOffline('(build B, offline)', true);
+
+  // ---- flow 4: an installed app's launch ----
+  // An installed app opens <App>/index.html?embed&full as the top page, and the worker answers it from the device
+  // (sw.ts launched, catchUp). Build C changes only Minesweeper's program (restamped; sw.js stays as it is, so no new
+  // worker installs): it must not reach the launch under way, the next launch must run it, and offline it stays whole.
+  console.log("== an installed app's launch");
+  const LAUNCH = 'Minesweeper/index.html?embed&full';
+  const ran = want => check('that launch ran program ' + want, async () => { const p = JSON.parse(await js(BUILD)).p; return p === want ? '' : 'program ' + (p || 'A'); });
+  appendFileSync(join(siteB, 'Minesweeper/classes.js'), "\n;(self.__programs = self.__programs || []).push('C');\n");
+  execFileSync(process.execPath, [join(here, 'vite/stamp-programs.mjs'), siteB], { stdio: 'ignore' });
+  const stampC = (/classes\.js\?v=[^"]+/.exec(readFileSync(join(siteB, 'Minesweeper/index.html'), 'utf8')) || [''])[0];
+  const keptStamp = "caches.open('oldjava-v1').then(function (c) { return c.match(" + JSON.stringify(BASE + 'Minesweeper/index.html') + "); }).then(function (r) { return r ? r.text() : ''; }).then(function (t) { return (/classes\\.js\\?v=[^\"]+/.exec(t) || [''])[0]; })";
+  await page('launch, a changed program on the server', LAUNCH, { app: true });
+  // The launch starts on the kept program B; the worker then tells the window a newer copy is kept (sw.ts tellNewer),
+  // and an app nobody has touched starts again on it by itself (launch-newer.tsx), which shows as a reload.
+  await check('the untouched launch started again on the newer program', async () => await until("performance.getEntriesByType('navigation')[0].type === 'reload' && (window.__programs || []).join('+') === 'B+C'", 20000) ? '' : 'still program ' + JSON.parse(await js(BUILD)).p);
+  await check('the kept page caught up behind the launch', async () => await until(keptStamp + '.then(function (s) { return s === ' + JSON.stringify(stampC) + '; })', 20000) ? '' : 'kept page names ' + await js(keptStamp) + ', want ' + stampC);
+  await page('next launch', LAUNCH, { app: true });
+  await ran('B+C');
+  await setOffline(true);
+  await page('launch (offline)', LAUNCH, { app: true });
+  await ran('B+C');
+  await setOffline(false);
 } catch (e) {
   report('offline check ran', e.message, total);
 } finally {
-  if (ws) {
-    ws.close();
-  }
+  if (ws) ws.close();
   if (chrome) kill(chrome);
   if (server) kill(server);
-  await sleep(1000);
-  try { rmSync(work, { recursive: true, force: true, maxRetries: 40, retryDelay: 500 }); } catch { }
-  if (existsSync(work)) console.warn('Could not remove ' + work);
+  await discard(work);
 }
 console.log((steps - failed) + ' of ' + steps + ' steps passed in ' + Math.round((Date.now() - total) / 1000) + ' s');
 process.exit(failed ? 1 : 0);

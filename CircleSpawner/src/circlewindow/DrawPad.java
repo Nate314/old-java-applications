@@ -8,10 +8,12 @@ import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.DoubleFunction;
 import javax.swing.JPanel;
 
 /**
- * A grid of cells to draw your own shape on. Pressing an empty cell starts drawing, pressing a lit one starts erasing,
+ * A grid of cells to draw your own shape on, each cell empty, in the chosen colors (ink 1) or in one of the paints.
+ * Pressing a cell that is not in the ink starts drawing in it, pressing one that is starts erasing,
  * and dragging carries on the same way. With mirror on, every cell is matched on the other side of the middle.
  * A drawing can have several frames, a flipbook the windows play; the frame before the one shown is drawn faintly
  * under it (onion skin) so the next one can be drawn to match.
@@ -20,24 +22,32 @@ final class DrawPad extends JPanel {
    static final int CELLS = 20;
    static final int MAX_FRAMES = 12;
    private static final int CELL = 8;
-   private static final Color PAPER = new Color(250, 250, 246);
-   private static final Color LINE = new Color(222, 222, 214);
+   private static final Color PAPER = new Color(232, 233, 238);   // not white, so white paint shows on it
+   private static final Color LINE = new Color(212, 213, 220);
    private static final Color MIDDLE = new Color(190, 200, 230);
-   private static final Color INK = new Color(40, 44, 60);
-   private static final Color ONION = new Color(214, 218, 236);
+   /** A cell's ink: 0 empty, 1 the chosen colors (they change along the shape), 2 and up a paint of its own. */
+   static final int COLORS_INK = 1;
+   static final String[] INK_NAMES = {"", "", "Red", "Yellow", "Green", "Blue", "White", "Black"};
+   static final Color[] PAINTS = {null, null, new Color(232, 56, 56), new Color(255, 214, 40), new Color(52, 184, 84),
+      new Color(48, 112, 240), new Color(255, 255, 255), new Color(26, 28, 38)};
+   private static final Color ONION = new Color(196, 202, 228);
 
-   private final List<boolean[][]> frames = new ArrayList<>();
+   private final List<int[][]> frames = new ArrayList<>();
    /** The frame shown, the one drawing changes. */
-   private boolean[][] cells = new boolean[CELLS][CELLS];
+   private int[][] cells = new int[CELLS][CELLS];
    private int frame;
    private final Runnable onChange;
+   /** The chosen colors from left (0) to right (1), to show the cells in them as the windows will be. */
+   private final DoubleFunction<Color> shade;
+   private int ink = COLORS_INK;
    private boolean mirror = true;
    private boolean drawing;
    /** Where the pointer was at the last press or drag, so a fast drag leaves no gaps. */
    private int lastX;
    private int lastY;
 
-   DrawPad(Runnable onChange) {
+   DrawPad(DoubleFunction<Color> shade, Runnable onChange) {
+      this.shade = shade;
       this.onChange = onChange;
       this.frames.add(this.cells);
       this.setPreferredSize(new Dimension(CELLS * CELL + 1, CELLS * CELL + 1));
@@ -47,7 +57,7 @@ final class DrawPad extends JPanel {
             int column = e.getX() / CELL;
             int row = e.getY() / CELL;
             if (onPad(column, row)) {
-               DrawPad.this.drawing = !DrawPad.this.cells[row][column];
+               DrawPad.this.drawing = DrawPad.this.cells[row][column] != DrawPad.this.ink;
                DrawPad.this.stroke(e.getX(), e.getY(), e.getX(), e.getY());
             }
          }
@@ -91,15 +101,34 @@ final class DrawPad extends JPanel {
    }
 
    private boolean set(int column, int row) {
-      if (this.cells[row][column] == this.drawing) {
+      int to = this.drawing ? this.ink : 0;
+      if (this.cells[row][column] == to) {
          return false;
       }
-      this.cells[row][column] = this.drawing;
+      this.cells[row][column] = to;
       return true;
    }
 
-   boolean[][] cells() {
-      boolean[][] copy = new boolean[CELLS][];
+   int ink() {
+      return this.ink;
+   }
+
+   /** The ink the next stroke draws in: COLORS_INK, or the index of one of PAINTS. */
+   void setInk(int ink) {
+      this.ink = ink;
+   }
+
+   /** How an ink is saved: '.' empty, '#' the chosen colors (as before there were paints), a paint its digit. */
+   static char letter(int ink) {
+      return ink == 0 ? '.' : ink == COLORS_INK ? '#' : (char)('0' + ink);
+   }
+
+   static int ink(char letter) {
+      return letter == '#' ? COLORS_INK : letter >= '2' && letter < '0' + PAINTS.length ? letter - '0' : 0;
+   }
+
+   int[][] cells() {
+      int[][] copy = new int[CELLS][];
       for (int row = 0; row < CELLS; row++) {
          copy[row] = this.cells[row].clone();
       }
@@ -151,17 +180,17 @@ final class DrawPad extends JPanel {
    }
 
    void clear() {
-      for (boolean[] row : this.cells) {
-         Arrays.fill(row, false);
+      for (int[] row : this.cells) {
+         Arrays.fill(row, 0);
       }
       this.repaint();
       this.onChange.run();
    }
 
-   /** Each frame as rows of '#' (lit) and '.' joined by '/', the frames joined by '|', as saved. */
+   /** Each frame as rows of letter(ink), only '#' and '.' in a drawing without paints, joined by '/', the frames joined by '|', as saved. */
    String text() {
       StringBuilder out = new StringBuilder();
-      for (boolean[][] grid : this.frames) {
+      for (int[][] grid : this.frames) {
          if (out.length() > 0) {
             out.append('|');
          }
@@ -170,7 +199,7 @@ final class DrawPad extends JPanel {
                out.append('/');
             }
             for (int column = 0; column < CELLS; column++) {
-               out.append(grid[row][column] ? '#' : '.');
+               out.append(letter(grid[row][column]));
             }
          }
       }
@@ -185,10 +214,10 @@ final class DrawPad extends JPanel {
             break;
          }
          String[] rows = part.split("/");
-         boolean[][] grid = new boolean[CELLS][CELLS];
+         int[][] grid = new int[CELLS][CELLS];
          for (int row = 0; row < CELLS; row++) {
             for (int column = 0; column < CELLS; column++) {
-               grid[row][column] = row < rows.length && column < rows[row].length() && rows[row].charAt(column) == '#';
+               grid[row][column] = row < rows.length && column < rows[row].length() ? ink(rows[row].charAt(column)) : 0;
             }
          }
          this.frames.add(grid);
@@ -204,8 +233,8 @@ final class DrawPad extends JPanel {
       this.goTo(0);
    }
 
-   private static boolean[][] face(boolean wink) {
-      boolean[][] grid = new boolean[CELLS][CELLS];
+   private static int[][] face(boolean wink) {
+      int[][] grid = new int[CELLS][CELLS];
       double middle = (CELLS - 1) / 2.0;
       for (int row = 0; row < CELLS; row++) {
          for (int column = 0; column < CELLS; column++) {
@@ -219,7 +248,7 @@ final class DrawPad extends JPanel {
             }
             double r = Math.hypot(u, v - 0.5);
             boolean mouth = v >= 2.5 && r >= 4.6 && r <= 6.4 && Math.abs(u) <= 5.5;
-            grid[row][column] = face && !eye && !mouth;
+            grid[row][column] = face && !eye && !mouth ? COLORS_INK : 0;
          }
       }
       return grid;
@@ -236,21 +265,25 @@ final class DrawPad extends JPanel {
          g.drawLine(0, i * CELL, size, i * CELL);
       }
       if (this.frames.size() > 1) {
-         boolean[][] before = this.frames.get(Math.floorMod(this.frame - 1, this.frames.size()));
+         int[][] before = this.frames.get(Math.floorMod(this.frame - 1, this.frames.size()));
          g.setColor(ONION);
          for (int row = 0; row < CELLS; row++) {
             for (int column = 0; column < CELLS; column++) {
-               if (before[row][column]) {
+               if (before[row][column] != 0) {
                   g.fillRect(column * CELL, row * CELL, CELL, CELL);
                }
             }
          }
       }
-      g.setColor(INK);
       for (int row = 0; row < CELLS; row++) {
          for (int column = 0; column < CELLS; column++) {
-            if (this.cells[row][column]) {
+            int ink = this.cells[row][column];
+            if (ink != 0) {
+               Color c = ink == COLORS_INK ? this.shade.apply(column / (CELLS - 1.0)) : PAINTS[ink];
+               g.setColor(c);
                g.fillRect(column * CELL, row * CELL, CELL, CELL);
+               g.setColor(c.darker());   // an edge, so white paint shows on the paper
+               g.drawRect(column * CELL, row * CELL, CELL, CELL);
             }
          }
       }

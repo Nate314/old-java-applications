@@ -4,6 +4,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import './home.css';
 import './gallery-cards.css';
+import './gallery-shelf.css';
 import './first-screen.css';
 import './offscreen.css';
 import { APPS, webp, type App } from '../../shared/catalog';
@@ -14,6 +15,7 @@ import { ComeBack } from './ComeBack';
 import { MoreButton, MoreMenu, useMore } from './PlayerMore';
 import { Records } from './Records';
 import { HeroWall } from './HeroWall';
+import { AppGrid } from './AppGrid';
 import { Passport, played } from './Stamp';
 import { StampLanding } from './StampLanding';
 import * as P from './player';
@@ -21,7 +23,9 @@ import { badge, stampCount, tabClick, tabKey, tabShown } from './tabs';
 import { WhatsNew } from './WhatsNew';
 import { bannerText } from './takeaway';
 import { TakeItWithYou } from './TakeItWithYou';
-import { cardBlur, cardEnter, cardFocus, cardLeave, clipBroken, clipPlaying } from './clips';
+import { cardBlur, cardEnter, cardFocus, cardLeave, clipBroken, clipPlaying, clipsQuiet } from './clips';
+import { QuickLook } from './QuickLook';
+import { useNear } from './later';
 import { FILTERS, inFilter, matches, onView, playedRank, useRecordLines } from './yours';
 
 const page = (id: string) => id + '/index.html';
@@ -51,17 +55,22 @@ function Rail() {
 /** The player bar's buttons: on a phone a row that fades out at its right edge while there is more to scroll to. */
 function Actions({ children }: { children: ReactNode }) {
   const row = useRef<HTMLDivElement>(null);
-  const [end, setEnd] = useState(false);
+  const due = useRef(0);
+  // Measured once per frame, just before it is painted, and written on the row itself (React's className never
+  // changes, so it leaves the class alone). Measuring in every drawing's layout effect made the browser lay the whole
+  // page out again each time: the page draws about 15 times as it starts, 1.7 to 2.7 s of a slowed phone's first 5.
   function edge() {
-    const r = row.current!;
-    setEnd(r.scrollLeft + r.clientWidth >= r.scrollWidth - 4);
+    due.current = 0;
+    const r = row.current;
+    if (r) r.classList.toggle('end', r.scrollLeft + r.clientWidth >= r.scrollWidth - 4);
   }
-  useLayoutEffect(edge);   // after every drawing, as buttons show and hide
+  function soon() { due.current ||= requestAnimationFrame(edge); }
+  useLayoutEffect(soon);   // after every drawing, as buttons show and hide
   useLayoutEffect(() => {
-    window.addEventListener('resize', edge);
-    return () => window.removeEventListener('resize', edge);
+    window.addEventListener('resize', soon);
+    return () => { window.removeEventListener('resize', soon); cancelAnimationFrame(due.current); };
   }, []);
-  return <div className={'actions' + (end ? ' end' : '')} ref={row} onScroll={edge}>{children}</div>;
+  return <div className="actions" ref={row} onScroll={soon}>{children}</div>;
 }
 
 /** The player's hint: the app's, a Then app's first quirk, or a controller's buttons for a while. */
@@ -177,9 +186,14 @@ function Tab({ id, label }: { id: string; label: string }) {
   const tab = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (!on) return;
-    const t = tab.current!, strip = t.parentNode as HTMLElement;
-    if (t.offsetLeft < strip.scrollLeft) strip.scrollLeft = t.offsetLeft;
-    else if (t.offsetLeft + t.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = t.offsetLeft + t.offsetWidth - strip.clientWidth;
+    // Before the frame is painted, once however often the page was drawn in it (see Actions: a measurement here lays the page out).
+    const frame = requestAnimationFrame(() => {
+      const t = tab.current, strip = t && t.parentNode as HTMLElement | null;
+      if (!t || !strip) return;
+      if (t.offsetLeft < strip.scrollLeft) strip.scrollLeft = t.offsetLeft;
+      else if (t.offsetLeft + t.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = t.offsetLeft + t.offsetWidth - strip.clientWidth;
+    });
+    return () => cancelAnimationFrame(frame);
   });
   return (
     <button type="button" role="tab" id={'tab-' + id} aria-controls={id} aria-selected={on} tabIndex={on ? 0 : -1} hidden={!tabShown(id)} ref={tab}
@@ -205,10 +219,14 @@ const CardPic = ({ shot, className, alt }: { shot: string; className?: string; a
  */
 function Gallery() {
   const t = H.take, c = H.clip, news = H.news.view, records = useRecordLines(), rank = H.filter === 'yours' ? playedRank() : null;
+  const [look, setLook] = useState<string | null>(null);   // the app in Quick look (QuickLook.tsx)
+  const order = rank ? [...APPS].sort((x, y) => (rank[x.id] ?? APPS.length) - (rank[y.id] ?? APPS.length)) : APPS;
+  const looked = APPS.find(a => a.id === look);
   return (
+    <>
     <ul className="apps" id="apps">
       {/* Yours puts the last played first in the page itself (not with CSS order), so Tab goes in the order shown. */}
-      {(rank ? [...APPS].sort((x, y) => (rank[x.id] ?? APPS.length) - (rank[y.id] ?? APPS.length)) : APPS).map(a => {
+      {order.map(a => {
         const ok = !!t.saved[a.id];
         const cls = [played(a) && 'played', H.current === a && 'playing', news && news.changed[a.id] && 'updated',
           t.checked && t.offline && !ok && 'unavailable', c.current === a.id && c.playing && 'previewing'].filter(Boolean).join(' ');
@@ -238,20 +256,27 @@ function Gallery() {
               <div className="actions">
                 <a className="btn primary play" href={page(a.id)} aria-label={'Play ' + a.name} onClick={e => P.cardClick(e, a)}>Play</a>
                 <a className="btn" href={page(a.id)} aria-label={'Full page: ' + a.name}>Full page</a>
+                <button type="button" className="about" aria-label={'Quick look: ' + a.name} aria-haspopup="dialog"
+                  title="Quick look: its preview and all of what it does" onClick={() => { clipsQuiet(); setLook(a.id); }}>i</button>
               </div>
             </div>
           </li>
         );
       })}
     </ul>
+    {looked && <QuickLook app={looked} list={order.filter(onView)} record={records[looked.id]} thenHint={THEN_HINT} look={setLook} />}
+    </>
   );
 }
 
 /** Your arcade: one panel, four tabs (tabs.ts); a tab click draws only this (drawPart). */
-function Arcade() {
+function Arcade({ below }: { below: boolean }) {
   usePart('arcade');
+  // Under the gallery (a first visit) the stamps and the cartridge case wait until the panel is a screen away.
+  const box = useRef<HTMLElement>(null), near = useNear(box, !below);
+  const full = (id: string) => near && H.tab === id;
   return (
-    <section className="arcade" id="arcade" aria-label="Your arcade">
+    <section className="arcade" id="arcade" aria-label="Your arcade" ref={box}>
       <div className="arcade-tabs" role="tablist" aria-label="Your arcade">
         <Tab id="news" label="What’s new" />
         {' '}
@@ -262,11 +287,11 @@ function Arcade() {
         <Tab id="takeaway" label="Take it with you" />
       </div>
       <WhatsNew off={off('news')} />
-      <Passport off={off('passport')} />
+      <Passport off={off('passport')} full={full('passport')} />
       <section className={'records' + off('records')} id="records" role="tabpanel" aria-labelledby="tab-records">
         <Records onCount={n => { if (H.recordsCount !== n) { H.recordsCount = n; draw(false); } }} />
       </section>
-      <TakeItWithYou off={off('takeaway')} />
+      <TakeItWithYou off={off('takeaway')} full={full('takeaway')} />
     </section>
   );
 }
@@ -326,6 +351,7 @@ export function Home() {
   return (
     <>
       <HeroWall />
+      <AppGrid />
       <ComeBack />
       {/* What to do first, in one row: the tour, and the story for those who want to know how. */}
       <div className="start">
@@ -334,10 +360,10 @@ export function Home() {
       </div>
       <p className="offline-banner" id="offline-banner" role="status" hidden={!(t.checked && t.offline)}>{t.checked ? bannerText() : null}</p>
       <Player />
-      {!newcomer && <Arcade />}
+      {!newcomer && <Arcade below={false} />}
       <h2>Play in the browser</h2>
       <Apps />
-      {newcomer && <Arcade />}
+      {newcomer && <Arcade below />}
     </>
   );
 }

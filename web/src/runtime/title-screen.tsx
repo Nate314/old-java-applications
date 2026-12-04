@@ -14,6 +14,8 @@ import { JarLink, Quirk } from './ui/cards';
 import { Attract } from './title-attract';
 import { moreParts, thenHint } from './title-card';
 import { NowPostcard } from './now-postcard';
+import { InstallRow } from './title-install';
+import { TitleHint } from './title-hint';
 
 /** A line of the boot log: [label, value, class]. */
 export type LogLine = [string, string, string];
@@ -45,7 +47,7 @@ function want() {
 /** Keys that are not a press: moving the focus, modifiers, and keys typed into the panels the band opens. */
 function playKey(e: KeyboardEvent) {
   return !/^(Tab|Shift|Control|Alt|Meta)$/.test(e.key) &&
-    !((e.target as Element).closest && (e.target as Element).closest('.shim-toolbar, .shim-drawer, .shim-share, .shim-source, .shim-title-forget, .shim-title-story, .shim-title-more, .shim-title-clip-pause, .shim-find'));
+    !((e.target as Element).closest && (e.target as Element).closest('.shim-toolbar, .shim-drawer, .shim-share, .shim-source, .shim-title-forget, .shim-title-story, .shim-title-more, .shim-title-clip-pause, .shim-title-install, .shim-title-points, .shim-find'));
 }
 
 /** Any key on the title screen; while the page's own card is up, its script has it (AppPage.tsx) and hands it on. */
@@ -335,7 +337,7 @@ function TitleScreen({ apps, onGo, onMount }: {
     setStarting(false);
   }
   function onClick(e: MouseEvent) {
-    if (!(e.target as Element).closest('a, .shim-title-forget, .shim-title-story, .shim-title-more')) onGo(e.nativeEvent);
+    if (!(e.target as Element).closest('a, .shim-title-forget, .shim-title-story, .shim-title-more, .shim-title-install')) onGo(e.nativeEvent);
   }
   return (
     <div className={'shim-title' + (app && then ? ' then' : '') + (ready ? ' ready' : '') + (listed ? '' : ' unlisted') + (leaving ? ' leaving' : '') + (starting && !ready ? ' starting' : '')}
@@ -372,9 +374,7 @@ function TitleScreen({ apps, onGo, onMount }: {
           {/* Play right under the name, ahead of the hint and the record lines, so a phone shows it without scrolling. */}
           <button type="button" className="shim-title-play" disabled={!ready}>{ready || !starting ? '▶ Play' : 'Starting…'}</button>
           <span className="shim-title-press">{TAP ? 'or tap anywhere' : 'or press any key'}</span>
-          <p className="shim-title-hint">
-            {app ? (then ? thenHint(app) : app.hint) : ''}
-          </p>
+          <TitleHint hint={app ? (then ? thenHint(app) : app.hint) : ''} />
           {app && then && !embedded && <NowPostcard pic={app.pic} href={root() + 'compare.html?app=' + id} />}
           <p className={'shim-title-stamp' + (was ? ' played' : '')}>
             {app ? (was
@@ -392,6 +392,8 @@ function TitleScreen({ apps, onGo, onMount }: {
           </p>
           {/* The games that play themselves: a look before playing (see watch). */}
           <a className="shim-title-watch" href="?watch" hidden={!WATCH[id] || then}>Watch the computer play it first</a>
+          {/* The app as an app of its own (title-install.tsx); the early card keeps its room (AppPage.tsx). */}
+          {app && !then && !embedded && <InstallRow id={id} name={app.name} />}
           {/* The rest is for after, or instead of, playing: folded under one line, so Play, the hint and the stamp are
               what the card shows first. */}
           <details className="shim-title-more" hidden={!app}>

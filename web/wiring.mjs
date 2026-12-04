@@ -1,6 +1,6 @@
 // Checks that every app in src/shared/apps.json is wired into each place an app must be, with Node's built-ins only.
 // Since round 66 a new app needs an entry in several files, and lists kept by hand drift. For each app: its folder,
-// thumbnail (png, webp, 240 px webp), share card, preview clip exactly when "clip" is set, one TeaVM compile (an
+// thumbnail (png, webp, 240 px webp), share card, own icon (svg and two png), preview clip exactly when "clip" is set, one TeaVM compile (an
 // apps-js part, or nathanos for NathaNOS), one Then compile exactly when "then" is set, its Source viewer copy
 // (apps/pom.xml) and its jar (jars/pom.xml). For NathaNOS's desktop: the jars nathanos/pom.xml makes, the jars
 // AppPage.tsx gives NathaNOS's page (and the Then pair), every other assets/ file that page names, and the start
@@ -40,6 +40,9 @@ for (const app of apps) {
   for (const f of [`shots/${id}.png`, `shots/${id}.webp`, `shots/${id}-240.webp`, `cards/${id}.jpg`]) {
     expect(existsSync(join(web, 'public', f)), `${id}: no web/public/${f} (shots.ps1, cards.ps1)`);
   }
+  for (const f of [`${id}.svg`, `${id}-512.png`, `${id}-maskable-512.png`]) {   // its own manifest names them (vite/pages.ts)
+    expect(existsSync(join(web, 'public/icons/apps', f)), `${id}: no web/public/icons/apps/${f} (icons.mjs)`);
+  }
   expect(!!app.clip === existsSync(join(web, 'public/clips', id + '.mp4')),
     `${id}: "clip" is ${!!app.clip} but web/public/clips/${id}.mp4 ${app.clip ? 'is missing' : 'exists'}`);
   expect(count(programs, id) === 1, `${id}: ${count(programs, id)} TeaVM compiles in apps-js/part*/ or nathanos/, not 1`);
@@ -64,6 +67,10 @@ sameSet([...new Set([...thenApps, ...kept])], all(then, /assets\/(\w+)\.jar/g),
 for (const a of thenApps) expect(desktop.includes(a), `${a}: NathaNOS Then runs it, but web/nathanos/pom.xml writes no ${a}.jar`);
 for (const f of all(now, /assets\/(\w+\.(?!jar)\w+)/g)) {
   expect(existsSync(join(repo, 'NathaNOS/assets', f)), `NathaNOS: AppPage.tsx names assets/${f}, not in NathaNOS/assets`);
+}
+// The page fetches only the pictures the program opens by name (round 88 dropped 2.4 MB it never read), so a new one needs a line there.
+for (const file of readdirSync(join(repo, 'NathaNOS/src/main'))) for (const f of all(read('NathaNOS/src/main/' + file), /"(assets\/[\w.]+\.(?:png|jpe?g))"/g)) {
+  expect(now.includes(f), `NathaNOS: ${file} opens ${f}, which AppPage.tsx BODY does not list in data-files`);
 }
 
 const menu = read('NathaNOS/src/main/StartMenu.java');

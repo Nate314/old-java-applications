@@ -88,8 +88,17 @@ On a phone the whole Classic board used to come out with tiles about 19 px wide 
 
 - **Zoom** (the button at the end of the top row, or **Z**) makes the tiles big enough to tap: the board shows 8 tiles across and the rest of it is a drag away. Drag anywhere on the board (a finger, or the mouse with the button held) and it follows; a press that moves more than a few pixels drags the board and plays no tile, so a tap still reveals and a long press still flags. Thin gray bars under and right of the board show which part of it is in view.
 - The keyboard cursor and the computer's moves (W) bring their tile into view with a tile to spare, so keyboard play and watching work zoomed too.
-- On a narrow screen (under 640 px wide) the buttons take two rows, the levels above the game's own buttons, so the window is no wider than the board, and Zoom starts on. On that 400 px page a Classic or Expert tile is now about 40 px, and the Odds percentages, which only show on tiles of 22 px or more, can be read.
+- On a phone-sized screen (under 640 px wide or under 500 px tall) the buttons take two rows, the levels above the game's own buttons, and Zoom starts on (see A whole phone below for how such a screen is laid out). The Odds percentages, which only show on tiles of 22 px or more, can be read there.
 - Beginner's 9 x 9 board fits as it is, so Zoom leaves it whole. Zoom carries over to the next game but is not saved between runs; on a large screen it starts off and the board looks as before.
+
+## A whole phone
+
+As an installed app (or any page a phone shows it on) the game used to be the desktop window made small. Upright, on a screen 390 px wide and 800 px tall, the window was a square with about 300 px of the screen empty above and below it. On its side (800 x 390) the whole Classic board was drawn with tiles about 19 px wide, too small for a finger. Now a phone-sized screen (under 640 px wide or under 500 px tall) is all board:
+
+- The window is the whole screen and the board takes all the room the buttons leave, so a zoomed board is no longer a square: its short side shows 8 tiles and its long side as many as fit. On that upright screen 8 by 13 tiles of 48 px show, and on its side all 15 columns of a Classic board, 8 rows deep, with tiles of 40 px (37 px in an installed app's window, whose top 24 px belong to the Menu tab). A board smaller than its room sits in the middle.
+- Upright, everything to press is under the board, where a thumb is: the scoreboard, the two lines, the levels and the game's buttons, which are taller there. On its side the buttons are a column right of the board, the scoreboard sits at the top left and a finished game's buttons (Undo, New game, Again, Next) at the top right.
+- **Flag** (a button only a phone has): while it is lit, a tap plants a flag and a long press opens the tile, instead of the other way round. A tap on a number still opens around it. It goes off with each new game, so the first tap always opens. The lessons and the too-many-flags line say "press Flag, then tap" there instead of "right click or long press".
+- A large screen, and the desktop jar, look as before.
 
 ## Controls / usage
 

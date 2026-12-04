@@ -1,7 +1,7 @@
 import { clipMode, embedded } from './skin';
 import { keepOffline, toolbar } from './install';
 import { centerWindows, stageEdge } from './stage';
-import { keepScreenFloor } from './screen-floor';
+import { followFrame, keepScreenFloor } from './screen-floor';
 import { bringBack } from './pop-out';
 import { replay, setReplay, startReplay } from './replay';
 import { setPhotoDesk } from './photo-booth';
@@ -13,13 +13,14 @@ import { gamepads } from './gamepads';
 import { appId, catalog } from './catalog';
 import { programFile } from './then-and-now';
 import { howToPlay, sourceFromHash } from './source-viewer';
-import { exitScreen } from './exit-screen';
+import { exitScreen, inHomePlayer } from './exit-screen';
 import { pretendWindows } from './pretend-windows';
 import { AGAIN_KEY, followTitle } from './records';
 import { clockFollows, clockOpen, clockPage } from './clock-follows';
 import { titleScreen } from './title-screen';
 import { preload } from './preload';
 import { overlay, runAgain } from './ui/overlay';
+import { launchDone, launching } from './title-launch';
 import { showConsole } from './system-out';
 import { playSound } from './sounds';
 import { fitBand, whenShown } from './toolbar-more';
@@ -67,6 +68,7 @@ export function init() {
     // them as a group while a shape grows in, one window at a time, would slide the whole group about.
     if (!document.documentElement.hasAttribute('data-shot') && !body.hasAttribute('data-own-layout')) centerWindows(desktop);
     else if (embedded) keepScreenFloor(desktop);
+    followFrame(desktop);
     if (body.hasAttribute('data-tab-title') && !embedded) followTitle(desktop);
     var saverMode = document.documentElement.hasAttribute('data-saver');
     if (embedded && window.parent !== window && !saverMode) padInPlayer();
@@ -101,7 +103,7 @@ export function init() {
       } catch (e) { return; }
       if (title) title.skip();
     }, { once: true });
-    var loading = !title && files.length ? overlay('Loading...') : null;
+    var loading = !title && files.length && !launching() ? overlay('Loading...') : null;   // an installed app's launch screen says it
     var shell = body.hasAttribute('data-shell') ? pretendWindows() : null;
     window.__shimExited = function (msg) {
       bringBack();   // the app closed in its own window: its exit screen shows on the page
@@ -113,12 +115,18 @@ export function init() {
     function start() {
       // TeaVM hands main's outcome to this callback. System.exit unwinds the calling thread with an error
       // (web.rt.Exit); from main itself (Windows, which has no window) that is the end of the program, not a crash.
+      launchDone();   // before main: it only watches for the first window, and a main that throws must not leave it up
       main(args, function (result) {
         if (result instanceof Error && !/System\.exit$/.test(String(result))) throw result;
       });
       if (extras && !embedded) playSound('start');   // in the player, the home page plays it when it swaps an app in
       if (extras && !embedded) howToPlay();
-      var record = function () { if (extras && !shell && !replay) setReplay(startReplay(desktop)); };
+      // Recorded only where a Replay button is in reach while the app runs: its own page (the toolbar) and the home
+      // page's player (its bar). An installed app's window and every other frame (play.html, Then and now, Side by
+      // side, another site's page) had only the exit screen's clip to show for it, at about half a slow phone's
+      // main thread and two video encoders for as long as the app ran. A preview clip (clips.ps1) is the recording.
+      var reach = !embedded || clipMode || inHomePlayer();
+      var record = function () { if (extras && !shell && !replay && reach) setReplay(startReplay(desktop)); };
       // While the computer plays, replay waits for the visitor to take over: drawing the demo cost a slow phone a sixth of its time.
       if (watch) watchApp(desktop, record); else if (extras) stampOnPlay();
       if (!watch || clipMode) record();   // a preview clip (clips.ps1) records the computer playing
@@ -137,6 +145,7 @@ export function init() {
         // A visitor's download failed (a dropped or slow connection), so say so and offer a retry; a local
         // checkout that was never built gets the same box, with the build hint in the console.
         console.warn(programFile() + ' did not load. Building the site yourself? Run Maven first (see web/README.md).');
+        launchDone(true);
         overlay('This app did not finish downloading. Check your connection, then try again.', 'Try again');
         window.addEventListener('online', runAgain, { once: true });   // the connection came back: try by itself
         return;

@@ -1,0 +1,1936 @@
+##Rename obfuscated identifiers to readable English names
+##Add decompiled apps recovered from the site repo history
+##Rename obfuscated identifiers in the recovered apps
+##Add per-app READMEs and run.ps1
+##Modernize all 20 apps: bug fixes, Swing threading, small improvements
+##Run 16 of the 20 apps in the browser with TeaVM
+##Add six more apps from Downloads
+##Generic example names, Modern as the default skin, and every app in NathaNOS
+##The culmination of 100 attempts: the whole run into master, with jar downloads, original art and the run in numbers
+##Convert the site's pages to React and TypeScript
+##Run the web site in Docker with compose-launcher from run.ps1
+##Upgrade Vite to 7.3.8 and add the run.sh launcher stub
+##Add a "Continuing the chain" section to prompt.md
+##The culmination of 150 more attempts: the continued run into master, with its history, story chapter and timeline
+##NathaNOS opens today's Clock instead of the 2016 one it shipped with
+##The culmination of 250 more attempts: the third run into master, with its history, story chapter and timeline
+##The fourth run into master: each app installs by itself, 50 attempts on Fable (501 to 550), with its history and story chapter
+@@1796411191 Docs: name both builders who showed a desktop window in the fourth run's history
+HISTORY.md
+@@1796411121 Docs: the fourth run's history, numbers, story chapter and timeline cover all 50 attempts
+HISTORY.md
+web
+@@1796409187 Windows and Windows+E keep their keys and windows on the screen of a turned phone
+web
+@@1796406241 Tooling: the turn check's notes say what it finds in Windows now that its dock lets it run
+web
+@@1796406241 An app's title card needs no more scrolling on a laptop with its points than it did without them
+web
+@@1796406240 Closing an app played over the story leaves the page where it was, even on a slow first load
+web
+@@1796403166 A press right after a window is hidden or minimized is no longer lost
+web
+@@1796402833 Refactor: the own menu check starts and ends through the shared tabCheck
+web
+@@1796402354 The home page starts sooner on a phone: the wall, tour steps, stamps and cartridges are built only when they can be seen
+web
+@@1796402113 Music Theory Expert fills a phone on its side: the circle, the chords and the keys at full size, edge to edge
+MusicTheoryExpert
+@@1796401917 An app's title screen reads at a glance: one pitch, then its points as a list, or cards to swipe on a phone
+web
+@@1796401718 Windows: on a phone the key and its shortcuts are a dock of finger-wide keys across the bottom of the screen
+Windows
+@@1796401404 Windows+E lays its pad out sideways on a phone held sideways
+WindowsE
+@@1796362151 An installed app with a touch controller opens its windows the right size on a phone's first visit
+web
+@@1796362151 Tooling: the launch screen check leaves the last app's page before it changes the window's size
+web
+@@1796357971 The home page is ready sooner on a phone: it measures itself once per frame, not after every drawing
+web
+@@1796357177 Refactor: three of the site's checks share one start and end
+web
+@@1796356829 A turned phone's Start again question no longer shrinks the app
+web
+@@1796356664 Sprite Floaty Stars: draw a picture in the sky and the stars line up along it
+SpriteFloatyStars
+web
+@@1796356432 Screen Saver: swipe from one saver to the next on a phone
+ScreenSaver
+web
+@@1796356346 NathaNOS on a phone: the taskbar rides under a full-screen app
+NathaNOS
+@@1796356290 Quick look: the i on a gallery card opens the app's clip, its whole description and Play, with Next to leaf through all 20
+web
+@@1796352634 An app's first window is drawn in its place, and an installed app opens sooner
+web
+@@1796351774 Stock Checker fills a phone: on its side the desk is the screen's own size with the trade buttons under your thumb, and a finger slides along the chart to read it
+StockChecker
+@@1796351609 Ultimate Tic-Tac-Toe fills a phone, with a close-up of the board to play on under your thumb
+UltimateTicTacToe
+web
+@@1796351589 Circle Spawner's windows stay on the screen when a phone is turned mid-play
+web
+@@1796351541 Rubik's Cube fills a phone, upright and on its side, and its help speaks of fingers
+RubiksCube2D
+@@1796351528 Tooling: one command runs all eleven checks of a built site and prints one summary
+web
+@@1796339491 The home gallery on a desktop is a shelf of pictures: all 20 apps in two screens instead of six
+web
+@@1796337271 Tooling: the smoke test's play sheet step lets a 1 px drift through
+web
+@@1796337271 An installed app's launch screen lifts only once the app's window fills the screen
+web
+@@1796337270 Clock and Minesweeper use the whole window under an installed app's Menu tab
+Clock
+Minesweeper
+@@1796335334 An installed app no longer records video of itself the whole time it runs
+web
+@@1796333755 Clock fills a phone: the dial and the LED figures at once, like a bedside clock on its side, with the tabs under your thumb
+Clock
+web
+@@1796333646 An installed app opens on its icon and name instead of an empty desk
+web
+@@1796333545 Minesweeper fills a phone either way up, with a Flag button so a tap plants a flag
+Minesweeper
+@@1796333313 An installed app's Menu tab and Start again question no longer lie over the app
+web
+@@1796333147 Dino Game fills a phone held upright: the game in close-up, big buttons and thumb pads to the bottom
+DinoGame
+@@1796332438 Tooling: a check for the installed arcade's grid of app icons
+web
+@@1796279828 Docs: the fourth run's history, its numbers and a ninth chapter on the story page
+HISTORY.md
+web
+@@1796278297 An installed app's open menu is drawn over the Start again question, not under it
+web
+@@1796276904 NathaNOS is ready to play in about half the time: its page no longer downloads 2.4 MB of pictures it never opens
+web
+@@1796276128 Group Creator shares a round: the groups as a message, with a link where everyone finds their name
+GroupCreator
+web
+@@1796276011 Synthesizer Keyboard fills a phone: a piano edge to edge on its side, a tall fall of notes upright
+SynthesizerKeyboard
+web
+@@1796275606 Flappy Bird has a pause button a thumb can reach, and counts 3, 2, 1 before a resumed flight
+FlappyBird
+web
+@@1796275131 An installed app has a menu of its own: how to play, Start again, Share and the other 19 apps
+web
+@@1796274909 An installed app turned mid-game keeps asking to Start again until you answer
+web
+@@1796274537 Tooling: the speed check's before build can be served on a port you name
+web
+@@1796273559 Circle Spawner's link preview picture says its drawings come in six paints
+web
+@@1796260393 The screen stays on while an app is moving: Clock, Screen Saver and a game played with a controller no longer go dark
+web
+@@1796260258 An installed app moves on to a new version on the first launch after it, not the second
+web
+@@1796260084 Circle Spawner's drawings can be painted: red, yellow, green, blue, white and black beside the rainbow
+CircleSpawner
+web
+@@1796259937 The installed arcade opens on a grid of all 20 apps' icons, like a phone's home screen
+web
+@@1796259812 The Bible reader fills a phone held upright: a page as tall as the screen, with night pages and text size in reach
+BibleDownloader
+web
+@@1796259493 Refactor: the offline, vitals and installs checks share one Chrome harness (web/harness.mjs)
+web
+@@1796259485 Simple Algorithms: draw your own numbers for the Sorting race and watch the forecast change
+SimpleAlgorithms
+@@1796258315 Docs: HISTORY's "Following the window" says a touched app is asked first, and turn.ps1 says which app it cannot check
+HISTORY.md
+web
+@@1796257341 An installed app now starts from the device, without waiting for the network
+web
+@@1796255489 Turning your phone no longer ends a game in play
+web
+@@1796255477 Tank Game fills a phone held upright: a tall battlefield, red at the bottom, green at the top
+TankGame
+@@1796255387 Number Guess gets a number pad on a phone, so a guess needs no phone keyboard
+NumberGuess
+web
+@@1796255385 Music Theory Expert: save your song as a MIDI file and open it in any music program
+MusicTheoryExpert
+web
+@@1796254950 Tests: ask Chrome whether every app installs as an app of its own
+web
+@@1796254927 An app's title screen offers to install it as an app of its own
+web
+@@1796253213 Give each app's manifest an identity of its own
+web
+@@1796158946 Let each app install as an app of its own, with its own icon
+HISTORY.md
+web
+@@1795423603 Docs: the third run's timeline graphic, in the story and the offline copy
+web
+@@1795423603 Docs: the third run (#138 to #173) in HISTORY.md and a story chapter
+HISTORY.md
+web
+@@1795422935 Refactor: smoke compares the Then postcard row of the early and live title cards
+web
+@@1795421560 Refactor: leave the apps-js and then-js parts' build output out of the Docker build context
+.dockerignore
+@@1795420877 Refactor: clean builds about 7 s faster, the TeaVM compiles start right after the shim
+.gitignore
+web
+@@1795418263 Then pages show a postcard of today's version that opens the two side by side
+web
+@@1795418203 Rubik's Cube: a strip under the cube counts the mix, your moves against par and the stars still in reach, then turns into Next
+RubiksCube2D
+web
+@@1795418030 SimpleAlgorithms: Sine & cosine adds its terms as a ladder of arrows at x, shades where the sum is within 0.01, and each new term pulls the curve over
+SimpleAlgorithms
+@@1795417937 Clock's dials look like real clocks: chrome rims lit from the top left, faces that cast shadows on the window, hands that cast shadows on the dial, and a glint of glass
+Clock
+@@1795416907 Story: closing a played app returns to your place even if the page grew while the sheet was opening
+web
+@@1795414136 Offline: a first visit downloads only the parts other pages load later, not every page's code (story 211 -> 166 KB, app page 93 -> 35 KB, ready offline ~0.4-0.6 s sooner)
+web
+@@1795411778 Instant replay records at your screen's pixels, not twice them: playing costs less (Dino Game about a third less CPU on a 1x screen)
+web
+@@1795410148 Smoke test: the story's play sheet closes back to a chapter address (#continued) without moving the page
+web
+@@1795409304 Group Creator: dealt groups fill the board in big cards, names readable across the room
+GroupCreator
+web
+@@1795409295 Passport Share shows your own passport as a picture: your stamps, count and machine lines in your skin's colors, with Save picture and Share picture
+web
+@@1795409214 Number Guess's lower line zooms in on what is left after each guess: the ruled-out side shows in blue or red, then slides away
+NumberGuess
+@@1795409090 Ultimate Tic-Tac-Toe: the big grid shows who is one board from winning, and strikes the win through in gold
+UltimateTicTacToe
+@@1795407709 Story: closing a played app keeps your place when the address names a chapter (no jump to the chapter's top)
+web
+@@1795404697 App title screens count as loaded once their picture shows: the preview clip's box is the clip's own size (phone LCP DinoGame 3.0 -> 1.1 s, FlappyBird 4.7 -> 1.1 s)
+web
+@@1795404590 Sprite Floaty Stars: every sky has buttons along the bottom (previous/next sky, Trails, Music, Burst, Write, Help), so a phone can do what the keys do
+SpriteFloatyStars
+web
+@@1795404182 BibleDownloader: the open book has depth, its pages bowing into the spine over gilt page blocks as thick as the Bible either side of your place
+BibleDownloader
+web
+@@1795404049 Story: the continued run's app changes are cards you can play, with their pull requests
+web
+@@1795403960 Circle Spawner: one light falls on the whole shape, so the circle is a glossy ball and the heart a puffed-up one
+CircleSpawner
+web
+@@1795403823 Every app goes quiet when you switch away: held notes let go, nothing drones on in a hidden tab
+web
+@@1795403621 Refactor: art.ps1 takes -ProfileRoot like the other harness scripts, no more system temp folder
+NathaNOS
+web
+@@1795402226 Refactor: smoke's card-name check waits up to 10 s for gallery cards to draw themselves
+web
+@@1795400834 Screen readers find every gallery card again: off-screen cards finish drawing a second after the page renders
+web
+@@1795400322 Synthesizer Keyboard shows its whole range over the keys: tap or drag the gold frame to play an octave higher or lower, even on a phone
+SynthesizerKeyboard
+web
+@@1795400260 Windows+E: an empty list offers four ready lists (Side by side, Big window, Task view, Hide all); point at one to see its screen, click to use it
+WindowsE
+@@1795400250 DinoGame: runs cross a desert in color, a teal dinosaur past sage cacti and plum birds under a low sun
+DinoGame
+web
+@@1795400150 A stamp earned in the home player lands on the player's screen alone, without a second "Stamp collected" toast in the corner
+web
+@@1795400124 Your records are a shelf of trophies: each app's record set large on its own colors, and an empty shelf offers three apps to play
+web
+@@1795400048 Smoke test checks that every home gallery card's links keep their role and name for screen readers, even below the window
+web
+@@1795398322 Your arcade's tab panels are always drawn again, so screen readers find the What's new reel before it is scrolled to
+web
+@@1795396672 Home page answers sooner on phones: off-screen cards and panels wait to be drawn
+web
+@@1795396449 A game's sound now waits with it when you switch away: notes fade out and pick up where they were when you come back
+web
+@@1795396320 Your first stamp lands on the player's screen, then the passport opens on it
+web
+@@1795396135 Minesweeper: finished numbers sink into the sand so the ones left to work on stand out, and a number with too many flags is ringed in red with a line saying a flag is wrong
+Minesweeper
+@@1795396135 Launcher: the keys an app's description names are drawn as keycaps, so you see what to press before Play
+Launcher
+@@1795396052 Flappy Bird flies through scenery in depth: clouds, far hills, near hills and meadow each pass at their own pace under a sun that stays put, and keep their shape on a phone
+FlappyBird
+web
+@@1795395884 Smoke test walks What's new's reel by keyboard
+web
+@@1795393789 A mistyped link opened offline shows the lost page's search and short links
+web
+@@1795393197 Smoke test walks play.html's channel guide by keyboard and checks each stop's spoken name
+web
+@@1795393193 NathaNOS wallpapers move: stars twinkle and shoot, birds cross the sunset, bubbles rise, the aurora ripples
+NathaNOS
+@@1795393156 Games wait while you're away: switching apps, locking the phone or changing tabs holds the game, and TankGame pauses
+web
+@@1795392801 What's new leads with a reel of the apps changed last: big cards with the app's picture, its preview clip on hover, the change in words and Play, and a first visit opens Your arcade on it instead of an empty passport
+web
+@@1795392767 StockChecker shows your stake on the chart: what you paid as a line, the gap since you bought shaded green or red, and your gain or loss beside the price
+StockChecker
+web
+@@1795392685 Screen Saver: the circles and squares are lit beads that spring in with a bounce, send out a faint ring as they land and shrink away when they leave
+ScreenSaver
+@@1795389837 play.html opened on its own now plays offline later, and can be installed
+web
+@@1795389673 TankGame pauses a match when you switch away, with a pause button and P, and counts down 3, 2, 1 before it goes on
+TankGame
+web
+@@1795389649 play.html without an app is a channel guide: point at an app to see it playing, then Play
+web
+@@1795389580 Windows key shows its slide: until you snap a window by sliding it, a fingertip draws itself pressing the key and sliding it right, then left, with the key showing each snap
+Windows
+@@1795389529 Music Theory Expert's ear training plays your wrong answer after the right one, from the same note, and any answer can then be heard to compare
+MusicTheoryExpert
+@@1795389514 A held mouse button or finger is let go when the page loses focus or misses the release
+web
+@@1795389344 Refactor: test and media scripts refuse to run without -Port, -DebugPort and -ProfileRoot
+web
+@@1795386300 Pages paint sooner on slow phones: stylesheets ship without their comments and spaces (home first paint 1032 -> 860 ms)
+web
+@@1795386292 Story play bar keeps up with a phone's scroll without measuring the page
+web
+@@1795386091 Smoke test checks the home page's phone poster hands over in place at 400 and 360 px
+web
+@@1795385816 Rubik's Cube: a curved arrow sweeps over each layer as it turns, so a level's mix can be followed
+RubiksCube2D
+@@1795385747 Clock's timer winds past an hour: keep turning the dial past 12 for up to four hours, the hours to come shaded with a "+1 h" pill, and 1 h and 2 h presets
+Clock
+@@1795385728 Switching away from a game lets go of the keys you were holding
+web
+@@1795385540 SimpleAlgorithms: drag the Square root rectangle to start from your own guess, and see how many averages it saves
+SimpleAlgorithms
+@@1795383128 Home on a phone shows the playing app's picture with the title, about 2 s sooner
+web
+@@1795382844 The story and Then and now pages now open offline after a first visit, and the arcade installs from them
+web
+@@1795381996 Apps can now react when a button, field or board gains or loses the keyboard focus
+web
+@@1795381690 GroupCreator: every name wears a badge in its own color
+GroupCreator
+web
+@@1795381545 Number Guess's Duel: hide your number by tapping it on a grid of all 100, big enough for a finger on a phone
+NumberGuess
+@@1795381436 UltimateTicTacToe: pointing at a move warns when it hands your opponent a board
+UltimateTicTacToe
+@@1795381127 vitals.mjs -Budget fails a run when a page's phone vitals pass a set number
+web
+@@1795379080 The home page seen once shows all its pictures offline, not only the ones on screen
+web
+@@1795377038 The home player shows the app's picture while it loads, never a blank screen
+web
+@@1795376978 Apps can clip their drawing to any shape: circles, stars, paths and turned rectangles
+web
+@@1795376567 BibleDownloader: Psalms and other poetry set in verse lines, as a printed Bible sets them
+BibleDownloader
+@@1795376277 Star Catcher has a pause button: the clock stops, and Resume, Again or Nights are a tap away on a phone
+SpriteFloatyStars
+@@1795376248 Circle Spawner: Tab to the Size track and the arrow keys grow or shrink the shape
+CircleSpawner
+@@1795376095 Refactor: vitals.mjs drops a load that made under half the page's usual requests and loads it again
+web
+@@1795375152 DinoGame's share card shows the desert mesas behind the run
+web
+@@1795374359 Home page answers sooner on phones: the demo game starts once the page is ready and in view
+web
+@@1795373921 Phone gallery downloads its small pictures: home loads ~0.66 s sooner
+web
+@@1795373776 Apps can turn, slant and arc shapes in the browser as on the desktop
+web
+@@1795373567 WindowsE: the little monitor moves like Windows (windows grow from the taskbar, snaps slide, the Start menu rises)
+WindowsE
+@@1795373563 Smoke test types into the home gallery's filter field and plays the app Enter picks
+web
+@@1795373448 Synthesizer Keyboard plays a glissando: slide a finger or the mouse across the keys and each one sounds
+SynthesizerKeyboard
+@@1795373439 DinoGame: runs cross a desert with depth, mesas far off and dunes nearer sliding past at their own pace
+DinoGame
+web
+@@1795371064 Instant replay redraws only what changed, so big apps' clips stay fresher
+web
+@@1795370296 App pages download their title picture once: the live title card takes over the early card's pictures
+web
+@@1795370043 A mistyped link's lost page shows its spotlight game sooner on phones
+web
+@@1795369528 Flappy Bird's wing beats: each flap lifts it and sweeps it down, it folds in a dive and flutters on the title
+FlappyBird
+web
+@@1795369398 Minesweeper: winning turns the cleared field into a meadow, flowers blooming outward from your last click behind the flags
+Minesweeper
+@@1795369372 Launcher: picking a card moves: the ring slides to it, its picture flies into the detail pane and the pane's color washes over
+Launcher
+@@1795369364 Phone Core Web Vitals check for any build, with a before/after mode (web/vitals.mjs)
+web
+@@1795366418 Find, toasts, app cards and menus show their app pictures sooner (240 px copies)
+web
+@@1795366368 Smoke test checks the Then pages' early title cards too
+web
+@@1795366320 Windows key stays on top of the Start menu: the menu opens in the space beside or above the key, so tapping the key closes it again, even on a phone
+web
+@@1795366249 StockChecker's charts follow the day: the line fills the chart from the opening bell, and the watch list fills its column
+StockChecker
+web
+@@1795366180 Type in the gallery's field to narrow the apps at once, Enter plays the first
+web
+@@1795366167 Screen Saver: each saver hands over to the next from a live corner screen ("Next: Pipes in 3") that grows to fill the screen, instead of cutting to black
+ScreenSaver
+@@1795366148 NathaNOS opens each new app window beside the ones already open, clear of the icons, instead of on top of them
+NathaNOS
+@@1795363938 Then pages show their title card and known quirks from the first paint
+web
+@@1795363383 Home page on a laptop shows the whole running app in the first view, and paints sooner on phones
+web
+@@1795363372 A controller's first press starts the app even while it is still loading
+web
+@@1795362856 TankGame battlefields feel like places: walls of each ground's material, tracks throw up dust, snow and mud, and each ground has its own weather
+TankGame
+web
+@@1795362674 Music Theory Expert's keyboard looks like a piano and every note sounding wears its name on its key
+MusicTheoryExpert
+@@1795362616 Windows key is a backlit keycap: a dished cap on its skirt with a glowing logo, sinking and lighting blue when held, and the shelf's shortcuts drawn as the same caps
+Windows
+web
+@@1795362352 Self-checks run a failing check once more, report it as flaky, and name the slowest checks
+web
+@@1795360571 Then and now's two players start loading with the page, and every page paints sooner
+web
+@@1795359625 Smoke test checks the early title card lines up with the live one
+web
+@@1795359625 Phone title card stays put on touch screens when the page's own card hands over
+web
+@@1795359546 Rubik's Cube: on a laptop-sized screen the cube fills the height beside its controls, with glossy squares
+RubiksCube2D
+web
+@@1795359155 Apps draw any shape as on the desktop: rounded rectangles, Rectangle2D and an app's own shapes
+web
+@@1795359086 SimpleAlgorithms: drag a Hanoi disk to another peg, the peg lights green or red before you let go
+SimpleAlgorithms
+@@1795359078 Clock's stopwatch is a real stopwatch dial that races each lap against your best: a green band while ahead, red for time lost, bars to compare laps
+Clock
+@@1795358977 Play works from the first frame: press it while the app loads and it starts the moment it is ready
+web
+@@1795356612 An app's title card shows at once on a slow phone, before its scripts have run
+web
+@@1795354810 Then and now shows its title and intro at once on a phone, before the page's scripts arrive
+web
+@@1795354427 Ultimate Tic-Tac-Toe: beside the board the two sides face off, showing who moves, boards won and the winner
+UltimateTicTacToe
+web
+@@1795354392 Tab now reaches an app's own painted boards (Number Guess, Clock, Group Creator and more) and the keys go straight to them
+web
+@@1795354237 Number Guess plays full size on short phones too, keeps your latest guesses in view, and Duel's row says Hide until your number is hidden
+NumberGuess
+@@1795354201 Smoke test plays every app's phone page with a finger and checks its Keyboard button and touch controller
+web
+@@1795354176 Group Creator: pick Pairs, Threes or Fours with one tap before round 1, and reduced motion deals at once
+GroupCreator
+@@1795352720 Circle Spawner: a size saved on a roomier screen shrinks to fit instead of leaving no shape
+CircleSpawner
+@@1795351464 The story's title and opening show at once on a phone, before its scripts load
+web
+@@1795351215 Phones show one set of Dino Game controls: the floating controller steps aside where the game draws its own thumb pads
+web
+@@1795350863 Refactor: smoke plays every app on a 400 px phone screen too and fails any unnamed control there
+web
+@@1795350826 Phone title screens are posters, and Play always grows the picture into the game
+web
+@@1795350650 Circle Spawner: drag the Size track and the shape grows and shrinks as you go; colors are three swatch buttons
+CircleSpawner
+web
+@@1795350609 BibleDownloader: a thumb index on the page edges, point or run a finger down it to open any book
+BibleDownloader
+web
+@@1795350545 Star Catcher stands upright on a phone: the field takes the screen's width at full size, night cards two to a row, tap-friendly wording
+SpriteFloatyStars
+@@1795349520 Refactor: smoke fails any unnamed control, now that the shim names them all
+web
+@@1795348123 Every app's program is built whole: parallel builds no longer ship a broken or empty app
+web
+@@1795343353 Screen readers can name every field and key: a label in a nearby panel or the window's title names a field, and the first synthesizer's black keys have names
+web
+@@1795343196 Smoke test fails on a new button, link or field with no accessible name
+web
+@@1795343152 Play opens the title picture into the app's own window
+web
+@@1795342918 SynthesizerKeyboard: the notes you play rise from their keys, gold once it knows the song
+SynthesizerKeyboard
+@@1795342847 DinoGame: after a crash, a slow replay shows the press that would have cleared it
+DinoGame
+@@1795342659 WindowsE: the steps are a storyboard, each frame the screen after that step
+WindowsE
+web
+@@1795340387 App pictures load as WebP sized for their box: the story's tiles, the lost page, menus and toasts
+web
+@@1795340055 Screen readers jump straight to the app: every app page's desktop is its named main landmark, printed output a named region
+web
+@@1795340019 Then and now on a wide screen: one Play starts both apps in the same spot, and a line to drag wipes from Then to Now
+web
+@@1795339906 Minesweeper: a sand-and-grass scoreboard under the board, and Undo, New game, Again or Next level buttons when a game ends
+Minesweeper
+web
+@@1795339882 Wiring check: the build fails when an app is missing from a place it must be (thumbnails, card, clip, program part, NathaNOS's start menu and icon cards)
+web
+@@1795339612 Flappy Bird flies again from one tap after a crash, with Title, Rewind and Fly again buttons
+FlappyBird
+@@1795339597 Launcher: Play shows each app starting (getting ready, building, opening its window), then counts up while it runs
+Launcher
+@@1795338181 Docs: build comments name the modules that now write history.txt, share tags and stamps; README says how to rebuild one app
+.github
+web
+@@1795337880 New builds of the site reach visitors sooner: the full build compiles the apps side by side (clean build ~160 -> ~66 s)
+web
+@@1795337273 NathaNOS start menu sorts the apps into Games, Music, Toys and Tools, with a pane that says what the app you point at is
+NathaNOS
+@@1795336981 Focus boxes drawn by apps follow the keyboard: the Windows key no longer shows one when the keyboard is elsewhere
+web
+@@1795336926 Smoke check: the play sheet closes by Back, Esc, a click around it and its close button
+web
+@@1795336857 Screen Saver: the wall is a remote: a Play badge on every screen, Each in turn, Music and Close buttons, and Done to stop playing
+ScreenSaver
+@@1795336789 Gallery cards glow in their own app's colors, and pointing at a picture shows its Play
+web
+@@1795336726 StockChecker's desk moves like a live board: prices flash as they tick, trades fly to their stock, cash rolls
+StockChecker
+@@1795335604 Closing a story or 404 play sheet leaves the page where you were, even if it grew underneath
+web
+@@1795334454 The site builds about a third faster: Maven compiles the apps, NathaNOS and the first restored versions side by side
+web
+@@1795334220 Apps on the web draw lines, ellipses and curved paths as themselves, not as boxes
+web
+@@1795334047 Music Theory Expert's keyboard on a phone is two rows with keys twice as wide: C5 to C7 over C3 to B4
+MusicTheoryExpert
+@@1795333818 Smoke check: the play sheet opens, plays and closes in place on the story and lost page
+web
+@@1795333779 Playing an app on the story or lost page: phone Back closes it, and the address (#play=App) reopens it
+web
+@@1795333556 Windows key shows where a snap puts the window: each arrow on the shelf, and the key while you slide it, draws a little screen with the window in its new place
+Windows
+web
+@@1795333217 TankGame rounds are fought on four grounds: meadow, desert sand, snow and mud, named on the round's banner
+TankGame
+@@1795331397 Keyboard games in the story's sheet, play.html and other embeds get their own touch controller on phones
+web
+@@1795331218 SimpleAlgorithms: on a phone held upright the Algorithm Lab fills the screen, with every page stacked to fit, and swipes over it scroll the page
+SimpleAlgorithms
+@@1795330648 Rubik's Cube: on a phone the window fills the screen's width, with a big cube on top and the controls under it
+RubiksCube2D
+@@1795330639 Refactor: play.html and the story's play sheet size the app's frame with one frameFit helper
+web
+@@1795330375 Clock's digital face lights up like a bedside LED clock: red seven-segment figures, a blinking colon, today lit in the week
+Clock
+@@1795330266 A tab left open while the arcade updates says so and offers Reload, instead of Find or What's new doing nothing
+web
+@@1795330188 A mistyped link's Play opens the app right over the lost page, the search still there when you close it
+web
+@@1795329042 The story's play sheet on a narrow window fits beside the page's scrollbar instead of running under it
+web
+@@1795328421 README: the story's Play bar now opens the app in the story sheet, so drop it from the auto-start links
+web
+@@1795327837 The story plays each app right where you are reading, and Back to the story returns to the same spot
+web
+@@1795327713 Ultimate Tic-Tac-Toe: on a wide screen the board fills the window's height, with the buttons and status in a column beside it
+UltimateTicTacToe
+web
+@@1795327587 A page left open while the arcade updates still opens Find, the skin maker and its other parts
+web
+@@1795327560 NumberGuess's guess row wears the board's colors with a labelled Your guess field, and small embeds show the whole board
+NumberGuess
+web
+@@1795327366 A game in a hidden Then or Now pane waits where you left it and goes on when you flip back
+web
+@@1795326890 Refactor: mvn package runs the shim's Geometry, Layer and TextChange checks too
+web
+@@1795326634 Group Creator: drag a name onto another to swap them, or onto a groupmate to trade roles
+GroupCreator
+@@1795324755 CircleSpawner leaves the shape still when clicked with reduced motion on; home tour says hundreds of stars
+CircleSpawner
+web
+@@1795324433 Screen readers now name the fields and tiles apps left unnamed: fields by their label, grid tiles by row and column
+web
+@@1795323846 Coming back to a page served by serve.ps1 sends almost nothing again (home 413 KB to 11 KB)
+web
+@@1795322844 Sprite Floaty Stars fits your screen: Pick a sky stands upright on a phone, and each sky opens the shape of the screen
+SpriteFloatyStars
+web
+@@1795322828 Refactor: every build checks which listeners let embed swipes scroll
+web
+@@1795322609 BibleDownloader: narrow pages break long words with a hyphen and close up wide gaps, like a printed Bible's columns
+BibleDownloader
+@@1795322525 Then and now on a phone: one full-size app with a Then | Now switch instead of two small ones stacked
+web
+@@1795322507 Circle Spawner: a clicked shape tumbles to the floor and pulls itself back together
+CircleSpawner
+@@1795320557 Back to an app returns to your game as you left it, instantly
+web
+@@1795320221 Smoke test closes every app and runs it again: exit screen, its picks and Run again checked
+web
+@@1795320221 Closing Synthesizer Keyboard shows its exit screen instead of leaving the window up
+web
+@@1795319571 Swiping up or down on an embedded app now scrolls past hover-only boards and panels
+web
+@@1795319283 App title screens fit a laptop window: the loading log now boots over the picture
+web
+@@1795318782 Synthesizer Keyboard knows the song you are playing: five notes in, its chip turns gold and the lesson carries on from there
+SynthesizerKeyboard
+@@1795318738 WindowsE: point at a step to see the screen after it, its x takes it off
+WindowsE
+@@1795318563 DinoGame: on a phone held upright, big DUCK and JUMP thumb pads under the run, lit when the first-run mark says TAP, HOLD or DUCK
+DinoGame
+@@1795316663 Instant replay keeps the last seconds of a clip when the app's window is behind others
+web
+@@1795316292 Refactor: the exit screen gets its own file, out of the source viewer
+web
+@@1795316175 App title screens open on the picture, Play and the hint: the source, versions, jar and story fold under one More line
+web
+@@1795316173 Installing the arcade now shows pictures of it first: the home page, NathaNOS and Tank Game on computers, the home page and Flappy Bird on phones
+web
+@@1795315895 Flappy Bird on an upright phone leaves room to fly through the pipes
+FlappyBird
+@@1795315747 Minesweeper: hit a mine and click it to undo the move and play the same board on
+Minesweeper
+@@1795315609 Launcher: each card's picture glows in its own colors, and the detail pane takes on the selected app's color
+Launcher
+@@1795314244 README: Save all for offline size now includes the preview clips (about 23.2 MB)
+README.md
+@@1795313791 Taps answer at once while instant replay records big apps on slow phones
+web
+@@1795313154 Home page filters, arcade tabs and preview clips redraw only their own part
+web
+@@1795312545 Preview clips play offline: played clips and Save all are kept, and seek with no connection
+web
+@@1795312390 StockChecker fits an upright phone: chart across the screen, big trade buttons, watch list below
+StockChecker
+@@1795312328 NathaNOS: click a desktop icon to see what the app is, with an Open button
+NathaNOS
+@@1795312155 Screen Saver: moving the mouse wakes it to a wall of all ten savers instead of closing it
+ScreenSaver
+web
+@@1795312114 Refactor: compare two built sites with hashed names mapped (web/sitediff.mjs)
+web
+@@1795307696 Play and the first taps in an app answer sooner on a slow phone
+web
+@@1795306281 Apps in the browser can now draw polygons, curves, gradients and clipped shapes, and lay out grids, as on the desktop
+web
+@@1795306251 Refactor: one place for what the offline worker and Save all agree on
+web
+@@1795305695 Windows key and its shortcut shelf show each chord together: a shortcut lights the key with its name, holding the key lights the keys to add
+Windows
+@@1795305590 TankGame opens on two big buttons, 1 player and 2 players, with each player's keys drawn under their tank
+TankGame
+@@1795305574 Music Theory Expert fits a phone held upright: all three tabs at full size, stacked in one column
+MusicTheoryExpert
+@@1795305328 Every "play next" suggestion now names the same app: Welcome back, the stamp toast, the exit screen and Next agree
+web
+@@1795303606 The home page opened offline no longer tries to fetch the apps it has not saved
+web
+@@1795301839 Scrolling a page on a phone no longer gets stuck on an embedded app
+web
+@@1795300352 Offline check: web/offline.mjs walks first visit, Save all and a second build with no connection
+web
+@@1795299965 An app opened first from a shared link now plays offline from that first visit
+web
+@@1795299620 Find no longer freezes the page when you type in it with no connection
+web
+@@1795298578 Returning visitors get Welcome back: their last app and the next new one, one tap from playing
+web
+@@1795298534 Rubik's Cube: solving a level pops its stars in over the cube while it takes a victory lap
+RubiksCube2D
+@@1795297948 SimpleAlgorithms: the Sorting race explains the sort you follow, and paused, says why it made each move
+SimpleAlgorithms
+@@1795297702 Ultimate Tic-Tac-Toe: your record fits beside its button on small screens ("Easy: 3W 1L 0D")
+UltimateTicTacToe
+@@1795296029 Refactor: remove the title screen's old preload copy (start.ts uses runtime/preload.ts)
+web
+@@1795295873 App pages download a quarter to two fifths less before Play on a slow phone
+web
+@@1795295230 Refactor: app page stage layout (centering, Fit zoom, stage edges) moves out of band-news into its own module
+web
+@@1795295161 Screen readers find every control in a named landmark, and the lost page has its tab icon
+web
+@@1795294995 Apps opened from a link on this site start by themselves once loaded, without a second Play
+web
+@@1795294888 Group Creator fits a phone held upright: full-size names, buttons in rows
+GroupCreator
+@@1795294792 Closing a stars' window goes back to Pick a sky instead of ending the app, and its title names the sky
+SpriteFloatyStars
+@@1795294452 Number Guess shows where a typed guess lands before you press Enter, and warns when it would not count
+NumberGuess
+@@1795293741 Refresh share cards with today's thumbnails and descriptions
+web
+@@1795293265 App pages open their title screen about 0.45 s sooner on a slow phone
+web
+@@1795291839 Refactor: one key-event helper for the media scripts' page-side key presses
+web
+@@1795291226 Saved apps follow a new build whole: offline they never run an old program on new runtime code
+web
+@@1795291118 DinoGame: your first runs show a mark under the ground that lights TAP, HOLD or DUCK when it is time
+DinoGame
+@@1795290781 BibleDownloader: pages set in justified columns, straight to both margins like a printed Bible
+BibleDownloader
+web
+@@1795290483 Circle Spawner: the windows spell your word as you type it
+CircleSpawner
+@@1795290134 App descriptions now open with what each app is, with the keys after
+web
+@@1795288915 Instant replay no longer leaves a video stream behind every 10 seconds on a long-open app page
+web
+@@1795288620 Offline: the home page works after one visit, Then versions are saved too, and a new build keeps every panel
+web
+@@1795287824 An app page shows its title screen, picture and Play button sooner on a slow phone
+web
+@@1795287077 Refactor: leftover storage reads use the stored helpers
+web
+@@1795287012 Minesweeper: a first game teaches flagging and opening around a number on the board itself
+Minesweeper
+@@1795286906 Synthesizer Keyboard names its sound on a button: one click steps to the next family and plays it
+SynthesizerKeyboard
+web
+@@1795286545 WindowsE: your own keyboard plays the drawn one (type E 5 Enter)
+WindowsE
+@@1795285188 Smoke check: play.html with no app expects the tile picker and plays its last tile
+web
+@@1795284666 The home page shows its title and lead on a slow phone before its scripts have loaded
+web
+@@1795283807 Apps put on another page in a small frame lay out as on a small desktop and show whole
+web
+@@1795283776 Smoke check: web/smoke.ps1 also opens the story, play.html, the lost page, compare.html and every app's embed and Then pages
+web
+@@1795283469 Rubik's Cube: on level 1 a fingertip shows the drag that turns the cube back
+RubiksCube2D
+@@1795283183 Flappy Bird's title screen is a card you can tap: pick a course or turn the flight guide on a phone
+FlappyBird
+@@1795282865 play.html with no app (or a wrong one) shows every app as a tile, one tap to playing it
+web
+@@1795282677 Launcher cards say what each app is: the start of its hint, two lines until you play it
+Launcher
+@@1795282051 A saves link opened on a new phone scrolls to Records, where the bring-in result shows
+web
+@@1795281504 Play buttons and other filled buttons are readable in dark Modern and Arcade: their text is near-black where white was too faint
+web
+@@1795280780 UltimateTicTacToe: watch the Hard computer think, the cells it weighs glowing on the board
+UltimateTicTacToe
+@@1795280754 Closing Star Catcher hands the keyboard back to the stars' window you were watching
+SpriteFloatyStars
+@@1795280707 StockChecker's trade buttons say what they would do before you press them
+StockChecker
+web
+@@1795280640 Group Creator's board follows a names list pasted with the mouse at once, not on the next repaint
+GroupCreator
+@@1795280640 Text fields in the browser report every edit, including a paste or cut with the mouse, to the app
+web
+@@1795280612 Refactor: cards.ps1 starts its server and headless Chrome through cdp.ps1, like shots and clips
+web
+@@1795280452 First visit: the 20 apps come right after the player, before Your arcade
+web
+@@1795279443 Circle Spawner: all seven shapes are buttons with little pictures of themselves
+CircleSpawner
+web
+@@1795279258 Number Guess fits a phone held upright: full-size numbers, two rows of tabs
+NumberGuess
+@@1795279101 CircleSpawner's creator keeps the keyboard while its shape windows pop up, and closing a window hands the keyboard back
+web
+@@1795279030 Pages appear about twice as fast on a slow phone: the local and Docker servers now send text gzipped
+web
+@@1795278882 GroupCreator: your class waits on the board before round 1, with what Make groups will deal, then flies into its groups
+GroupCreator
+@@1795278704 Refactor: run every app's self-checks with one command (web/checks.ps1)
+web
+@@1795278671 The story page keeps a Play button at the foot of the screen, naming the app you just read about
+web
+@@1795273597 A new version of the site now reaches you whole: no more old scripts mixed with new pages
+web
+@@1795273264 BibleDownloader: drag a page with your finger or the mouse to turn it
+BibleDownloader
+@@1795273215 DinoGame: after a crash, the game shows when you should have jumped or ducked
+DinoGame
+@@1795273075 Rubik's Cube: a dragged layer follows your finger, and springs back if you let go early
+RubiksCube2D
+@@1795273012 Refactor: a browser smoke test of every app page (web/smoke.ps1)
+web
+@@1795272857 Phone keyboard: ?, +, !, : and other Shift characters now arrive as Shift plus their key
+web
+@@1795272762 On a phone the home gallery is a two-column grid of tiles with one big Play each
+web
+@@1794807971 Embed: closing an embedded app no longer suggests other apps to play
+web
+@@1794807341 Embed: ?embed&full draws the app over the whole frame, without its window's title bar or border
+web
+@@1794806722 FlappyBird: G turns the flight guide on or off in flight too, not only on the title screen
+FlappyBird
+@@1794803642 CircleSpawner: an On top check box keeps the whole shape in front of every other window
+CircleSpawner
+web
+@@1794802688 NathaNOS opens today's Clock instead of the 2016 one it shipped with
+NathaNOS
+README.md
+run.ps1
+web
+@@1794801640 Pop out: an app brought back from its own window is no longer dimmed by the stage glow
+web
+@@1794800086 Docs: the continued run gets its own timeline, like the run in numbers
+HISTORY.md
+web
+@@1794798769 Docs: the history and the story page tell the continued run (attempts 101 to 250)
+HISTORY.md
+web
+@@1794797552 Ultimate Tic-Tac-Toe shows where each move sends you: a trail flies to the next board, the status line names it, and a wrong click says where to play
+UltimateTicTacToe
+@@1794797447 NathaNOS windows now stay under the taskbar and Start menu when dragged over them or brought to the front
+web
+@@1794796159 Closed internal windows no longer stay in memory through the desktop's layer list, and screenshot scripts clean up their Chrome profile
+web
+@@1794796071 NathaNOS lets go of closed windows: opening and closing Paint no longer keeps every old window in memory
+NathaNOS
+@@1794795620 Refactor: the home, play and lost pages share one clip check and one saved-data reader
+web
+@@1794795514 SynthesizerKeyboard: keys with depth that go down when you play them
+SynthesizerKeyboard
+web
+@@1794794248 Instant replay keeps recording after Pop out: bringing an app back from its own window no longer freezes Replay on the last frame it saw there
+web
+@@1794791998 WindowsE reads as one line: Win + E x 10 at the top, the list's buttons together, and one blue DO IT!!!
+WindowsE
+web
+@@1794791829 ScreenSaver calms down for visitors who ask for less motion: savers drift at a gentle pace, tiles never flicker, and the Maze is watched from above instead of walked in first person
+ScreenSaver
+@@1794791823 Clock: the analog face becomes a real dial, with minute ticks, the hours' numbers and tapered hands
+Clock
+@@1794790166 Long sessions stay light: a closed or replaced app window is now freed, so Minesweeper's new games and CircleSpawner's rebuilt shapes no longer pile up memory
+web
+@@1794787727 Refactor: the home page's Passport tab lives with its stamps in Stamp.tsx and passport.css
+web
+@@1794787462 Tank Game shows where your shot will go: a dotted aiming line that bounces off walls and the edge, and brackets close round the other tank when it would hit
+TankGame
+web
+@@1794787240 MusicTheoryExpert: the sheet music beams eighth notes together by half bar, so a melody's rhythm reads at a glance
+MusicTheoryExpert
+@@1794786476 Minesweeper: Odds on an ordinary board are quick again in the browser, no longer pausing a move for up to 0.4 s
+Minesweeper
+@@1794784956 Minesweeper: Odds are now counted on every board, even ones opened in many scattered places, and never stall a move
+Minesweeper
+@@1794784953 Windows key explains itself: the shortcut shelf is open on a first visit, holding the key shows its four slides and names the one picked ("Snap left"), the size button reads S, M or L
+Windows
+web
+@@1794784819 SimpleAlgorithms: Hanoi's Back takes moves back, yours too, and Pathfinding steps back a cell
+SimpleAlgorithms
+web
+@@1794784778 When an app's program fails to download, the page now says so and offers Try again (and retries by itself when the connection returns) instead of a builder's "build with Maven" note
+web
+@@1794784168 The home page's demo games no longer take the keyboard a few seconds after the page opens
+web
+@@1794783425 Refactor: app pages load only the More menu's keys, not all of the home page's shared code (16 KB less)
+web
+@@1794783237 Check: Star Catcher's catch and black hole check now plays the same stars every run, so it never misses the star it aims at
+SpriteFloatyStars
+@@1794783029 Refactor: each friend link's title-screen line now lives in the same table as its address parameter
+web
+@@1794782724 The home player's More is now the same menu as on app pages, and Replay, Photo, Fit and Pop out look the same everywhere
+web
+@@1794782468 Star Catcher: every caught star flies up into your count, and a black hole's lost seconds drain off the clock in red
+SpriteFloatyStars
+@@1794782287 Launcher: updated cards say what is new ("New: Zoom (Z) for tiles...") and how many, with the day each change landed, and README or tidy-up commits no longer count as updates
+Launcher
+@@1794781472 NathaNOS's thumbnail shows its Flappy Bird icon with copper pipes
+web
+@@1794781248 NathaNOS's Flappy Bird icon flies between copper pipes, matching the game's own art
+NathaNOS
+@@1794781204 Stock Checker's hint now says to point at the chart to read any minute and the news that moved it
+web
+@@1794781193 Flappy Bird's game over board is teal glass in a copper rim: the medal on top, then score, best and today tiles that light up NEW
+FlappyBird
+@@1794780930 NathaNOS gives its last eight initials tiles real icons, and the start menu and taskbar spell app names as words
+NathaNOS
+web
+@@1794780632 Flappy Bird's game over is a scoreboard: the score counts up beside your medal, NEW marks a beaten best
+FlappyBird
+@@1794780526 StockChecker: the chart shows where news hit and what moved, and reads out any minute you point at
+StockChecker
+@@1794780410 A friend's Circle Spawner shape or Windows+E list now says so on the title screen, like the other four friend links
+web
+@@1794779816 Find opens Replay, Photo, Source, Share, Side by side and Pop out again now that they wait under More
+web
+@@1794778833 Refactor: the home page's Take it with you tab moves to its own TakeItWithYou.tsx and take-it-with-you.css
+web
+@@1794778676 NumberGuess: Hot & cold, find the number when each answer only says warmer or colder
+NumberGuess
+web
+@@1794778543 App pages open calmer: the band keeps eight buttons with the rest under More, and Play sits right under the app's name
+web
+@@1794778275 CircleSpawner: Send a link that builds your word or plays your drawing on a friend's screen
+CircleSpawner
+README.md
+web
+@@1794777091 GroupCreator: a round dealt again with Use again still says which round's groups came back after you reopen the page
+GroupCreator
+@@1794776830 DinoGame: see your whole run in one picture after a crash (T), every jump an arch over its cactus, with your ghost's run beside it
+DinoGame
+web
+@@1794776812 The home page's first view is clearer: a plain one-line pitch, the tour and the story in one row, and a player bar of seven buttons with Arcade mode, Your skin, Fit, Pop out and Source behind More
+web
+@@1794776425 GroupCreator: look back at any earlier round on a timeline of rounds, and deal its groups again with Use again
+GroupCreator
+web
+@@1794776389 BibleDownloader: the page turns over, lifting across the spine and landing on the other side
+BibleDownloader
+@@1794775551 The lost page no longer lists its spotlight app twice: the app you played last (or the first app) leaves the cards below it too
+web
+@@1794774889 Rubik's Cube 2D's description says the mirrors show the hidden sides and X hides them
+web
+@@1794774823 RubiksCube2D: mirrors show the 3D cube's three hidden sides beside it; click one to turn that side to you (X hides them)
+RubiksCube2D
+web
+@@1794774478 SynthesizerKeyboard: a band plays the song's chords under every lesson, even a friend's tune (A turns it off)
+README.md
+SynthesizerKeyboard
+web
+@@1794774398 Refactor: What's new drops the card list the home page stopped using in round 38
+web
+@@1794774245 The lost page puts one app in a spotlight with its clip playing and a Play button: your best match as you type, or the app you played last
+web
+@@1794773286 README: friend links list all five apps that read one (Music Theory Expert's song and Windows+E's keys added)
+web
+@@1794773286 Ultimate Tic-Tac-Toe's description says every cell plays its own note and M turns the sound off
+web
+@@1794773286 Ultimate Tic-Tac-Toe: on a short screen, Friend by link's Take back stays on the row (Copy link reads Copy)
+UltimateTicTacToe
+@@1794772422 Ultimate Tic-Tac-Toe plays a tune as you play: every cell has its own note, and a won line sings its three (Sound, M)
+UltimateTicTacToe
+@@1794772287 MusicTheoryExpert: the Songwriter writes your song out as sheet music (I)
+MusicTheoryExpert
+README.md
+web
+@@1794772139 Take it with you shows every app as a cartridge: lit once saved, tap one to save just that app
+web
+@@1794771926 Windows+E gets a Send button: copy a link to your list of shortcuts, and a friend who opens it gets the same list on their pretend Windows, ready to press
+WindowsE
+web
+@@1794770891 Refactor: What's new also folds the two code tidy-ups whose subjects skip "Refactor:" into Behind the scenes
+web
+@@1794770612 Clock README and description now mention the World tab's day and night map
+Clock
+web
+@@1794770460 Clock: the World tab shows a map of day and night, and the dark sweeps across it as you plan a call
+Clock
+web
+@@1794770198 ScreenSaver: press M and each saver plays its own quiet music, made by what it draws (bouncing logo notes, ticking dot clock, fish gulping flakes, a harp step per maze room)
+ScreenSaver
+web
+@@1794770191 Find's Ctrl K / ⌘K label is now worked out in one place for its button and its box
+web
+@@1794770182 What's new reads as release notes: numbered updates, New tags for what came since you last looked, tidy-ups folded away
+web
+@@1794769428 README: all 15 preview clips are now on the lighter rate, 3.1 MB in all
+web
+@@1794769129 Tank Game and SimpleAlgorithms previews are lighter too: both clips re-recorded at the new smaller size
+web
+@@1794768980 Windows key: the Hover to press switch is slimmer, so its name has room inside the shelf
+Windows
+@@1794768826 App previews load faster on phones: lighter clips, WebP pictures first, still pictures on slow links
+web
+@@1794768282 SimpleAlgorithms: Division's Code view runs divide line by line, with its variables beside the code
+SimpleAlgorithms
+web
+@@1794768278 Tank Game is no longer silent: cannon shots, ricochets, hits, a sinking boom for a destroyed tank, crates, a FIGHT! horn and humming engines (V turns it off)
+TankGame
+web
+@@1794768010 Windows key: hover to press, so resting the pointer a second presses the key or a shortcut with no click
+Windows
+@@1794766661 On-screen controller, gamepads and the phone Keyboard now press keys through one shared helper
+web
+@@1794766352 Sprite Floaty Stars: press S for star music, every star rings a note as it bounces, orbits or lands in its letter
+SpriteFloatyStars
+web
+@@1794766308 App title screens now play a few seconds of the app moving before you press Play
+web
+@@1794766285 Launcher: order the cards by recently played or most played, and see how long you have played each app
+Launcher
+@@1794765405 Stock Checker's description now mentions I for hindsight, the day's best trade so far
+web
+@@1794765318 Flappy Bird shows new players where a flap takes them: yellow dots if you flap now, white if you don't, a red ring where either path would crash
+FlappyBird
+web
+@@1794765293 NathaNOS: click the taskbar clock for an analog clock and a month calendar that counts the days to any day you click
+NathaNOS
+README.md
+@@1794765084 StockChecker: Hindsight (I) draws the day's best trade on the chart and names it at the closing bell
+StockChecker
+@@1794764996 Then and now side by side: play an app as first restored and as it is today at once, with every change in between
+web
+@@1794763868 Closing a game the computer was playing now says how long you watched, and time played counts from when you took over
+web
+@@1794763745 BibleDownloader: night pages (D), cream ink on a dark page under a reading lamp
+BibleDownloader
+web
+@@1794763725 CircleSpawner: Spin turns the shape round like a coin, in perspective
+CircleSpawner
+web
+@@1794763675 Refactor: the home page's tour box and Take the tour button move to TourBox.tsx
+web
+@@1794763528 Closing an app now shows a recap of your run: your last moments on a loop, time played, and your record marked when it moved
+web
+@@1794762079 Minesweeper on phones: Zoom (Z) for tiles big enough to tap, drag the board to see the rest
+Minesweeper
+web
+@@1794761922 NumberGuess: You pick lets you lie once, and still finds your number
+NumberGuess
+web
+@@1794761820 Clock: a flip clock face whose cards fall over as the minutes and seconds change
+Clock
+web
+@@1794761756 Passport page with real rubber stamps, dated the day you first played each app
+web
+@@1794761141 Site README: how the phone Keyboard stays up while you tap an app, and the touch Start menu
+web
+@@1794760556 Phones: the Keyboard stays up while you tap the app, Start no longer raises it, bigger band buttons
+web
+@@1794760510 DinoGame: play by ear (L), every obstacle sounds two beats, and a blindfold hides them
+DinoGame
+@@1794760324 Site code: one ShareTags component for the link preview tags of every page
+web
+@@1794760200 WindowsE: on a phone it opens as a pocket pad of nine big shortcut keys
+WindowsE
+@@1794759670 Windows key: its share card now shows the key with the new + size button
+web
+@@1794758955 RubiksCube2D: a speed timer for your real cube, with scrambles, hold-Space starts and Ao5/Ao12 (K)
+RubiksCube2D
+web
+@@1794758601 Windows key: make it bigger with + (Medium, Large) and it comes back where you left it
+Launcher
+Windows
+web
+@@1794758356 GroupCreator: Present (F) puts the groups or the wheel on the whole screen, large enough to read from the back of the room
+GroupCreator
+web
+@@1794758276 Side by side: a click on either app gives it the keys, even on its painted parts
+web
+@@1794756592 Ultimate Tic-Tac-Toe: Hints (H) show every move's chances on the board as the computer thinks
+UltimateTicTacToe
+web
+@@1794756056 Keys go where you expect: Escape in a site panel no longer reaches the app, and games get the keyboard after Play
+web
+@@1794755994 Refactor: one storedJson reader for JSON kept in localStorage
+web
+@@1794755949 SimpleAlgorithms: Weigh tab, be the sort yourself with look-alike boxes on a balance
+README.md
+SimpleAlgorithms
+web
+@@1794754262 Screen Saver: the app's hint now mentions T, play with the saver
+web
+@@1794754183 Keyboard and screen reader fixes: skip past the home player, panels keep the Tab key, named Play links
+web
+@@1794753727 Launcher: see what is new in each app since you last played it
+Launcher
+@@1794753622 ScreenSaver: press T and play with the saver instead of closing it
+ScreenSaver
+@@1794753511 SynthesizerKeyboard: chord keys, so one finger plays a whole chord (Q)
+SynthesizerKeyboard
+web
+@@1794752446 Minesweeper: explain what a win says when some moves could not be counted
+Minesweeper
+@@1794752434 Minesweeper: a win only says "without a single guess" when every move could be counted
+Minesweeper
+@@1794752210 Home page demo runs lighter: instant replay starts when you take over
+web
+@@1794751959 MusicTheoryExpert: send your song to a friend as a link
+MusicTheoryExpert
+web
+@@1794751757 Minesweeper: every guess you made is tagged on the board with its odds when the game ends
+Minesweeper
+@@1794751442 Media scripts: one shared click helper and one copy of the looper and Orbits steps
+web
+@@1794750470 StockChecker: retake thumbnail (with WebP copies), clip and card for the Days tab
+web
+@@1794750304 Round 27 fit-up: sky tiles hide help without changing StarField; Restart logo from NathaNOS.png
+NathaNOS
+SpriteFloatyStars
+web
+@@1794750066 NathaNOS: Restart and Shut Down with a fade to black and the recovered boot logo
+NathaNOS
+web
+@@1794750003 Home page: WebP thumbnails, 240 px ones for the rail (phone load 11.5 s -> 4.5 s)
+web
+@@1794749869 StockChecker: Days tab, the picked stock as daily candles
+StockChecker
+@@1794749811 SpriteFloatyStars: pick a sky from seven live tiles
+SpriteFloatyStars
+@@1794748799 CircleSpawner: keep the creator window's status on one line
+CircleSpawner
+@@1794748583 App pages: title screen holds still while it loads (layout shift 0.4 to 0.001 on a phone)
+web
+@@1794747805 BibleDownloader: Go to any passage you type
+BibleDownloader
+README.md
+web
+@@1794747626 CircleSpawner: carry and throw the shape like a jelly
+CircleSpawner
+web
+@@1794747454 Refactor: record line without the file-name fallback for the home page; one saves-change watcher
+web
+@@1794746734 Round 25 integration: narrow-window battlefield fallback, Full page keeps friend links, Fit note
+TankGame
+web
+@@1794745955 TankGame: build your own battlefield (B)
+TankGame
+web
+@@1794745562 Windows: shortcut shelf (tap Win+E, D, R, Tab or an arrow without a keyboard)
+Windows
+web
+@@1794745518 WindowsE: a little monitor shows what DO IT!!! will do, and Preview plays it there
+WindowsE
+web
+@@1794745419 Friend links land in the right state from the home page and the widget
+web
+@@1794743875 NumberGuess: Challenge a friend (send a won game as a link to beat)
+NumberGuess
+web
+@@1794743807 Refactor: one openPanel for six panels' open and shut
+web
+@@1794743644 FlappyBird: fly from sunrise into night; crash is calm with reduced motion
+FlappyBird
+web
+@@1794743553 Your records on the gallery cards, a Yours filter, and record lines from any saved file
+web
+@@1794742941 Round 23: TankGame and Clock read reduced motion; DinoGame's pad and gamepad duck P1
+Clock
+TankGame
+web
+@@1794741962 Clock: a brass alarm hand you drag round the face, like a wind-up alarm clock
+Clock
+README.md
+web
+@@1794741881 DinoGame: two players race the same course (P)
+DinoGame
+README.md
+web
+@@1794741525 Shim: apps can ask for reduced motion through Toolkit.getDesktopProperty
+web
+@@1794741284 Launcher: every app's save files travel in the saves bundle; drop a saves file on the window
+Launcher
+@@1794740308 MusicTheoryExpert: play a melody over the Songwriter loop and keep it
+MusicTheoryExpert
+README.md
+web
+@@1794740016 Saves: merge per file so two open pages no longer wipe each other's saves
+web
+@@1794739992 Refactor: one paint watcher for replay and stage glow
+web
+@@1794739989 ScreenSaver: all ten savers at once, live (G)
+ScreenSaver
+web
+@@1794738539 StockChecker: hear the chart (H) and listen live (L)
+StockChecker
+web
+@@1794738501 SimpleAlgorithms: Division tab counts its way to 22/7 on zooming rulers
+README.md
+SimpleAlgorithms
+web
+@@1794738446 TankGame hits land: shake, blast light, shock wave, slow-motion kill
+TankGame
+web
+@@1794738260 Apps start with the keyboard where Swing puts it; disabled buttons look disabled
+web
+@@1794736732 FlappyBird preview clip flies through pipes again
+web
+@@1794736324 UltimateTicTacToe: How to play, the rules taught in six moves on the real board
+UltimateTicTacToe
+web
+@@1794736286 GroupCreator: Work time, a countdown on every card and each Timer's tag
+GroupCreator
+web
+@@1794736121 Refactor: one stored/store helper for the remembered site choices
+web
+@@1794734596 RubiksCube2D: My cube, paint your real cube and be taught to solve it
+README.md
+RubiksCube2D
+web
+@@1794734491 NathaNOS: minimize to the taskbar, Show desktop, and window outlines
+NathaNOS
+@@1794733937 Clock: Westminster chimes on the quarter hours
+Clock
+web
+@@1794733776 Embed: the poster plays the app's preview clip, and play.html gets share tags
+web
+@@1794733297 Find: keys typed right after Ctrl+K filter the list again
+web
+@@1794732458 High contrast: apps keep their colors, on toggles are filled
+web
+@@1794732294 SynthesizerKeyboard: lessons show the song as falling notes
+SynthesizerKeyboard
+@@1794732178 CircleSpawner: flipbook drawings the windows play as a cartoon
+CircleSpawner
+web
+@@1794732084 Refactor find.ts: one findOff early return and one Ctrl+K check
+web
+@@1794731057 Launcher README: Windows has changed since its first restored copy
+Launcher
+@@1794730920 BibleDownloader: two translations side by side, verse by verse
+BibleDownloader
+README.md
+web
+@@1794730742 The story: share it, or the chapter you are reading, with its own link preview
+web
+@@1794730539 Minesweeper: Odds shows every hidden tile's chance of a mine
+Minesweeper
+web
+@@1794730414 Windows: a Then version, and slide off the key to snap a window
+README.md
+Windows
+web
+@@1794729492 Slow-mo: keep Date and instant replay on real time
+web
+@@1794728773 DinoGame: race the ghost of your best run (G)
+DinoGame
+web
+@@1794728677 Site: Slow-mo button runs the real-time apps at half or quarter speed
+web
+@@1794728600 Refactor: one fetchOk helper for the runtime's "if !r.ok throw" fetches
+web
+@@1794728522 NumberGuess: hindsight, each guess read against halving
+NumberGuess
+@@1794727826 FlappyBird: draw debug mode's body circle in the debug color
+FlappyBird
+@@1794726925 MusicTheoryExpert: Chord finder guitar neck that shows how to play any chord
+MusicTheoryExpert
+README.md
+web
+@@1794726898 FlappyBird: fair crashes, the bird's round body against the pipes as drawn, with a spark where they met
+FlappyBird
+@@1794726685 Keyboard button: type to any app with a phone's own keyboard
+web
+@@1794726628 Launcher: put the apps in the Windows Start menu
+Launcher
+README.md
+@@1794725966 Web README: the stage glow redraws only after the app changed
+web
+@@1794724509 Stage glow: draw again only after the app changed, on a timer instead of every frame
+web
+@@1794723495 SimpleAlgorithms: Prints view draws each sort's whole run as one picture, to scrub through
+README.md
+SimpleAlgorithms
+web
+@@1794723382 SpriteFloatyStars: Sky writing, a seventh mode where the stars spell your message
+SpriteFloatyStars
+web
+@@1794723126 Runtime: one loader for the lazily added scripts
+web
+@@1794722999 Site: app windows light the stage around them on dark desks
+web
+@@1794721988 Launcher: the WindowsE desktop hint mentions its list of steps
+Launcher
+@@1794721840 GroupCreator: every member gets a role that rotates round by round
+GroupCreator
+README.md
+web
+@@1794721834 WindowsE: lists of shortcuts (Side by side), and the Windows key is no longer held through a run
+WindowsE
+web
+@@1794721566 ScreenSaver: a tenth saver, a brick maze walked in first person
+README.md
+ScreenSaver
+web
+@@1794721228 Home page: a drifting wall of all 20 apps beside the title
+web
+@@1794720318 LauncherCheck: Windows now grew its on-screen key instead of staying unchanged
+Launcher
+@@1794719705 Add order lines to StockChecker's chart: click a price and the desk trades there
+StockChecker
+web
+@@1794719577 Turn Windows into an on-screen Windows key
+README.md
+Windows
+web
+@@1794719200 TankGame: play red with the mouse or a finger
+TankGame
+web
+@@1794718906 Cut every page's head script from 200 KB to 5 KB
+web
+@@1794717901 Add a "Continuing the chain" section to prompt.md
+prompt.md
+@@1794717061 Upgrade Vite to 7.3.8 and add the run.sh launcher stub
+.gitattributes
+run.sh
+web
+@@1794716257 run.ps1 with no arguments starts Docker; run.ps1 old runs natively
+BibleDownloader
+CircleSpawner
+Clock
+DinoGame
+FlappyBird
+GroupCreator
+Launcher
+Minesweeper
+MusicTheoryExpert
+NathaNOS
+NumberGuess
+README.md
+RubiksCube2D
+ScreenSaver
+SimpleAlgorithms
+SpriteFloatyStars
+StockChecker
+SynthesizerKeyboard
+TankGame
+UltimateTicTacToe
+Windows
+WindowsE
+docker-compose.yml
+run.ps1
+web
+@@1794716257 Run the web site in Docker with compose-launcher from run.ps1
+.dockerignore
+.gitattributes
+.gitignore
+.gitmodules
+README.md
+compose-launcher
+docker-compose.yml
+run.conf
+run.ps1
+web
+@@1794200154 Records closes the player's app through the player
+web
+@@1794200038 The band's news mark and the line's title drawn by React
+web
+@@1794199804 The home page drawn from its own state
+web
+@@1794196789 The story page's live panels as React components
+web
+@@1794196559 The embeddable player as a stateful React component
+web
+@@1794196357 More's mark drawn by the toolbar
+web
+@@1794196121 The System.out console panel as a React component
+web
+@@1794196007 The Find box as a React component
+web
+@@1794195714 The skin maker's panel and offer as React components
+web
+@@1794195471 The title screen's story as a React component
+web
+@@1794195259 The embed builder as a React component
+web
+@@1794195105 The gamepad cursor and Put it on your site as React components
+web
+@@1794194846 The saver box, the pop-out card and the photo flash as React components
+web
+@@1794194636 The watch note and the app page's controller box as React components
+web
+@@1794192683 The on-screen controller as React components
+web
+@@1794192554 Add the More component the previous commit left out
+web
+@@1794192540 The toolbar's More button and menu as a React component
+web
+@@1794191457 The Clock chip drawn by the toolbar
+web
+@@1794191236 Find, Side by side and Edit drawn by the toolbar
+web
+@@1794190124 The toolbar band as a React component
+web
+@@1794163384 Pretend Windows as React components, and Side by side's edge keys fixed
+web
+@@1794099208 The band's news line and the toasts as React components, fed React content
+web
+@@1794098194 Import the on-demand scripts instead of adding them as script tags
+web
+@@1794097918 Side by side's panel and picker as React components
+web
+@@1794097656 The instant replay and photo booth panels as React components
+web
+@@1794097242 The title screen as a React component
+web
+@@1794095994 The source viewer as a React component
+web
+@@1794095551 Switch app, the exit screen and the stage's overlay as React components
+web
+@@1794082687 The Share panel as a React component
+web
+@@1794082067 Run the runtime as a module that shares React with the pages
+web
+@@1794080391 Write the Then pages from AppPage.tsx instead of a Maven-filled template
+web
+@@1794080121 find.js, news.js, clockbar.js, skinmaker.js and embed.js from TypeScript
+web
+@@1794079445 The site's runtime in TypeScript: boot.js is built from src/runtime
+web
+@@1794025168 Your records as a React component; qr.js and sw.js to TypeScript
+web
+@@1793858083 Write the 20 app pages from one React component at build time
+web
+@@1793857227 npm run build rebuilds the whole site from scratch
+README.md
+web
+@@1793834156 Make web/ the React site: routes instead of HTML files, styles per page
+.github
+HISTORY.md
+Launcher
+web
+@@1793765997 Convert the site's pages to React and TypeScript
+.github
+Launcher
+run.ps1
+web
+@@1793758793 run.ps1 asks for the launcher or the site, and serves the site
+Launcher
+README.md
+run.ps1
+web
+@@1793758242 NathaNOS opens in front and drawn; FlappyBird pictures build for the web
+FlappyBird
+NathaNOS
+@@1793756962 Fix review findings on the wrap-up PR
+BibleDownloader
+FlappyBird
+GroupCreator
+Launcher
+web
+@@1793689899 Culmination of 100 attempts: inspiration, run in numbers, jar downloads, original art
+BibleDownloader
+DinoGame
+FlappyBird
+HISTORY.md
+Launcher
+NathaNOS
+README.md
+web
+@@1793688132 Tour: the Clock stop mentions the new World tab
+web
+@@1793687773 Clock World tab: a 24-hour world dial and strips that find a time for everyone
+Clock
+README.md
+web
+@@1793687215 Take the tour: all 20 apps in the home player, one stop at a time
+README.md
+web
+@@1793685903 RubiksCube2D Patterns: watch or make seven famous cube patterns
+README.md
+RubiksCube2D
+web
+@@1793685225 Short links and a lost page for the published site
+README.md
+web
+@@1793684644 web README: WindowsE's keycaps take the controller pointer and the keyboard
+web
+@@1793684089 Windows+E becomes a keyboard of Windows shortcuts
+Launcher
+README.md
+WindowsE
+web
+@@1793683772 SpriteFloatyStars Orbits: place suns and a thousand stars fall round them
+README.md
+SpriteFloatyStars
+web
+@@1793683362 One-row app toolbar: controls that do not fit wait under More
+web
+@@1793680733 DinoGame night: night falls every 700 points and the original bot goes blind
+DinoGame
+README.md
+web
+@@1793679821 Launcher: Then and now on the desktop, play any app as first restored
+Launcher
+README.md
+@@1793679654 Photo booth: take a framed picture of any running app
+README.md
+web
+@@1793678130 NumberGuess Duel: race the computer to find each other's number
+NumberGuess
+README.md
+web
+@@1793677936 Side by side: run a second app beside the first on app pages
+README.md
+web
+@@1793677804 CircleSpawner Clock: the time, built out of windows, ticking every second
+CircleSpawner
+README.md
+web
+@@1793676780 Instant open: a prerendered page leaves no trace until it is opened
+web
+@@1793675757 Instant open: the next app is ready before the click
+README.md
+web
+@@1793675624 FlappyBird rewind: undo a crash and fly on from just before it
+FlappyBird
+README.md
+web
+@@1793675571 BibleDownloader: learn highlighted verses by heart
+BibleDownloader
+README.md
+web
+@@1793674353 Find keeps Enter when the home player's next demo game takes the focus
+web
+@@1793673734 NathaNOS Paint: pixel pictures that live on the desktop and become the wallpaper
+NathaNOS
+README.md
+web
+@@1793673309 GroupCreator roll call: who is away today, and who to keep apart
+GroupCreator
+README.md
+web
+@@1793672991 The story: HISTORY.md told on the site with the real code and the apps
+web
+@@1793672125 History README, Then plays master's first restoration, and a GitHub Pages build
+.github
+HISTORY.md
+Minesweeper
+README.md
+web
+@@1793670328 web README: Embed storage line describes browser behaviour, saved files list the looper
+web
+@@1793670187 TankGame supply drops: parachuted crates with five powers
+README.md
+TankGame
+web
+@@1793669968 SynthesizerKeyboard looper: two-bar loops of up to four layers
+README.md
+SynthesizerKeyboard
+web
+@@1793669661 Put any app on your own site: an embeddable player and a builder in Share
+web
+@@1793668060 web README: Skins section lists four skins now that Yours exists
+web
+@@1793667946 Screen Saver gets an aquarium whose fish stay yours, one more each day you look in
+README.md
+ScreenSaver
+web
+@@1793667886 MusicTheoryExpert: Chord finder tab names any notes you hold
+MusicTheoryExpert
+README.md
+web
+@@1793667771 Your skin: make a fourth skin and share it as a link
+README.md
+web
+@@1793666333 UltimateTicTacToe game review: every move graded by the computer's search
+README.md
+UltimateTicTacToe
+web
+@@1793666153 SimpleAlgorithms Pathfinding tab: draw a maze, watch five searches find the way
+README.md
+SimpleAlgorithms
+web
+@@1793665798 Find: Ctrl+K on every page finds any app, action or source file
+README.md
+web
+@@1793664654 Home player opens with Minesweeper's new no-guess hint
+web
+@@1793664431 Add prompt.md, the prompt behind this chain of changes
+prompt.md
+@@1793664365 StockChecker rivals: race four computer traders on the same market
+README.md
+StockChecker
+web
+@@1793664216 Minesweeper never makes you guess, and Hint shows the next step and why
+Minesweeper
+README.md
+web
+@@1793663986 The arcade moves like one machine: pages hand over with view transitions
+web
+@@1793663126 Rubik's Cube teaches you to solve it: Teach me coaches any mix, layer by layer
+README.md
+RubiksCube2D
+web
+@@1793661390 Gallery shows every app in play, and the player bar sits in one row again
+web
+@@1793660178 SpriteFloatyStars stars answer the hand: hold to pull them in, let go to fling them
+README.md
+SpriteFloatyStars
+web
+@@1793659123 NumberGuess learns a card trick: six cards read your mind, then show how
+NumberGuess
+README.md
+web
+@@1793658267 Clock follows you: focus, breaks and the timer ride along in every toolbar
+Clock
+README.md
+web
+@@1793657650 Clock gets a Focus tab: work sessions and breaks with a week of focused minutes
+Clock
+README.md
+web
+@@1793656855 Home page gathers Your arcade into one tabbed panel, so the gallery follows the player
+README.md
+web
+@@1793656210 Bible reader follows reading plans: a short reading each day on a calendar that fills in
+BibleDownloader
+README.md
+web
+@@1793655371 Gallery thumbnails come alive: point at a card and the app plays in it
+README.md
+web
+@@1793653845 Dino Game evolves bots: 20 dinosaurs race, the furthest breed, and they learn to duck
+DinoGame
+README.md
+web
+@@1793652759 NathaNOS becomes a desktop you can make your own: drag icons anywhere, right-click for painted wallpapers
+NathaNOS
+README.md
+web
+@@1793651759 Circle Spawner morphs: windows glide from shape to shape, and you can draw your own
+CircleSpawner
+README.md
+web
+@@1793650733 What's new: the arcade tells returning visitors what changed since they last played
+README.md
+web
+@@1793649945 Algorithm Lab opens on a Sorting race: six sorts on the same numbers, side by side, and you can hear them
+README.md
+SimpleAlgorithms
+web
+@@1793649088 Screen Saver becomes the site's screen saver: a page left alone fades it in
+README.md
+ScreenSaver
+web
+@@1793648328 Flappy Bird feels like Flappy Bird: tilt, dive, crash, sounds, and click or tap to flap
+FlappyBird
+README.md
+web
+@@1793647661 Quiet replay: a still app stops costing half a CPU core
+README.md
+web
+@@1793646089 Music Theory Expert gets a Songwriter: the original I-IV-V-I demo becomes any progression in any key
+MusicTheoryExpert
+README.md
+web
+@@1793645000 Group Creator picks whose turn it is: a name wheel, everyone once before anyone twice
+GroupCreator
+README.md
+web
+@@1793644067 Rubik's Cube in 3D: drag its layers, and the moves are now a real cube's
+README.md
+RubiksCube2D
+web
+@@1793642690 Watch the computer play: four games play themselves until you take over
+DinoGame
+Minesweeper
+README.md
+TankGame
+UltimateTicTacToe
+web
+@@1793641444 Your records: saves travel to a phone, another browser or the desktop apps
+Launcher
+README.md
+web
+@@1793640228 Pocket player: on a phone the home page gives the app the phone's screen
+README.md
+web
+@@1793639325 Instant replay: every app keeps its last 10 to 20 seconds as a video to save or share
+README.md
+web
+@@1793637937 Sing along: the Synthesizer Keyboard listens through the microphone
+README.md
+SynthesizerKeyboard
+web
+@@1793636814 Pop out: any app in its own always-on-top window, still running
+README.md
+web
+@@1793635562 TankGame on a battlefield: walls to hide behind and bank shots off, painted tanks and ground
+README.md
+TankGame
+web
+@@1793634431 Ultimate Tic-Tac-Toe on a painted board that shows where a move sends your opponent
+README.md
+UltimateTicTacToe
+web
+@@1793633327 Minesweeper on a field of grass: painted tiles, ripples, and opening around a number
+Minesweeper
+README.md
+web
+@@1793632172 Fit to screen: small app windows zoom up to fill the stage, and stay sharp
+README.md
+web
+@@1793631128 Keyboard and screen readers: Tab through every app, and Minesweeper without a mouse
+Minesweeper
+README.md
+UltimateTicTacToe
+web
+@@1793629829 Game controllers play every app: keys where it has them, a pointer for the rest
+README.md
+web
+@@1793628854 Synthesizer Keyboard: record a tune and send it as a link
+README.md
+SynthesizerKeyboard
+web
+@@1793628012 Ultimate Tic-Tac-Toe: play a friend anywhere, one link per move
+README.md
+UltimateTicTacToe
+web
+@@1793626995 Then and now: play 16 apps as they were recovered, bugs and all
+README.md
+web
+@@1793598491 Every app plays by touch: drags, double taps and long-press flags
+Minesweeper
+README.md
+web
+@@1793597371 Windows and Windows+E play in the browser, on a pretend Windows
+Launcher
+README.md
+Windows
+WindowsE
+web
+@@1793595788 Dino Game: the bot finally gets its game, and plays in the browser
+DinoGame
+Launcher
+NathaNOS
+README.md
+run.ps1
+web
+@@1793593278 Bible Downloader becomes a Bible reader, and plays in the browser
+BibleDownloader
+Launcher
+NathaNOS
+README.md
+web
+@@1793591577 Stock Checker becomes a practice trading desk
+README.md
+StockChecker
+web
+@@1793589922 Nothing floats over the app: How to play and stamps move into the toolbar band
+README.md
+web
+@@1793589180 Desktop launcher: run.ps1 with no app opens a card gallery of all 20 apps
+Launcher
+README.md
+run.ps1
+@@1793588203 Screen Saver becomes a gallery of eight: Starfield, Mystify, Pipes, a bouncing logo and a dot clock
+README.md
+ScreenSaver
+web
+@@1793586766 Circle Spawner builds hearts, stars, rings and words out of windows, and scatters them
+CircleSpawner
+README.md
+web
+@@1793585654 Clock gets a Timer and a Stopwatch: drag a red wedge round a 60-minute dial
+Clock
+README.md
+web
+@@1793584534 Group Creator remembers every round and gives people new partners
+GroupCreator
+README.md
+web
+@@1793579702 Simple Algorithms becomes an Algorithm Lab: watch and play its Tower of Hanoi, see its estimates converge
+README.md
+SimpleAlgorithms
+web
+@@1793577936 Sprite Floaty Stars gets a game: Star Catcher, six nights over its own animation modes
+README.md
+SpriteFloatyStars
+web
+@@1793576273 Number Guess becomes a range run: five ranges, par, stars, a number line you can click
+NumberGuess
+README.md
+web
+@@1793575140 Music Theory Expert becomes an ear trainer: six drills, stars, unlocks
+MusicTheoryExpert
+README.md
+web
+@@1793574101 Rubik's Cube becomes a 20-level puzzle: watch the mix, turn it back
+README.md
+RubiksCube2D
+web
+@@1793573168 App pages become a stage: the toolbar and controller never cover the app
+README.md
+web
+@@1793571940 Synthesizer Keyboard teaches five songs: lit next key, stars, Listen
+README.md
+SynthesizerKeyboard
+web
+@@1793570823 FlappyBird gets today's course: race your best run's ghost, win medals
+FlappyBird
+README.md
+web
+@@1793569824 TankGame becomes a finished duel: hits, rounds and a computer opponent
+README.md
+TankGame
+web
+@@1793568705 Ultimate Tic-Tac-Toe gets a computer opponent: Easy, Hard and your record
+README.md
+UltimateTicTacToe
+web
+@@1793567704 Saves that stick: app data kept in the browser, Minesweeper levels and best times
+Minesweeper
+README.md
+web
+@@1793566566 NathaNOS desktop: icons, a real start menu, window buttons and a clock
+NathaNOS
+README.md
+web
+@@1793565080 Share cards: a link preview for every app, and a Share panel that sends it
+README.md
+web
+@@1793564199 Source viewer: read the Java each app runs, beside the running app
+README.md
+web
+@@1793563419 Title screen: every app page opens on an attract screen with a live boot log
+README.md
+web
+@@1793562873 Arcade sound: synthesized site sounds in a voice that follows the skin
+README.md
+web
+@@1793562221 Install the arcade as an app and play every app offline
+README.md
+web
+@@1793561625 Arcade skin: a neon CRT cabinet look for every app, with a power-on
+web
+@@1793561225 Touch controller: an on-screen game pad for the keyboard games
+README.md
+web
+@@1793560570 Arcade passport: a stamp for every app played, across the whole site
+README.md
+web
+@@1793559990 App pages lead to the next app: Switch app panel, Next link, How to play card and an exit screen with suggestions
+README.md
+web
+@@1793559571 Home player: channel rail, next/previous/shuffle and a Big screen mode
+README.md
+web
+@@1793559113 Home page: a live player and a thumbnail gallery
+README.md
+web
+@@1793547010 Put every app on NathaNOS's taskbar, on the desktop and the web
+Minesweeper
+NathaNOS
+README.md
+ScreenSaver
+run.ps1
+web
+@@1793547009 Make Modern the default web skin
+web
+@@1793546957 Replace real people's names in GroupCreator's example with Alice, Bob, Carol, Dave
+GroupCreator
+@@1793463342 README: GroupCreator now shows its groups in the window
+README.md
+@@1793463328 BibleDownloader: keep going past failed chapters, UTF-8 text, one download at a time
+BibleDownloader
+@@1793463258 Document the six new apps in the web README
+web
+@@1793463258 Build GroupCreator, MusicTheoryExpert, NumberGuess, SimpleAlgorithms and TankGame for the web
+web
+@@1793463258 Add JTabbedPane, HTML labels, UIManager and Shape drawing to the web shim
+web
+@@1793463118 TankGame: timer game loop, working fire with shells, tanks stay in view
+TankGame
+@@1793462980 MusicTheoryExpert: flat note names, root position triads, own channels
+MusicTheoryExpert
+@@1793462856 GroupCreator: groups always fit min to max, show them in the window
+GroupCreator
+@@1793462633 NumberGuess: pick 1 to 100, submit on Enter, count guesses, play again
+NumberGuess
+@@1793462568 SimpleAlgorithms: correct sine and cosine, label the right division
+SimpleAlgorithms
+@@1793462277 Add READMEs and run.ps1 entries for the six new apps
+BibleDownloader
+GroupCreator
+MusicTheoryExpert
+NumberGuess
+README.md
+SimpleAlgorithms
+TankGame
+run.ps1
+@@1793462052 Rename decompiler catch variables in BibleDownloader and GroupCreator
+BibleDownloader
+GroupCreator
+@@1793462035 Add six more apps from the user's Downloads
+BibleDownloader
+GroupCreator
+MusicTheoryExpert
+NumberGuess
+SimpleAlgorithms
+TankGame
+@@1793421096 Keep labels readable on app-colored panels in every skin
+web
+@@1793420668 Document the web build
+README.md
+web
+@@1793420668 Build every browser-capable app into a static site
+web
+@@1793420667 Add javax.sound.midi on the Web Audio API
+web
+@@1793420667 Add Swing widgets, layouts and frames to the web shim
+web
+@@1793420667 Add TeaVM build and the AWT core of the web shim
+.gitignore
+web
+@@1793418246 README: note the modernization and later removed files
+README.md
+@@1793418246 WindowsE: press keys on a Swing timer and validate the count
+WindowsE
+@@1793418246 Windows: drop the unused Robot and variable
+Windows
+@@1793418246 DinoGame: release Space on a timer and click a marker to stop
+DinoGame
+@@1793418246 NathaNOS: case-insensitive icons, per-jar loading, dispose donor frames
+NathaNOS
+@@1793418246 StockChecker: save tickers, parse any CSV length, fetch off the EDT
+StockChecker
+@@1793418246 CircleSpawner: center the circle and drop NaN slices
+CircleSpawner
+@@1793418245 ScreenSaver: Swing timer, working modes and size changes
+ScreenSaver
+@@1793418245 FlappyBird: timer game loop, endless pipes, title and game over screens
+FlappyBird
+@@1793418245 SpriteFloatyStars: timer-driven animation, any star count, mode 4
+SpriteFloatyStars
+@@1793418245 SynthesizerKeyboard: fix click freeze, stuck notes and key focus
+SynthesizerKeyboard
+@@1793418245 RubiksCube2D: apply moves directly, fix Mix, count moves
+RubiksCube2D
+@@1793418245 UltimateTicTacToe: real overall winner and send-anywhere rule
+UltimateTicTacToe
+@@1793418245 Minesweeper: fix board generation and flood fill, add safe first click
+Minesweeper
+@@1793418245 Clock: Calendar time, smooth hands, 12/24h toggle
+Clock
+FlappyBird
+SynthesizerKeyboard
+@@1793415193 Add per-app READMEs and run.ps1
+.gitignore
+CircleSpawner
+Clock
+DinoGame
+FlappyBird
+Minesweeper
+NathaNOS
+README.md
+RubiksCube2D
+ScreenSaver
+SpriteFloatyStars
+StockChecker
+SynthesizerKeyboard
+UltimateTicTacToe
+Windows
+WindowsE
+run.ps1
+@@1793415122 Rename obfuscated identifiers in the recovered apps
+CircleSpawner
+DinoGame
+README.md
+StockChecker
+SynthesizerKeyboard
+Windows
+WindowsE
+@@1793415075 Add decompiled apps recovered from the site repo history
+CircleSpawner
+DinoGame
+README.md
+StockChecker
+SynthesizerKeyboard
+Windows
+WindowsE
+@@1793413251 Rename obfuscated identifiers to readable English names
+Clock
+FlappyBird
+Minesweeper
+NathaNOS
+README.md
+RubiksCube2D
+SpriteFloatyStars
+UltimateTicTacToe
+@@1793412852 Initial commit: decompiled Java applications
+Clock
+FlappyBird
+Minesweeper
+NathaNOS
+README.md
+RubiksCube2D
+ScreenSaver
+SpriteFloatyStars
+UltimateTicTacToe

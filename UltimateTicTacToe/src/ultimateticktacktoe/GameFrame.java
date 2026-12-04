@@ -6,6 +6,7 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.awt.Insets;
 import java.awt.FontMetrics;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
@@ -28,6 +29,12 @@ public final class GameFrame extends JFrame {
    /** On a wide, short screen the bars go in a column beside the board (at least this wide, at most COLUMN_MAX), which takes their height instead. */
    private static final int COLUMN_MIN = 300;
    private static final int COLUMN_MAX = 340;
+   /** A screen narrower or shorter than these is a phone's (upright or on its side), which the window fills. */
+   private static final int PHONE_WIDTH = 640;
+   private static final int PHONE_HEIGHT = 500;
+   /** An upright phone shows the close-up under the board when its squares can be at least this big; its caption's height. */
+   private static final int CLOSE_UP_MIN_CELL = 64;
+   private static final int CAPTION_HEIGHT = 20;
    /** Space between the buttons of a row. */
    private static final int GAP = 6;
    /** How long the hard computer searches for a move. */
@@ -118,6 +125,15 @@ public final class GameFrame extends JFrame {
    private final ReviewGraph graph;
    /** Beside the board on a landscape screen: the two sides, who is to move and the boards each has won; null above and below the board. */
    private FaceOff faceOff;
+   /**
+    * An upright phone with room under the board: the board to play on, drawn again with big squares under the thumb,
+    * its cells playing that board's. The whole board above it is then the map. Null on any other screen.
+    */
+   private SmallBoard closeUp;
+   private final JLabel closeUpCaption = new JLabel(" ", SwingConstants.CENTER);
+   /** The board the close-up shows, and the one a tap on the map picked for it while any open board may be played. */
+   private int closeUpBoard = 4;
+   private int picked = 4;
    /** Review game: next to the record once a game ends, and in place of Open in the friend row. */
    private final JButton reviewButton = new JButton("Review game");
    private final JButton friendReviewButton = new JButton("Review");
@@ -170,13 +186,19 @@ public final class GameFrame extends JFrame {
       this.setResizable(false);
       // 3/4 of the screen height, but no wider than the screen, so the board also fits a narrow (portrait) browser window.
       Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
-      int stacked = Math.min(screen.width - 24, screen.height * 3 / 4 - BARS_HEIGHT);
+      // A phone's screen, upright or on its side, is all the window's: the board is as wide (or as tall) as the screen.
+      boolean phone = screen.width < PHONE_WIDTH || screen.height < PHONE_HEIGHT;
+      int edge = phone ? 0 : 24;
+      int tall = phone ? screen.height : screen.height * 3 / 4;
+      int stacked = Math.min(screen.width - edge, tall - BARS_HEIGHT);
       // A landscape screen often has room beside the board: the bars move into a column there and the board takes their height.
-      int beside = Math.min(screen.height * 3 / 4, screen.width - 24 - COLUMN_MIN - GAP * 4);
+      int beside = Math.min(tall, screen.width - edge - COLUMN_MIN - GAP * 4);
       boolean column = beside > stacked;
       int boardSize = Math.max(stacked, beside) / 3;
       int gap = Math.max(4, boardSize / 28);
-      this.barsWidth = column ? Math.min(COLUMN_MAX, screen.width - 24 - GAP * 4 - boardSize * 3) : boardSize * 3;
+      this.barsWidth = column ? Math.min(phone ? screen.width : COLUMN_MAX, screen.width - edge - GAP * 4 - boardSize * 3) : phone ? screen.width : boardSize * 3;
+      // What an upright phone has left under the board: the close-up if its squares come out big enough, else the two sides.
+      int under = phone && !column ? screen.height - BARS_HEIGHT - boardSize * 3 : 0;
       JPanel grid = new JPanel();
       grid.setLayout(null);
       grid.setPreferredSize(new Dimension(boardSize * 3, boardSize * 3));
@@ -199,7 +221,15 @@ public final class GameFrame extends JFrame {
       this.graph.setVisible(false);
       JPanel gridHolder = new JPanel(new FlowLayout(FlowLayout.CENTER, column ? GAP * 2 : 0, 0));
       gridHolder.add(grid);
-      this.add(gridHolder, BorderLayout.CENTER);
+      JPanel middle = new JPanel(new BorderLayout());
+      middle.add(gridHolder, BorderLayout.NORTH);
+      if (under >= CAPTION_HEIGHT + CLOSE_UP_MIN_CELL * 3) {
+         middle.add(this.closeUpPanel(), BorderLayout.CENTER);
+      } else if (under >= FaceOff.MIN_HEIGHT) {
+         this.faceOff = new FaceOff(still());
+         middle.add(this.faceOff, BorderLayout.CENTER);
+      }
+      this.add(middle, BorderLayout.CENTER);
       JPanel statusLines = new JPanel(new BorderLayout());
       this.status.setFont(new Font("Dialog", Font.BOLD, 14));
       this.tally.setFont(new Font("Dialog", Font.PLAIN, 13));
@@ -236,12 +266,106 @@ public final class GameFrame extends JFrame {
          this.openFriendGame(code);
       }
       // The whole window sits on the boards' dark color.
-      for (JPanel panel : new JPanel[]{(JPanel) this.getContentPane(), this.modeBar, top, side, gridHolder, grid, statusLines, lower, this.friendRow, this.reviewButtonHolder, this.reviewRow, this.lessonBar}) {
+      for (JPanel panel : new JPanel[]{(JPanel) this.getContentPane(), this.modeBar, top, side, middle, gridHolder, grid, statusLines, lower, this.friendRow, this.reviewButtonHolder, this.reviewRow, this.lessonBar}) {
          panel.setBackground(CellButton.BACKGROUND);
       }
       this.refresh();
-      this.pack();
+      if (phone) {
+         Insets frame = this.getInsets();
+         this.setSize(screen.width + frame.left + frame.right, screen.height + frame.top + frame.bottom);
+         this.validate();
+      } else {
+         this.pack();
+      }
       this.setVisible(true);
+   }
+
+   /** The close-up under an upright phone's board: a caption, and a tenth small board as big as the room allows. */
+   private JPanel closeUpPanel() {
+      this.closeUp = new SmallBoard(this, this.closeUpBoard);
+      this.closeUp.closeUp(this.closeUpBoard);
+      this.closeUpCaption.setFont(new Font("Dialog", Font.PLAIN, 12));
+      this.closeUpCaption.setForeground(QUIET_TEXT);
+      this.closeUpCaption.setPreferredSize(new Dimension(10, CAPTION_HEIGHT));
+      JPanel holder = new JPanel(null) {
+         @Override
+         public void doLayout() {
+            int size = Math.min(this.getWidth(), this.getHeight() - 4) / 3 * 3;
+            GameFrame.this.closeUp.setBounds((this.getWidth() - size) / 2, (this.getHeight() - size) / 2, size, size);
+            GameFrame.this.closeUp.layoutCells();
+         }
+      };
+      holder.add(this.closeUp);
+      holder.setBackground(CellButton.BACKGROUND);
+      JPanel panel = new JPanel(new BorderLayout());
+      panel.setBackground(CellButton.BACKGROUND);
+      panel.add(this.closeUpCaption, BorderLayout.NORTH);
+      panel.add(holder, BorderLayout.CENTER);
+      return panel;
+   }
+
+   /** The board the close-up shows, or -1 where there is no close-up. */
+   final int closeUpBoard() {
+      return this.closeUp == null ? -1 : this.closeUpBoard;
+   }
+
+   /**
+    * Puts the close-up on the board the next move must go on; while any open board will do, on the one picked on the
+    * map; once the game is over or under review, on the last move's. A move just played stays in view until it has
+    * drawn in and its trail has landed.
+    */
+   private void showCloseUp() {
+      if (this.closeUp == null) {
+         return;
+      }
+      int want = closeUpFor(this.state, this.review != null, this.picked);
+      boolean choice = this.state.winner == null && this.review == null && this.state.activeBoard < 0;
+      if (choice) {
+         this.picked = want;
+      }
+      if (want != this.closeUpBoard && System.currentTimeMillis() >= this.settleAt) {
+         this.closeUpBoard = want;
+         this.closeUp.closeUp(want);
+         this.repaintCells();   // the map's white outline moves with it
+      }
+      String name = "The " + CellButton.PLACES[this.closeUpBoard] + " board";
+      this.closeUpCaption.setText(want != this.closeUpBoard ? " " : choice && (this.lessonStep >= 0 ? !this.lessonDone : this.ours())
+         ? name + ". Tap another above to bring it here." : name + ", close up.");
+      for (int cell = 0; cell < 9; cell++) {
+         this.closeUp.cells[cell].show(this.state.marks[this.closeUpBoard][cell], this.playable(this.closeUpBoard), this.state.lastMove == this.closeUpBoard * 9 + cell);
+      }
+   }
+
+   /** The board for the close-up: see showCloseUp. A picked board that has finished gives way to the first open one. */
+   static int closeUpFor(GameState state, boolean reviewing, int picked) {
+      if (state.winner != null || reviewing) {
+         return state.lastMove >= 0 ? state.lastMove / 9 : picked;
+      }
+      if (state.activeBoard >= 0) {
+         return state.activeBoard;
+      }
+      for (int board = 0; state.boardResults[picked] != null && board < 9; board++) {
+         if (state.boardResults[board] == null) {
+            return board;
+         }
+      }
+      return picked;
+   }
+
+   /**
+    * With the close-up, while any open board may be played, a tap on another open board of the map brings that board
+    * to the close-up instead of playing the small square under the finger. (The close-up's own cells never get here:
+    * they are always on the board shown.)
+    */
+   private boolean pick(int board) {
+      if (this.closeUp == null || board == this.closeUpBoard || this.state.activeBoard >= 0 || !this.playable(board)
+         || !(this.lessonStep >= 0 ? !this.lessonDone : this.ours())) {
+         return false;
+      }
+      this.picked = board;
+      this.settleAt = 0;
+      this.refresh();
+      return true;
    }
 
    /** One button per mode; the current one is lit. Short labels where the full ones are wider than the board. In a column, two to a row. */
@@ -557,6 +681,7 @@ public final class GameFrame extends JFrame {
    }
 
    private void animate() {
+      this.showCloseUp();
       this.repaintCells();
       if (System.currentTimeMillis() > this.animateUntil) {
          this.animation.stop();
@@ -568,6 +693,9 @@ public final class GameFrame extends JFrame {
          for (CellButton cell : board.cells) {
             cell.repaint();
          }
+      }
+      if (this.closeUp != null) {
+         this.closeUp.repaint();
       }
    }
 
@@ -683,6 +811,9 @@ public final class GameFrame extends JFrame {
 
    /** A cell was clicked: play there, or start over if the game has ended. Clicks wait while the computer thinks. */
    public final void cellClicked(int board, int cell) {
+      if (this.pick(board)) {
+         return;
+      }
       if (this.lessonStep >= 0) {
          this.lessonClick(board, cell);
          return;
@@ -801,6 +932,7 @@ public final class GameFrame extends JFrame {
             this.boards[board].cells[cell].show(this.state.marks[board][cell], this.playable(board), this.state.lastMove == board * 9 + cell);
          }
       }
+      this.showCloseUp();
 
       for (Mode choice : Mode.values()) {
          JButton button = this.modeButtons[choice.ordinal()];

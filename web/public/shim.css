@@ -184,6 +184,16 @@
   touch-action: none;
 }
 
+/* ?embed&full as the page itself (an installed app's window, or its address opened on a phone): there is no page
+   around it to scroll, so every swipe is the app's, and none pulls the page down to reload it. */
+:root[data-full="page"] {
+  overscroll-behavior: none;
+}
+
+:root[data-full="page"] .window {
+  touch-action: none;
+}
+
 /* Thumbnail mode (web/shots.ps1 crops the windows out of a flat magenta desktop). */
 :root[data-skin][data-shot] {
   --desk: #ff00ff;
@@ -843,6 +853,197 @@ canvas.paint.top {
   gap: 2px;
 }
 
+/* ---- An installed app's own menu (own-menu.tsx): a tab at the top edge of ?embed&full as the page itself ---- */
+/* The tab has a strip of the window to itself: the app's screen (and a pretend Windows' shell) starts under it, so
+   the tab covers nothing the app draws and a press on it is never a press on the app. */
+:root[data-full="page"] #desktop,
+:root[data-full="page"] .shim-shell {
+  top: calc(env(safe-area-inset-top, 0px) + 24px);
+}
+
+/* A pretend Windows' shell keeps to the room the app is drawn in while the Start again question is up
+   (screen-floor.ts): above the question, or left of it when it stands beside the app (its 160px and two 8px margins). */
+:root[data-full] .shim-shell {
+  bottom: max(var(--pad-h, 0px), var(--ask-h, 0px));
+}
+
+:root[data-full][data-ask-side] .shim-shell {
+  right: calc(max(8px, env(safe-area-inset-right)) + 168px);
+  bottom: var(--pad-h, 0px);
+}
+
+.shim-appmenu-handle {
+  position: fixed;
+  top: env(safe-area-inset-top, 0px);
+  left: 50%;
+  z-index: 2000000000;
+  min-width: 72px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  translate: -50% 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The thin bar it rests as: white with a dark edge, so it reads on a light app and on a dark one. */
+.shim-appmenu-handle::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.8);
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.55);
+  translate: -50% 0;
+}
+
+/* Its name, over the bar: for the first seconds, and again under a pointer or the keyboard. */
+.shim-appmenu-handle span {
+  position: relative;
+  display: block;
+  padding: 0 14px;
+  border-radius: 0 0 10px 10px;
+  background: #170a2e;
+  color: #ffffff;
+  font: 600 12px/24px system-ui, -apple-system, "Segoe UI", sans-serif;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  animation: shim-appmenu-tell 5s forwards;
+}
+
+.shim-appmenu-handle:hover span,
+.shim-appmenu-handle:focus-visible span {
+  animation: none;
+}
+
+.shim-appmenu-handle:focus-visible {
+  outline: 2px solid var(--focus-ring, #3b82f6);
+  outline-offset: 1px;
+}
+
+@keyframes shim-appmenu-tell {
+  90% { opacity: 1; }
+  to { opacity: 0; }
+}
+
+.shim-appmenu .shim-drawer-head strong {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.shim-appmenu .shim-drawer-head img {
+  border-radius: 7px;
+}
+
+.shim-appmenu-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+}
+
+.shim-appmenu-body p {
+  margin: 0 0 6px;
+  line-height: 1.45;
+}
+
+.shim-appmenu-body .shim-appmenu-held {
+  opacity: 0.7;
+  font-size: 13px;
+}
+
+.shim-appmenu-acts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 14px 0 20px;
+}
+
+.shim-appmenu-acts button,
+.shim-appmenu-acts a {
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.shim-appmenu-acts .shim-appmenu-back {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--accent-ink, #ffffff);
+}
+
+.shim-appmenu-acts button:hover,
+.shim-appmenu-acts a:hover {
+  border-color: var(--accent);
+}
+
+.shim-appmenu-body h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.7;
+}
+
+.shim-appmenu-body ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+  gap: 12px 4px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.shim-appmenu-body li a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 2px;
+  border-radius: 10px;
+  color: inherit;
+  font-size: 11px;
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.shim-appmenu-body li img {
+  border-radius: 12px;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.25);
+}
+
+.shim-appmenu-body li a:hover img {
+  transform: translateY(-2px);
+}
+
+.shim-appmenu-all {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.shim-appmenu-body a:focus-visible,
+.shim-appmenu-body button:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent));
+  outline-offset: 2px;
+}
+
 .shim-exit {
   width: min(560px, calc(100vw - 32px));
   padding: 20px 22px;
@@ -1029,6 +1230,65 @@ canvas.paint.top {
 
 @keyframes shim-toast-in {
   from { transform: translate(-50%, -30px) scale(0.9); opacity: 0; }
+}
+
+/* A question that waits for its answer (start-again.tsx): at the bottom, above the frame's controller, so the
+   toasts that come and go at the top never meet it. */
+.shim-toast.shim-toast.stay {
+  top: auto;
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--pad-h, 0px));
+  z-index: 2000000000;   /* under a panel's scrim: it lay over the open menu's Keep going and Share (own-menu.tsx) */
+  animation-name: shim-toast-up;
+}
+
+@keyframes shim-toast-up {
+  from { transform: translate(-50%, 30px) scale(0.9); opacity: 0; }
+}
+
+/* Beside the app (screen-floor.ts sets data-ask-side when that leaves the app drawn bigger than a row under it
+   would: a phone on its side showing an upright layout): a narrow column at the right. Its 160px width and 8px
+   margins are SIDE in screen-floor.ts. */
+:root[data-ask-side] .shim-toast.shim-toast.stay {
+  left: auto;
+  right: max(8px, env(safe-area-inset-right));
+  top: calc(50% + 12px - var(--pad-h, 0px) / 2);
+  bottom: auto;
+  flex-direction: column;
+  gap: 6px;
+  width: 160px;
+  max-width: 160px;
+  padding: 10px 10px 8px;
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: center;
+  transform: translateY(-50%);
+  animation-name: shim-toast-side;
+}
+
+:root[data-ask-side] .shim-toast.stay .shim-toast-seal {
+  width: 38px;
+  height: 38px;
+  border-width: 2px;
+}
+
+:root[data-ask-side] .shim-toast.stay .shim-toast-text {
+  flex: none;
+  min-width: 0;
+}
+
+:root[data-ask-side] .shim-toast.stay .shim-toast-go {
+  max-width: none;
+  white-space: nowrap;
+}
+
+:root[data-ask-side] .shim-toast.stay .shim-close {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+
+@keyframes shim-toast-side {
+  from { transform: translate(30px, -50%) scale(0.9); opacity: 0; }
 }
 
 /* The thumbnail in a round seal, pressed in like a rubber stamp. */
@@ -1611,6 +1871,92 @@ canvas.paint.top {
   margin: 0;
   font-size: 16px;
   opacity: 0.85;
+}
+
+/* The hint's sentences after its first, a point each (src/runtime/title-hint.tsx): a list beside the picture, and on a
+   phone a row of small cards to swipe, so the stamp and the lines under it are not a screen further down. */
+.shim-title-points {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.shim-title-points li {
+  position: relative;
+  padding-left: 16px;
+  opacity: 0.85;
+}
+
+.shim-title-points li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.55em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* A short window (a 900x600 laptop) has no room for a line per point: they run on as one paragraph, a dot before each. */
+@media (max-height: 700px) and (min-width: 681px) {
+  .shim-title-points {
+    display: block;
+    margin-top: -10px;
+    font-size: 13px;
+    line-height: 1.3;
+  }
+
+  .shim-title-points li {
+    display: inline;
+    padding: 0;
+  }
+
+  .shim-title-points li::before {
+    display: inline-block;
+    position: static;
+    margin: 0 6px 2px 0;
+    vertical-align: middle;
+  }
+
+  .shim-title-points li:not(:last-child)::after {
+    content: " ";
+  }
+}
+
+@media (max-width: 680px) {
+  .shim-title-points {
+    flex-direction: row;
+    gap: 8px;
+    align-self: stretch;
+    justify-self: stretch;
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .shim-title-points li {
+    flex: 0 0 74%;
+    box-sizing: border-box;
+    padding: 9px 12px;
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    scroll-snap-align: start;
+  }
+
+  .shim-title-points li:only-child {
+    flex-basis: 100%;
+  }
+
+  .shim-title-points li::before {
+    content: none;
+  }
 }
 
 .shim-title-stamp {
@@ -3606,6 +3952,17 @@ body[data-app="Windows"] #desktop > * {
   border-radius: max(var(--window-radius), 4px);
 }
 
+/* Where it covers none of the app's own buttons (pretend-windows.tsx Tray). */
+.shim-shell-tray[data-at~="right"] {
+  left: auto;
+  right: 10px;
+}
+
+.shim-shell-tray[data-at~="top"] {
+  top: 10px;
+  bottom: auto;
+}
+
 .shim-shell-count {
   min-width: 0;
   overflow: hidden;
@@ -3941,6 +4298,51 @@ html[data-saver] * {
 
 .shim-title-watch[hidden] {
   display: none;
+}
+
+/* ---- the title screen's Install row (title-install.tsx): the app as an app of its own. Its room is kept by the page's
+   early card (AppPage.tsx), so one line, never wrapped. ---- */
+
+.shim-title-install {
+  max-width: 100%;
+  min-height: 34px;
+}
+
+.shim-title-install button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  max-width: 100%;
+  height: 34px;
+  padding: 0 12px 0 5px;
+  border: 1px solid var(--card-border);
+  border-radius: 9px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.shim-title-install button:hover:enabled {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.shim-title-install img {
+  flex: none;
+  border-radius: 6px;
+}
+
+.shim-title-install p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  opacity: 0.85;
 }
 
 .shim-watch {
@@ -6262,5 +6664,79 @@ html[data-saver] * {
     top: 8px;
     bottom: auto;
     z-index: 2;
+  }
+}
+
+/* An installed app's launch screen (#shim-launch in each app's page, src/runtime/title-launch.ts): the app's icon and
+   name on the manifest's background color, as the device's own splash screen draws them, until the first window is
+   up. Only where ?embed&full is the page itself. It sits under the boxes that must be read (.shim-overlay) and takes
+   no presses. The bar shows only when the launch takes more than half a second. */
+#shim-launch {
+  display: none;
+}
+
+:root[data-full="page"] #shim-launch {
+  position: fixed;
+  inset: 0;
+  z-index: 1999999980;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: #170a2e;
+  color: #f4efff;
+  font: 600 20px system-ui, -apple-system, "Segoe UI", sans-serif;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+#shim-launch.gone {
+  opacity: 0;
+}
+
+#shim-launch i {
+  width: 112px;
+  height: 112px;
+  background: center / contain no-repeat;
+}
+
+#shim-launch span {
+  width: 112px;
+  height: 3px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.14);
+  opacity: 0;
+  animation: shim-launch-slow 0.01s 0.5s forwards;
+}
+
+#shim-launch span::after {
+  content: "";
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: inherit;
+  background: #ff2bd6;
+  animation: shim-launch-run 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes shim-launch-slow {
+  to { opacity: 1; }
+}
+
+@keyframes shim-launch-run {
+  to { transform: translateX(150%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-full="page"] #shim-launch {
+    transition: none;
+  }
+
+  #shim-launch span::after {
+    width: 100%;
+    opacity: 0.5;
+    animation: none;
   }
 }

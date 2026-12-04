@@ -6,8 +6,18 @@ import { screenFloor } from './screen-floor';
 // the output panel at the bottom, so no app window sits under them. The shim reports the stage as the
 // screen, so apps that size or center their windows from the screen fit it, and centerWindows keeps the
 // windows centered on it. stageEdge keeps a CSS variable at an element's height.
+
+// An edge that moved resizes the desk, so centerWindows is told at once (edgeMoved), not by its own observer.
+var edgeMoved: (() => void) | null = null;
+
 export function stageEdge(el: HTMLElement, name: string) {
-  function set() { document.documentElement.style.setProperty(name, (el.isConnected && !el.hidden ? el.offsetHeight : 0) + 'px'); }
+  var root = document.documentElement.style;
+  function set() {
+    var h = (el.isConnected && !el.hidden ? el.offsetHeight : 0) + 'px';
+    if (h === root.getPropertyValue(name)) return;
+    root.setProperty(name, h);
+    if (edgeMoved) edgeMoved();
+  }
   if (!window.ResizeObserver) { set(); addEventListener('resize', set); return; }
   // The observer's first call comes before the next paint, so the height is not read now: that would lay the whole
   // page out mid start-up, and again after the next change. An element of no size gets no first call: 0 now.
@@ -81,8 +91,9 @@ export function centerWindows(desktop: HTMLElement) {
   var full = document.documentElement.hasAttribute('data-full'), one = false;
   zoomListeners.push(function (on: boolean) { fit = on; size = ''; });
   screenFloor(desktop);   // now, so the app's first look at the screen sees it
-  setInterval(function () {
-    var floor = screenFloor(desktop);   // ?embed&full's pretend screen in a small frame (screen-floor.ts), before anything is measured
+  var shows: number[] | null = null;   // the size the windows are drawn at on the screen: what the Start again question must leave clear
+  function look() {
+    var floor = screenFloor(desktop, null, shows);   // ?embed&full's pretend screen in a small frame (screen-floor.ts), before anything is measured
     var now = full ? fullBox(desktop) : windowsBox(desktop), k = now.key;
     var z = desktop.clientWidth + 'x' + desktop.clientHeight + ',' + (window.devicePixelRatio || 1) + ',' + floor.fit;
     if (k === key && z === size) return;
@@ -98,6 +109,7 @@ export function centerWindows(desktop: HTMLElement) {
     // About the desktop's center (the default transform origin, which the Arcade power-on's scale shares).
     var dx = s * (w - x0 - x1) / 2;
     var dy = s * (h - y0 - y1) / 2;
+    floor = screenFloor(desktop, null, shows = [(x1 - x0) * s, (y1 - y0) * s]);   // again, now that the size is known
     window.__shimScale = s * floor.k;
     // Whole pixels keep unscaled and zoomed windows crisp; a group scaled down keeps the exact fit instead.
     desktop.style.transform = (floor.fit ? floor.fit + ' ' : '') + (s < 1 ? 'translate(' + dx + 'px, ' + dy + 'px) scale(' + s + ')'
@@ -109,7 +121,39 @@ export function centerWindows(desktop: HTMLElement) {
       window.__shimRender = render;
       document.dispatchEvent(new Event('shimrender'));
     }
-  }, 250);
+  }
+  // A window opening, closing, hidden, shown or resized by the app, and the desk changing size, are fitted before
+  // the next frame is drawn and before the next press: the first window used to be drawn where the app put it,
+  // unzoomed and framed, for up to 250 ms, an installed app's launch screen (title-launch.ts) waited that long to
+  // lift, and a press in the 250 ms after a window was hidden landed where the desk was no longer drawn (NathaNOS's
+  // taskbar after MENU). The shim hides, shows and sizes a window through its element's style, so each window's
+  // style is watched. The 250 ms look stays for what no observer reports (the zoom button, the desk moved into
+  // the pop-out window).
+  var styles = new MutationObserver(look);
+  function watch() {
+    for (var c = desktop.firstElementChild; c; c = c.nextElementSibling) styles.observe(c, { attributes: true, attributeFilter: ['style'] });
+    look();
+  }
+  new MutationObserver(watch).observe(desktop, { childList: true });
+  if (window.ResizeObserver) {
+    var sizes = new ResizeObserver(look), again = 0;
+    sizes.observe(desktop);
+    // stageEdge resizes the desk from inside its own observer's call, and an observer cannot be told in that round of
+    // a change to an element no deeper than the one that caused it: the browser logged "ResizeObserver loop completed
+    // with undelivered notifications" on most loads of an app page and told this one a frame late. So the desk is
+    // fitted here at once and left unobserved until the next frame.
+    edgeMoved = function () {
+      sizes.unobserve(desktop);
+      look();
+      cancelAnimationFrame(again);
+      again = requestAnimationFrame(function () { sizes.observe(desktop); });
+    };
+  }
+  // The frame's own controller took or gave back room (touch-pad.tsx): fitted now. It comes up right after this
+  // starts, and on a cold first visit the app could read the screen before the next look, as the frame less the
+  // controller, not the pretend screen it was then drawn on.
+  addEventListener('shimpad', look);
+  setInterval(look, 250);
 }
 
 export function init() {

@@ -14,7 +14,8 @@ import java.util.Random;
  * bars show each compare (orange) and each swap or write (red); a finished sort is checked bar by bar in green and
  * gets its place. Click a sort to listen to it: each tick plays a note pitched by the value it just touched. The
  * Prints view (V) draws each sort's whole run as one picture instead, time going down and each value in its own
- * color, and dragging on a picture scrubs the race back and forth.
+ * color, and dragging on a picture scrubs the race back and forth. Draw (D) swaps the lanes for one big list whose
+ * bars are set by dragging, with a forecast of the race those numbers would give; Race runs it.
  */
 class SortPage extends Page {
 	private static final int[] SIZES = { 16, 32, 64, 128 };
@@ -29,8 +30,8 @@ class SortPage extends Page {
 	private static final int COLUMNS = NARROW ? 2 : 3;
 	private static final int MARGIN = 16;
 	private static final int GAP = 8;
-	/** The Bars | Prints switch beside the title: one half per view. */
-	private static final Rectangle[] VIEWS = { new Rectangle(140, 16, 52, 22), new Rectangle(192, 16, 58, 22) };
+	/** The Bars | Prints | Draw switch beside the title: one part per view. */
+	private static final Rectangle[] VIEWS = { new Rectangle(140, 16, 52, 22), new Rectangle(192, 16, 58, 22), new Rectangle(250, 16, 52, 22) };
 	/** The colors a value runs through from smallest to largest in the Prints view. */
 	private static final Color[] RAMP = { new Color(52, 78, 160), new Color(38, 160, 170), new Color(150, 200, 80),
 			new Color(245, 180, 50), new Color(210, 70, 60) };
@@ -48,6 +49,13 @@ class SortPage extends Page {
 	/** Bars, or each sort's run as one picture; and the lane being scrubbed by a drag (-1 for none). */
 	private boolean prints;
 	private int scrubbing = -1;
+	/** The numbers being drawn by hand (null while racing), and the race they would give (null until asked for). */
+	private SortDraw draw;
+	private SortRace forecast;
+	/** True while a press that began on the drawn bars is held. */
+	private boolean stroking;
+	/** The race's numbers were drawn by hand. */
+	private boolean custom;
 	/** The color of each value for the Prints view, made for the race's largest value. */
 	private Color[] colors = new Color[0];
 	/** Each lane's print drawn so far, for which race, and how many rows it holds. */
@@ -73,6 +81,12 @@ class SortPage extends Page {
 		});
 		sizeButton = button("", 'b', () -> {
 			size = (size + 1) % SIZES.length;
+			if (draw != null) {
+				draw.resize(SIZES[size]);
+				forecast = null;
+				labels();
+				return;
+			}
 			newNumbers();
 		});
 		speedButton = button("", 'f', () -> {
@@ -87,7 +101,16 @@ class SortPage extends Page {
 	}
 
 	private void newNumbers() {
-		race = new SortRace(Sorts.numbers(order, SIZES[size], random));
+		int[] numbers = Sorts.numbers(order, SIZES[size], random);
+		if (draw != null) {
+			// Drawing, New numbers and the order hand over a list to draw on.
+			draw = new SortDraw(numbers);
+			forecast = null;
+			labels();
+			return;
+		}
+		race = new SortRace(numbers);
+		custom = false;
 		playing = true;
 		labels();
 	}
@@ -100,7 +123,7 @@ class SortPage extends Page {
 	}
 
 	private void labels() {
-		play.label = playing ? "Pause" : done() ? "Again" : "Play";
+		play.label = draw != null ? "Race" : playing ? "Pause" : done() ? "Again" : "Play";
 		orderButton.label = Sorts.ORDERS[order];
 		sizeButton.label = SIZES[size] + " numbers";
 		speedButton.label = SPEED_NAMES[speed];
@@ -116,7 +139,37 @@ class SortPage extends Page {
 		return true;
 	}
 
+	/** Draw on: the race waits, paused, behind a copy of its numbers to draw on. Off: back to the race as it was. */
+	private void setDraw(boolean on) {
+		if (on == (draw != null)) {
+			return;
+		}
+		draw = on ? new SortDraw(race.numbers) : null;
+		forecast = null;
+		if (on) {
+			playing = false;
+			sound.silence();
+		}
+		labels();
+	}
+
+	/** The race the drawn numbers would give. */
+	private SortRace forecast() {
+		if (forecast == null) {
+			forecast = new SortRace(draw.values);
+		}
+		return forecast;
+	}
+
 	private void togglePlay() {
+		if (draw != null) {
+			race = forecast();
+			custom = true;
+			setDraw(false);
+			playing = true;
+			labels();
+			return;
+		}
 		if (done()) {
 			restart();
 			return;
@@ -176,7 +229,7 @@ class SortPage extends Page {
 
 	@Override
 	boolean drags() {
-		return prints;
+		return prints || draw != null;
 	}
 
 	@Override
@@ -186,6 +239,16 @@ class SortPage extends Page {
 
 	@Override
 	boolean key(KeyEvent event) {
+		char typed = Character.toLowerCase(event.getKeyChar());
+		if (typed == 'd') {
+			setDraw(draw == null);
+			return true;
+		}
+		if (draw != null) {
+			// V goes back to the race; stepping waits for it.
+			setDraw(typed != 'v');
+			return typed == 'v';
+		}
 		if (event.getKeyCode() == KeyEvent.VK_RIGHT || Character.toLowerCase(event.getKeyChar()) == 's') {
 			step();
 			return true;
@@ -217,8 +280,15 @@ class SortPage extends Page {
 	void click(int x, int y) {
 		for (int view = 0; view < VIEWS.length; view++) {
 			if (VIEWS[view].contains(x, y)) {
-				prints = view == 1;
+				prints = view == 2 ? prints : view == 1;
+				setDraw(view == 2);
+				return;
 			}
+		}
+		if (draw != null) {
+			stroking = drawBox(pageHeight).contains(x, y);
+			drag(x, y);
+			return;
 		}
 		int lane = laneAt(x, y);
 		if (lane >= 0) {
@@ -236,6 +306,16 @@ class SortPage extends Page {
 
 	@Override
 	void drag(int x, int y) {
+		if (draw != null && stroking) {
+			Rectangle area = canvas(pageHeight);
+			int n = draw.values.length;
+			int value = draw.stroke(Math.floorDiv((x - area.x) * n, area.width), Math.round((float) (area.y + area.height - y) * n / area.height));
+			forecast = null;
+			sound.play(value, n);
+		}
+		if (draw != null) {
+			return;
+		}
 		if (scrubbing >= 0) {
 			Rectangle area = area(laneBox(scrubbing, pageHeight));
 			int row = Math.max(0, Math.min(SortRace.ROWS - 1, (y - area.y) * SortRace.ROWS / area.height));
@@ -246,11 +326,16 @@ class SortPage extends Page {
 	@Override
 	void release() {
 		scrubbing = -1;
+		stroking = false;
+		if (draw != null) {
+			draw.lift();
+			sound.silence();
+		}
 	}
 
 	@Override
 	void hover(int x, int y) {
-		hovered = laneAt(x, y);
+		hovered = draw != null ? -1 : laneAt(x, y);
 	}
 
 	private Rectangle laneBox(int index, int h) {
@@ -279,8 +364,13 @@ class SortPage extends Page {
 		pageHeight = h;
 		text(g, "Sorting race", TITLE, INK, 20, 32);
 		paintViews(g);
-		String status = race.numbers.length + " numbers, " + Sorts.ORDERS[order].toLowerCase() + "  \u00b7  step " + race.clock;
+		String status = draw != null ? draw.values.length + " numbers, drawn by you"
+				: race.numbers.length + " numbers, " + (custom ? "drawn by you" : Sorts.ORDERS[order].toLowerCase()) + "  \u00b7  step " + race.clock;
 		text(g, status, BOLD, INK, NARROW ? 20 : w - 20 - width(g, status, BOLD), NARROW ? 58 : 32);
+		if (draw != null) {
+			paintDraw(g, w, h);
+			return;
+		}
 		paintSummary(g);
 		paintFollowed(g);
 		for (int i = 0; i < race.lanes.length; i++) {
@@ -289,22 +379,99 @@ class SortPage extends Page {
 	}
 
 	private void paintViews(Graphics2D g) {
-		String[] names = { "Bars", "Prints" };
+		String[] names = { "Bars", "Prints", "Draw" };
 		for (int view = 0; view < VIEWS.length; view++) {
 			Rectangle r = VIEWS[view];
-			boolean on = prints == (view == 1);
+			boolean on = view == 2 ? draw != null : draw == null && prints == (view == 1);
 			g.setColor(on ? INK : Color.WHITE);
 			g.fillRoundRect(r.x, r.y, r.width, r.height, 22, 22);
 			centered(g, names[view], BOLD, on ? Color.WHITE : INK, r.x + r.width / 2, r.y + 16);
 		}
-		Rectangle all = new Rectangle(VIEWS[0].x, VIEWS[0].y, VIEWS[1].x + VIEWS[1].width - VIEWS[0].x, VIEWS[0].height);
+		Rectangle all = new Rectangle(VIEWS[0].x, VIEWS[0].y, VIEWS[2].x + VIEWS[2].width - VIEWS[0].x, VIEWS[0].height);
 		g.setColor(INK);
 		g.setStroke(new BasicStroke(1.5f));
 		g.drawRoundRect(all.x, all.y, all.width, all.height, 22, 22);
 		g.setStroke(new BasicStroke(1f));
 		if (!NARROW) {
-			text(g, "V", SMALL, PENCIL, all.x + all.width + 6, all.y + 15);
+			text(g, "V, D", SMALL, PENCIL, all.x + all.width + 6, all.y + 15);
 		}
+	}
+
+	/** The box the drawn numbers stand in: beside the forecast when wide, above it when narrow. */
+	private static Rectangle drawBox(int h) {
+		return NARROW ? new Rectangle(MARGIN, TOP, LabPanel.WIDTH - 2 * MARGIN, h - TOP - 6 - GAP - 6 * 30) : new Rectangle(MARGIN, TOP, 440, h - TOP - 6);
+	}
+
+	/** Where the drawn bars stand in their box: a press there sets the bar under it to its height. */
+	private static Rectangle canvas(int h) {
+		Rectangle box = drawBox(h);
+		return new Rectangle(box.x + 8, box.y + 8, box.width - 16, box.height - 16);
+	}
+
+	/**
+	 * The Draw view: the numbers as one big row of bars to drag across, each in its Prints color, and the race they
+	 * would give, worked out again after every stroke: each sort's steps as a bar, and its place.
+	 */
+	private void paintDraw(Graphics2D g, int w, int h) {
+		SortRace would = forecast();
+		SortRace.Lane first = would.first();
+		SortRace.Lane last = would.last();
+		String says = "Drag across the bars to draw the numbers the six sorts race on, then press Race" + (NARROW ? "." : " (Space).");
+		String verdict = Sorts.NAMES[first.algorithm] + " would win in " + first.total + " steps. " + Sorts.NAMES[last.algorithm] + " would be last with "
+				+ last.total + ", " + Page.number((double) last.total / Math.max(1, first.total), 2) + " times as many.";
+		paragraph(g, says, TEXT, PENCIL, 20, NARROW ? 80 : 54, w - 40, 0, 16, NARROW ? 2 : 1);
+		text(g, "Forecast: ", BOLD, INK, 20, NARROW ? 118 : 72);
+		paragraph(g, verdict, TEXT, INK, 20, NARROW ? 118 : 72, w - 40, width(g, "Forecast: ", BOLD), 16, NARROW ? 3 : 1);
+
+		Rectangle box = drawBox(h);
+		g.setColor(Color.WHITE);
+		g.fillRoundRect(box.x, box.y, box.width, box.height, 12, 12);
+		g.setColor(INK);
+		g.setStroke(new BasicStroke(2f));
+		g.drawRoundRect(box.x, box.y, box.width, box.height, 12, 12);
+		g.setStroke(new BasicStroke(1f));
+		Rectangle area = canvas(h);
+		int n = draw.values.length;
+		for (int i = 0; i < n; i++) {
+			int x0 = area.x + i * area.width / n;
+			int x1 = area.x + (i + 1) * area.width / n;
+			int barHeight = Math.max(1, draw.values[i] * area.height / n);
+			g.setColor(ramp((double) (draw.values[i] - 1) / (n - 1)));
+			g.fillRect(x0, area.y + area.height - barHeight, Math.max(1, x1 - x0 - (n <= 64 ? 1 : 0)), barHeight);
+		}
+
+		int left = NARROW ? MARGIN : box.x + box.width + GAP;
+		int top = NARROW ? box.y + box.height + GAP : TOP;
+		Rectangle list = new Rectangle(left, top, w - MARGIN - left, h - 6 - top);
+		g.setColor(Color.WHITE);
+		g.fillRoundRect(list.x, list.y, list.width, list.height, 12, 12);
+		g.setColor(GRID);
+		g.drawRoundRect(list.x, list.y, list.width, list.height, 12, 12);
+		int rowHeight = list.height / would.lanes.length;
+		for (SortRace.Lane lane : would.lanes) {
+			int y = list.y + lane.algorithm * rowHeight + (rowHeight - 30) / 2;
+			int place = would.place(lane);
+			paintPlace(g, place, list.x + 40, y + 3);
+			text(g, Sorts.NAMES[lane.algorithm], BOLD, INK, list.x + 48, y + 17);
+			String steps = lane.total + " steps";
+			text(g, steps, SMALL, PENCIL, list.x + list.width - 10 - width(g, steps, SMALL), y + 17);
+			int track = list.width - 58;
+			g.setColor(GRID);
+			g.fillRect(list.x + 48, y + 22, track, 4);
+			g.setColor(place == 1 ? GREEN : lane.total == last.total ? RED : BAR);
+			g.fillRect(list.x + 48, y + 22, Math.max(2, (int) ((long) lane.total * track / Math.max(1, last.total))), 4);
+		}
+	}
+
+	/** A place (1st, 2nd...) on a pill in its medal's color, its right edge at right. Returns the pill's width. */
+	private static int paintPlace(Graphics2D g, int place, int right, int y) {
+		Color medal = place <= MEDALS.length ? MEDALS[place - 1] : PENCIL;
+		String label = place + (place == 1 ? "st" : place == 2 ? "nd" : place == 3 ? "rd" : "th");
+		int bw = width(g, label, BOLD) + 14;
+		g.setColor(medal);
+		g.fillRoundRect(right - bw, y, bw, 20, 20, 20);
+		text(g, label, BOLD, Color.WHITE, right - bw + 7, y + 15);
+		return bw;
 	}
 
 	private void paintSummary(Graphics2D g) {
@@ -388,14 +555,7 @@ class SortPage extends Page {
 
 		int right = box.x + box.width - 10;
 		if (lane.finished()) {
-			int place = race.place(lane);
-			Color medal = place <= MEDALS.length ? MEDALS[place - 1] : PENCIL;
-			String label = place + (place == 1 ? "st" : place == 2 ? "nd" : place == 3 ? "rd" : "th");
-			int bw = width(g, label, BOLD) + 14;
-			g.setColor(medal);
-			g.fillRoundRect(right - bw, box.y + 6, bw, 20, 20, 20);
-			text(g, label, BOLD, Color.WHITE, right - bw + 7, box.y + 21);
-			right -= bw + 6;
+			right -= paintPlace(g, race.place(lane), right, box.y + 6) + 6;
 		}
 		if (heard) {
 			paintSpeaker(g, right - 16, box.y + 9);

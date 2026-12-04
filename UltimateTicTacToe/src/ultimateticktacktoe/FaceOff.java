@@ -23,7 +23,7 @@ final class FaceOff extends JPanel {
    private static final int DRAW_IN_MS = 420;
    private static final int BREATH_MS = 1400;
    /** Below this height there is no room for the tiles, and nothing is drawn. */
-   private static final int MIN_HEIGHT = 96;
+   static final int MIN_HEIGHT = 96;
    private final boolean still;
    private final Timer ticker = new Timer(40, event -> this.tick());
    private String xName = "X";

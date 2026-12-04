@@ -42,6 +42,11 @@ public class GameCheck {
 		check(Board.boardSize(375, 495).equals(new java.awt.Dimension(351, 415)), "short phone board");
 		check(Board.boardSize(320, 480).equals(new java.awt.Dimension(340, Board.NARROW_MIN_HEIGHT)), "shortest phone board");
 		check(Board.boardSize(375, 470).equals(wide) && Board.boardSize(660, 400).equals(wide), "too short for narrow");
+		// The number pad: under the narrow board where the screen has room for both, the board giving up height for it before the pad goes.
+		check(Board.padFits(400, 735) && Board.padFits(390, 800) && !Board.padFits(1280, 720) && !Board.padFits(375, 495), "pad on an upright phone only");
+		check(Board.boardSize(390, 660).equals(new java.awt.Dimension(366, 660 - 80 - Board.PAD_HEIGHT)), "board makes room for the pad");
+		check(Board.padFits(360, 592) && Board.boardSize(360, 592).height == Board.NARROW_MIN_HEIGHT && !Board.padFits(360, 591)
+				&& Board.boardSize(360, 591).height == 506, "pad goes when the board would be too short");
 		// Chips: all of them when they fit, else the latest ones (three of 44 px make a row of 150 px).
 		int[] chips = { 44, 44, 44, 44, 44, 44, 44 };
 		check(Board.firstChip(chips, 0, 150, 3) == 0 && Board.firstChip(chips, 0, 150, 2) == 1 && Board.firstChip(chips, 0, 150, 1) == 4, "latest chips stay");

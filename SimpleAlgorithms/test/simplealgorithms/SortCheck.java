@@ -86,6 +86,31 @@ public class SortCheck {
 		check(race.clock == 0 && race.lanes[0].next == 0, "seek stops at the start");
 		race.seek(race.span + 99);
 		check(race.clock == race.span && race.finished(), "seek stops at the end");
+
+		// Drawing: a stroke joins its points, stays inside the list and from 1 to n, and a new stroke starts apart.
+		SortDraw draw = new SortDraw(new int[16]);
+		draw.stroke(-3, 99);
+		draw.stroke(15, -5);
+		for (int i = 0; i < 16; i++) {
+			check(draw.values[i] == 16 - i, "a stroke from the top left to the bottom right draws reversed numbers, bar " + i);
+		}
+		draw.lift();
+		draw.stroke(4, 9);
+		check(draw.stroke(6, 9) == 9 && draw.values[4] == 9 && draw.values[5] == 9 && draw.values[6] == 9 && draw.values[3] == 13 && draw.values[7] == 9,
+				"a new stroke is not joined to the last one");
+		draw.stroke(5, 2);
+		check(draw.values[5] == 2 && draw.values[6] == 9, "a stroke going back left sets the bars it passes");
+		// What was drawn races like the same numbers made by the Reversed order, and a resized drawing keeps its shape.
+		draw = new SortDraw(new int[64]);
+		draw.stroke(0, 64);
+		draw.stroke(63, 1);
+		check(Arrays.equals(draw.values, reversed), "64 reversed numbers, drawn");
+		draw.resize(128);
+		check(draw.values.length == 128 && draw.values[0] == 128 && draw.values[127] == 2, "a drawing resized to 128");
+		draw.resize(16);
+		for (int i = 0; i < 16; i++) {
+			check(draw.values[i] >= 1 && draw.values[i] <= 16 && (i == 0 || draw.values[i] < draw.values[i - 1]), "a drawing resized to 16 still falls, bar " + i);
+		}
 		System.out.println("SortCheck passed");
 	}
 

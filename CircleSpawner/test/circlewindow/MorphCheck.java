@@ -1,5 +1,6 @@
 package circlewindow;
 
+import java.awt.Color;
 import java.awt.Rectangle;
 import java.util.Arrays;
 import java.util.Date;
@@ -45,7 +46,7 @@ public class MorphCheck {
       check(Shapes.fit(Arrays.asList(), 30, 20).isEmpty(), "an empty drawing has an empty picture");
 
       // Drawing: the smile builds a few dozen windows inside the size asked for; an empty pad builds none.
-      DrawPad pad = new DrawPad(() -> { });
+      DrawPad pad = new DrawPad(t -> Color.BLUE, () -> { });
       pad.smile();
       List<Rectangle> smile = Shapes.build(Shapes.DRAW, 200, "", pad.cells(), 500, 400, 900);
       check(smile.size() > 5 && smile.size() < 80, "smile is " + smile.size() + " windows");
@@ -54,18 +55,27 @@ public class MorphCheck {
          area.add(r);
       }
       check(area.width <= 200 && area.height <= 200 && area.contains(500, 400), "smile fits and is centered: " + area);
-      check(Shapes.build(Shapes.DRAW, 200, "", new boolean[DrawPad.CELLS][DrawPad.CELLS], 500, 400, 900).isEmpty(), "empty pad, no windows");
+      check(Shapes.build(Shapes.DRAW, 200, "", new int[DrawPad.CELLS][DrawPad.CELLS], 500, 400, 900).isEmpty(), "empty pad, no windows");
 
       // The pad's saved text round-trips, and damaged text reads as far as it goes.
       String text = pad.text();
-      DrawPad copy = new DrawPad(() -> { });
+      DrawPad copy = new DrawPad(t -> Color.BLUE, () -> { });
       copy.setText(text);
       check(copy.text().equals(text), "drawing round-trips");
       copy.setText("##/x");
-      check(copy.cells()[0][0] && copy.cells()[0][1] && !copy.cells()[0][2] && !copy.cells()[1][0], "short rows read what is there");
+      check(copy.cells()[0][0] == 1 && copy.cells()[0][1] == 1 && copy.cells()[0][2] == 0 && copy.cells()[1][0] == 0, "short rows read what is there");
+      // Paints: a cell keeps its paint when saved, and windows never join across two inks.
+      copy.setText("#22/#33/9a");
+      check(copy.text().startsWith("#22................./#33................./...................."), "paints are saved as their digits, unknown ones as empty: " + copy.text().substring(0, 62));
+      List<Rectangle> painted = Shapes.build(Shapes.DRAW, 200, "", copy.cells(), 500, 400, 900);
+      int[] inks = new int[DrawPad.PAINTS.length];
+      for (Rectangle r : painted) {
+         inks[((Shapes.Piece)r).ink] += r.width * r.height;
+      }
+      check(painted.size() == 3 && inks[1] == 200 && inks[2] == 200 && inks[3] == 200, "one window per ink, each of two cells: " + painted);
       // Flipbook: the first drawing winks in a second frame, every frame saves, an old one-frame save reads as one.
       check(pad.frameCount() == 2 && pad.frame() == 0, "the first drawing has two frames");
-      boolean[][] open = pad.cells();
+      int[][] open = pad.cells();
       pad.goTo(1);
       check(!Arrays.deepEquals(open, pad.cells()), "the second frame differs (a wink)");
       List<Rectangle> wink = Shapes.build(Shapes.DRAW, 200, "", pad.cells(), 500, 400, 900);
@@ -96,7 +106,7 @@ public class MorphCheck {
       copy.goTo(DrawPad.MAX_FRAMES);
       check(copy.frame() == 0, "playing past the last frame goes back to the first");
       int[] changes = {0};
-      DrawPad counted = new DrawPad(() -> changes[0]++);
+      DrawPad counted = new DrawPad(t -> Color.BLUE, () -> changes[0]++);
       counted.clear();
       check(changes[0] == 1, "clear tells the window");
       // Clock: a desk clock's time, and from one second to the next the digits that did not change keep their windows.
@@ -140,8 +150,8 @@ public class MorphCheck {
       System.out.println("MorphCheck: all checks passed");
    }
 
-   private static boolean[][] smileCells() {
-      DrawPad pad = new DrawPad(() -> { });
+   private static int[][] smileCells() {
+      DrawPad pad = new DrawPad(t -> Color.BLUE, () -> { });
       pad.smile();
       return pad.cells();
    }

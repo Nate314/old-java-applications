@@ -22,13 +22,14 @@ export function PosterPicture() {
  * On a phone, the poster painted with the title, where the player's screen will be (React draws the player ~1.5 s
  * later on a slow phone, and the poster was the page's LCP), until early-poster.ts hands over to the live one.
  * Its box is the screen's: the player's width, its bottom 12 px above the window's (player.ts fit, first view).
- * Not for a visitor with stamps, whose Welcome back row moves the player down.
+ * Not for a visitor with stamps, whose Welcome back row moves the player down, nor in the installed arcade's window,
+ * where the grid of icons does (AppGrid.tsx).
  */
 export function EarlyPoster() {
   // shortcut: the start row and player bar are assumed one line and 134 px tall (190 px under the lead); where they
   // wrap (under ~380 px) the live poster lands up to ~55 px lower and early-poster.ts glides it there.
   return <script dangerouslySetInnerHTML={{ __html: START + 'let s=0;try{s=Object.keys(JSON.parse(localStorage.getItem("oldjava.played"))||{}).length}catch(e){}' +
-    'if(!s&&matchMedia("(max-width: 640px)").matches){const p=document.querySelector("main p.lead"),t=p.getBoundingClientRect().bottom+190,' +
+    'if(!s&&matchMedia("(max-width: 640px)").matches&&!matchMedia("(display-mode: standalone)").matches){const p=document.querySelector("main p.lead"),t=p.getBoundingClientRect().bottom+190,' +
     'd=document.createElement("div");d.id="early-poster";d.style.top=t+scrollY+"px";d.style.height=Math.max(320,innerHeight-12-t)+"px";' +
     'const m=new Image();m.alt="";m.fetchPriority="high";m.src="shots/"+i+".webp";d.append(m);p.after(d)}}}' }} />;
 }

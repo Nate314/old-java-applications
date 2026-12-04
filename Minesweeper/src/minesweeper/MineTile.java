@@ -683,10 +683,12 @@ public final class MineTile extends JButton implements MouseListener {
          return;
       }
       this.game.moveCursor(null);
+      // A phone's Flag button swaps the two on a hidden tile: a tap flags, a long press opens.
+      boolean swap = this.game.isFlagging() && !this.game.isRevealed(this.row, this.column);
       if (this.game.gameOver || event.getButton() == MouseEvent.BUTTON1) {
-         this.play(true);
+         this.play(!swap);
       } else if (event.getButton() == MouseEvent.BUTTON3) {
-         this.play(false);
+         this.play(swap);
       }
    }
 

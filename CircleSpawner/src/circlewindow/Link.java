@@ -3,7 +3,8 @@ package circlewindow;
 /**
  * A shape as a short code for a link (?shape=): its shape letter, its colors letter, then the word or the drawing.
  * Every character is one a link keeps as it is: a word's space, ? and : become _, ~ and *; each 20 x 20 frame of a
- * drawing is 67 characters of 6 lit-or-not cells each (A-Z a-z 0-9 - _), the frames joined by '.'.
+ * drawing is 67 characters of 6 lit-or-not cells each (A-Z a-z 0-9 - _), the frames joined by '.'. A frame with
+ * paints in it is ~ and 200 characters of 2 cells each, 3 bits a cell (its ink, see DrawPad).
  */
 final class Link {
    private static final String SHAPES = "CRHSWKD";   // Circle, Ring, Heart, Star, Word, clocK, Draw
@@ -12,6 +13,8 @@ final class Link {
    private static final String WORD_TO = "_~*";
    private static final String DIGITS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
    private static final int CELLS = DrawPad.CELLS * DrawPad.CELLS;
+   /** Starts a frame that has paints in it. */
+   private static final char PAINTED = '~';
 
    final String shape;
    final String colors;
@@ -43,10 +46,15 @@ final class Link {
                out.append('.');
             }
             String cells = frames[f].replace("/", "");
-            for (int i = 0; i < CELLS; i += 6) {
+            boolean painted = !cells.replace("#", "").replace(".", "").isEmpty();
+            int bits = painted ? 3 : 1;
+            if (painted) {
+               out.append(PAINTED);
+            }
+            for (int i = 0; i < CELLS; i += 6 / bits) {
                int digit = 0;
-               for (int bit = 0; bit < 6; bit++) {
-                  digit = digit * 2 + (i + bit < cells.length() && cells.charAt(i + bit) == '#' ? 1 : 0);
+               for (int k = 0; k < 6 / bits; k++) {
+                  digit = (digit << bits) + (i + k < cells.length() ? DrawPad.ink(cells.charAt(i + k)) : 0);
                }
                out.append(DIGITS.charAt(digit));
             }
@@ -87,15 +95,19 @@ final class Link {
             if (f > 0) {
                drawing.append('|');
             }
+            boolean painted = frames[f].startsWith(String.valueOf(PAINTED));
+            String frame = painted ? frames[f].substring(1) : frames[f];
+            int bits = painted ? 3 : 1;
+            int per = 6 / bits;
             for (int i = 0; i < CELLS; i++) {
                if (i > 0 && i % DrawPad.CELLS == 0) {
                   drawing.append('/');
                }
-               int digit = i / 6 < frames[f].length() ? DIGITS.indexOf(frames[f].charAt(i / 6)) : -1;
-               if (digit < 0 && i / 6 < frames[f].length()) {
+               int digit = i / per < frame.length() ? DIGITS.indexOf(frame.charAt(i / per)) : -1;
+               if (digit < 0 && i / per < frame.length()) {
                   return null;
                }
-               drawing.append(digit > 0 && (digit >> (5 - i % 6) & 1) == 1 ? '#' : '.');
+               drawing.append(DrawPad.letter(digit < 0 ? 0 : digit >> bits * (per - 1 - i % per) & (1 << bits) - 1));
             }
          }
          return new Link(shape, colors, null, drawing.toString());

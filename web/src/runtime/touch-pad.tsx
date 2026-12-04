@@ -43,7 +43,8 @@ const PADS: Record<string, PadGroup[]> = {
     { title: 'Green tank', tint: 'green', dpad: ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'], fire: 'M' }
   ],
   SynthesizerKeyboard: [
-    { piano: ['Z', 'S', 'X', 'D', 'C', 'V', 'G', 'B', 'H', 'N', 'J', 'M', ','] },
+    // SynthesizerKeyboard/KeyboardWindow.java: on a phone, upright or on its side, the window is the screen and its keys run edge to edge
+    { piano: ['Z', 'S', 'X', 'D', 'C', 'V', 'G', 'B', 'H', 'N', 'J', 'M', ','], ownBelow: 940 },
     { buttons: [{ k: 'T', label: 'Song' }, { k: 'L', label: 'Listen' }, { k: 'R', label: 'Restart' },
                 { k: 'Space', label: 'Record' }, { k: 'Enter', label: 'Copy link' }, { k: 'I', label: 'Mic' },
                 { k: 'O', label: 'Looper' }, { k: 'P', label: 'Play loop' }] },
@@ -181,6 +182,7 @@ function showPad(on: boolean) {
   redrawBar();
   // From its top edge to the bottom of the page, so the gap under it is kept off the stage too.
   document.documentElement.style.setProperty('--pad-h', on ? Math.ceil(innerHeight - onPage!.el.getBoundingClientRect().top) + 'px' : '0px');
+  dispatchEvent(new Event('shimpad'));   // the screen is fitted to the room that leaves, before the app next reads it
 }
 /** Controls in the toolbar: shows or hides the app page's controller, and remembers which. */
 export function togglePad() {

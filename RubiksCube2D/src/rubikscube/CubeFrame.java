@@ -3,6 +3,7 @@ package rubikscube;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.Insets;
 import java.awt.KeyboardFocusManager;
 import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
@@ -56,6 +57,13 @@ public final class CubeFrame extends JFrame implements ActionListener {
          "<html>Drag a square to turn<br>its row, column or ring.<br>Drag around the cube<br>(or arrow keys) to look<br>at other sides, or click<br>a mirror to bring its side<br>"
                + "round. Or click a square,<br>then press W A S D.<br>"
                + "Keys: Z undo, H hint,<br>R retry, N next, P prev.<br>V: flat net. T: Teach me.<br>G: patterns. C: your cube.<br>K: timer. X: mirrors.</html>";
+   /** On a phone the help speaks of fingers: there are no keys to press. */
+   private static final String HELP_3D_PHONE =
+         "<html>Drag a square to turn<br>its row, column or ring.<br>Drag beside the cube to<br>look at its other sides,<br>or tap a mirror to bring<br>its side round.<br><br>"
+               + "Stuck? Hint shows the<br>next turn, and Teach me<br>walks you through the<br>whole solve.</html>";
+   private static final String HELP_NET_PHONE =
+         "<html>Tap a square, then tap<br>w, a, s or d to turn its<br>row, column or ring.<br><br>"
+               + "Each level mixes the cube<br>one move more while you<br>watch. Turn it back to<br>solved: at par for 3 stars.</html>";
    private final String helpNet;
    private final JButton viewButton = new JButton();
    private final JButton teachButton = new JButton("Teach me");
@@ -126,6 +134,12 @@ public final class CubeFrame extends JFrame implements ActionListener {
    static final int WIDE_BELOW = 740;
    /** Width of the controls column at the right of the wide layout: the phone layout's controls, as on a 400 px phone. */
    static final int CONTROLS = 384;
+   /** Screens shorter than this are a phone on its side: the window is the whole screen, the wide layout at its height. */
+   static final int SIDE_BELOW = 480;
+   /** Height of the phone layout's controls, with a little air under them. */
+   private static final int CONTROLS_HEIGHT = 340;
+   /** A phone, upright or on its side: the window is the whole screen and the help speaks of fingers. */
+   private boolean phone = false;
    /** Where the phone layout's controls start: under the cube on a phone, right of it when wide. */
    private int controlsLeft = 0;
    private int controlsTop = 0;
@@ -162,27 +176,34 @@ public final class CubeFrame extends JFrame implements ActionListener {
 
    /** Laid out for a screen of this size (LayoutCheck passes phone sizes). */
    CubeFrame(Dimension screen) {
-      boolean wide = screen.width >= NARROW && screen.height < WIDE_BELOW && screen.width - CONTROLS >= 360;
+      boolean side = screen.width >= NARROW && screen.height < SIDE_BELOW;
+      boolean wide = side || screen.width >= NARROW && screen.height < WIDE_BELOW && screen.width - CONTROLS >= 360;
       this.compact = screen.width < NARROW || wide;
-      if (wide) {
+      this.phone = screen.width < NARROW || side;
+      // A phone's window is sized from what it holds plus its real borders (none as an installed app; a phone-sized
+      // screen is only met in the browser, where they are known this early), not the desktop's guess of 16 by 40.
+      Insets edge = this.getInsets();
+      if (side) {
+         this.setSize(screen.width + edge.left + edge.right, screen.height + edge.top + edge.bottom);
+      } else if (wide) {
          int height = Math.max(480, Math.min(720, screen.height));
          // The cube's place at most a third wider than tall; the mirrors use the room at its sides.
          this.setSize(Math.min(screen.width, 16 + CONTROLS + (height - 40) * 4 / 3), height);
       } else if (this.compact) {
          // The window takes the screen's width instead of being scaled down, and the cube whatever height is left.
          int width = Math.max(360, screen.width);
-         this.viewHeight = Math.max(300, Math.min(width, screen.height - 376));
-         // Room under the cube for the controls (334 px) and the title bar and borders (about 40 px on the desktop).
-         this.setSize(width, this.viewHeight + 376);
+         // The cube's place at most a quarter taller than wide: past that the window stops short of the screen.
+         this.viewHeight = Math.max(300, Math.min(width * 5 / 4, screen.height - CONTROLS_HEIGHT));
+         this.setSize(width + edge.left + edge.right, this.viewHeight + CONTROLS_HEIGHT + edge.top + edge.bottom);
       } else {
          this.setSize(550, 700);
       }
       // On a phone the controls are laid out across the content's width (the window's less its borders), not past it.
-      this.frameWidth = this.getWidth() - (this.compact ? 16 : 0);
+      this.frameWidth = this.getWidth() - (this.phone ? edge.left + edge.right : this.compact ? 16 : 0);
       this.frameHeight = this.getHeight();
       this.viewWidth = this.frameWidth;
       if (wide) {
-         this.viewHeight = this.frameHeight - 40;
+         this.viewHeight = side ? screen.height : this.frameHeight - 40;
          this.viewWidth = this.frameWidth - CONTROLS;
          this.controlsLeft = this.viewWidth;
          // The controls (334 px tall) in the middle of the column's height.
@@ -204,7 +225,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
       this.cube = new Cube(this, this.stickerButtons, this.cellWidth, this.cellHeight);
       this.history = new MoveHistory(this.cube);
       this.records = LevelRecords.load(RECORDS_FILE);
-      this.helpNet = this.helpLabel.getText();
+      this.helpNet = this.phone ? HELP_NET_PHONE : this.helpLabel.getText();
       this.view = new CubeView3D(this.cube, this::select, this::applyUserMove);
       this.cube.watcher = this.view;
       this.view.canTurn = () -> !this.busy();
@@ -357,7 +378,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
          this.mixFields[1].setBounds(x + 60, y + 18, 46, 26);
          this.mixButton.setBounds(x + 110, y + 18, (this.compact ? COLUMN : (int)(3.3 * w)) - 110, 26);
       }
-      this.helpLabel.setText(net ? this.helpNet : HELP_3D);
+      this.helpLabel.setText(net ? this.helpNet : this.phone ? HELP_3D_PHONE : HELP_3D);
       if (this.painting) {
          this.paintCard();
       } else if (this.coaching) {

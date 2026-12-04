@@ -5,6 +5,7 @@ import './hero-wall.css';
 import { APPS, webp, type App } from '../../shared/catalog';
 import { H } from './model';
 import * as P from './player';
+import { useMedia } from './later';
 
 const COLUMNS = 3;
 
@@ -25,9 +26,10 @@ function Column({ apps }: { apps: App[] }) {
 }
 
 export function HeroWall() {
+  const wide = useMedia('(min-width: 1024px)');   // where hero-wall.css shows it: narrower, its 160 elements are not built
   return (
     <div className="hero-wall" aria-hidden="true">
-      {Array.from({ length: COLUMNS }, (_, c) => <Column key={c} apps={APPS.filter((_, i) => i % COLUMNS === c)} />)}
+      {wide && Array.from({ length: COLUMNS }, (_, c) => <Column key={c} apps={APPS.filter((_, i) => i % COLUMNS === c)} />)}
     </div>
   );
 }

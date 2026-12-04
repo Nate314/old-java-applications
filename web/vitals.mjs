@@ -5,7 +5,7 @@
 // up, the page and its service worker both) and 4x CPU. Per load it records FCP, LCP (and its element), CLS, total
 // blocking time from long tasks, the page's bytes and requests over the wire and, with -Tap <selector>, the INP of
 // one real mouse press at that element's centre. Each page loads -Runs times (3) and the median is printed.
-// Paired mode, -Before <site>: the same pages on a before build (served on -Port + 1) and the after build (-Site, on
+// Paired mode, -Before <site>: the same pages on a before build (served on -BeforePort, or -Port + 1 without it) and the after build (-Site, on
 // -Port), one load of each in turn (ABBA order, so a machine getting slower over the run counts against neither),
 // printed as before, after and the change. Each server gets one unmeasured load of each page first: serve.ps1's first
 // answers (PowerShell warming up) are slow enough to swing FCP by a second. Sound is off (--mute-audio, __shimSynth.noteOn stubbed, new AudioContexts
@@ -13,43 +13,23 @@
 // deleted afterwards, and the servers and Chrome are stopped by PID. Exits 1 when a page does not load.
 // Build first (mvn -f web/pom.xml package), then from the repo root:
 //   node web/vitals.mjs -Port 8275 -DebugPort 9475 -ProfileRoot C:\some\scratch -Pages index.html,Minesweeper/index.html   (no defaults for -Port, -DebugPort, -ProfileRoot)
-//   node web/vitals.mjs -Before C:\some\before\site -Site web/target/site -Pages story.html -Runs 5 ...
+//   node web/vitals.mjs -Before C:\some\before\site -Site web/target/site -BeforePort 8375 -Pages story.html -Runs 5 ...
 //   node web/vitals.mjs -Pages index.html -Tap "#gallery-filter" ...
 //   node web/vitals.mjs -Pages index.html -Budget lcp=1500,cls=0.1 ...   (exit 1 when a median is over its number)
-import { spawn, execSync } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { connect, devtools, discard, kill, launch, options, serve, sleep, stubs, workFolder } from './harness.mjs';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const opt = { Site: join(here, 'target/site'), Before: '', Pages: 'index.html', Runs: '3', Tap: '', Budget: '', Wait: '5000',
-  Port: '', DebugPort: '', ProfileRoot: '',
-  Chrome: join(process.env.ProgramFiles || 'C:\\Program Files', 'Google\\Chrome\\Application\\chrome.exe') };
-for (let i = 2; i < process.argv.length; i += 2) {
-  const k = process.argv[i].replace(/^-+/, '');
-  if (!(k in opt) || process.argv[i + 1] === undefined) { console.error('Usage: node web/vitals.mjs [-Site dir] [-Before dir] [-Pages a.html,b/index.html] [-Runs n] [-Tap selector] [-Budget lcp=ms,cls=n,...] [-Wait ms] -Port n -DebugPort n -ProfileRoot dir [-Chrome exe]'); process.exit(2); }
-  opt[k] = process.argv[i + 1];
-}
-// No defaults: two runs on one machine must never share a port or a Chrome profile folder.
-for (const k of ['Port', 'DebugPort', 'ProfileRoot']) if (!opt[k]) { console.error('Pass -' + k + ': -Port, -DebugPort and -ProfileRoot have no defaults.'); process.exit(2); }
+const opt = options('vitals', { Before: '', BeforePort: '', Pages: 'index.html', Runs: '3', Tap: '', Budget: '', Wait: '5000' },
+  '[-Before dir [-BeforePort n]] [-Pages a.html,b/index.html] [-Runs n] [-Tap selector] [-Budget lcp=ms,cls=n,...] [-Wait ms] ');
 const sites = (opt.Before ? [opt.Before, opt.Site] : [opt.Site]).map(d => resolve(d));
 for (const d of sites) if (!existsSync(join(d, 'index.html'))) { console.error('No built site in ' + d + '. Run: mvn -f web/pom.xml package'); process.exit(2); }
 const PAGES = opt.Pages.split(',').map(p => p.trim().replace(/^\//, '')).filter(Boolean), RUNS = Math.max(1, +opt.Runs);
-const PORT = +opt.Port, DEBUG = +opt.DebugPort, base = i => 'http://localhost:' + (PORT + sites.length - 1 - i) + '/';
-mkdirSync(opt.ProfileRoot, { recursive: true });
-// Its 8.3 short form, with backslashes: a long or forward-slash profile path makes Chrome's CacheStorage writes fail.
-const root = execSync('cmd /c for %I in ("' + resolve(opt.ProfileRoot) + '") do @echo %~sI', { encoding: 'utf8' }).trim();
-const work = join(root, 'vitals-' + PORT + '-' + Math.random().toString(36).slice(2, 8));
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const kill = p => { try { execSync('taskkill /PID ' + p.pid + ' /T /F', { stdio: 'ignore' }); } catch { } };
-
+const PORT = +opt.Port, DEBUG = +opt.DebugPort,
+  ports = opt.Before ? [opt.BeforePort ? +opt.BeforePort : PORT + 1, PORT] : [PORT], base = i => 'http://localhost:' + ports[i] + '/';   // -BeforePort: a caller with a port plan (PORT + 1 may be another run's)
+if (opt.BeforePort && !(opt.Before && ports[0] > 0 && ports[0] !== PORT)) { console.error('-BeforePort goes with -Before, and is a port other than -Port.'); process.exit(2); }
+const work = workFolder(opt, 'vitals');
 const servers = [];
-async function serve(i) {
-  const url = base(i);
-  servers.push(spawn('pwsh', ['-NoProfile', '-File', join(here, 'serve.ps1'), '-Port', url.split(':')[2].replace('/', ''), '-Root', sites[i]], { stdio: 'ignore' }));
-  for (let t = 0; t < 75; t++) { try { if ((await fetch(url + 'index.html')).ok) return; } catch { } await sleep(200); }
-  throw new Error('serve.ps1 did not answer at ' + url);
-}
 
 // Observers from the first byte, plus the silent and clipboard stubs every page check in web/ uses.
 const OBSERVE = `(function () {
@@ -61,14 +41,7 @@ const OBSERVE = `(function () {
   on('layout-shift', function (e) { if (!e.hadRecentInput) v.cls += e.value; });
   on('longtask', function (e) { if (!v.tapAt || e.startTime < v.tapAt) v.tbt += Math.max(0, e.duration - 50); });
   on('event', function (e) { if (e.interactionId && e.duration > v.inp) v.inp = e.duration; }, { durationThreshold: 16 });
-  var s; Object.defineProperty(window, '__shimSynth', { configurable: true, get: function () { return s; }, set: function (x) { if (x) x.noteOn = function () {}; s = x; } });
-  ['AudioContext', 'webkitAudioContext'].forEach(function (n) { var A = window[n]; if (!A) return;
-    window[n] = function (o) { var c = new A(o); c.suspend(); c.resume = function () { return Promise.resolve(); }; return c; }; window[n].prototype = A.prototype; });
-  var ok = function () { return Promise.resolve(); };
-  try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: ok, write: ok, readText: function () { return Promise.resolve(''); }, read: function () { return Promise.resolve([]); } } }); } catch (e) {}
-  document.execCommand = function () { return false; };
-  ['alert', 'confirm', 'prompt'].forEach(function (n) { window[n] = function () { return null; }; });
-})();`;
+})();` + stubs();
 const NET = { offline: false, latency: 150, downloadThroughput: 1.6e6 / 8, uploadThroughput: 750e3 / 8 };
 
 let chrome, ws, failed = 0;
@@ -87,27 +60,9 @@ for (const [k, v] of Object.entries(BUDGET)) if (!METRICS.some(m => m[0] === k) 
 const overBudget = (k, median) => k in BUDGET && !(median <= +BUDGET[k]);   // a page with no runs (NaN) is over too
 
 try {
-  mkdirSync(work, { recursive: true });
-  chrome = spawn(opt.Chrome, ['--headless=new', '--mute-audio', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars',
-    '--remote-debugging-port=' + DEBUG, '--user-data-dir=' + join(work, 'p'), 'about:blank'], { stdio: 'ignore' });
-  let ver;
-  for (let i = 0; i < 75 && !ver; i++) { await sleep(200); try { ver = await (await fetch('http://127.0.0.1:' + DEBUG + '/json/version')).json(); } catch { } }
-  if (!ver) throw new Error("Chrome's DevTools port " + DEBUG + ' did not answer');
-  ws = new WebSocket(ver.webSocketDebuggerUrl);
-  await new Promise((ok, no) => { ws.addEventListener('open', ok); ws.addEventListener('error', no); });
-  let nid = 0;
-  const waiting = new Map(), listeners = [];
-  ws.addEventListener('message', m => {
-    const msg = JSON.parse(m.data);
-    if (msg.id && waiting.has(msg.id)) { const w = waiting.get(msg.id); waiting.delete(msg.id); msg.error ? w.no(new Error(msg.error.message)) : w.ok(msg.result); }
-    else listeners.forEach(f => f(msg));
-  });
-  const send = (method, params = {}, sessionId) => new Promise((ok, no) => {
-    const id = ++nid;
-    waiting.set(id, { ok, no });
-    setTimeout(() => { if (waiting.delete(id)) no(new Error('timeout: ' + method)); }, 90000);
-    ws.send(JSON.stringify({ id, method, params, sessionId }));
-  });
+  chrome = launch(opt, work, ['--hide-scrollbars']);
+  let send, listeners;
+  ({ ws, send, listeners } = await connect((await devtools(DEBUG, 'version')).webSocketDebuggerUrl, 90000));
   // Every target that starts (the page, its service worker) gets the slow network before it runs.
   listeners.push(msg => {
     if (msg.method !== 'Target.attachedToTarget') return;
@@ -158,7 +113,7 @@ try {
     } finally { await send('Target.disposeBrowserContext', { browserContextId }).catch(() => { }); }
   }
 
-  for (let i = 0; i < sites.length; i++) await serve(i);
+  for (let i = 0; i < sites.length; i++) servers.push(await serve(ports[i], sites[i]));
   const t0 = Date.now();
   console.log('Phone 412x823 @2x, Slow 4G, 4x CPU, cold; ' + RUNS + ' run(s) per page' + (opt.Before ? ', before = ' + sites[0] + ', after = ' + sites[1] : ', ' + sites[0]));
   for (const path of PAGES) {
@@ -201,8 +156,6 @@ try {
   if (ws) ws.close();
   if (chrome) kill(chrome);
   servers.forEach(kill);
-  // Chrome can take a few seconds to let go of its profile after it is stopped.
-  for (let t = 0; t < 30 && existsSync(work); t++) { await sleep(500); try { rmSync(work, { recursive: true, force: true }); } catch { } }
-  if (existsSync(work)) console.warn('Could not remove ' + work);
+  await discard(work);
 }
 process.exit(failed ? 1 : 0);

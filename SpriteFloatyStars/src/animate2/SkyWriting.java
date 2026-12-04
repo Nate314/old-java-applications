@@ -16,7 +16,8 @@ import java.util.List;
  * Mode 7, Sky writing: the stars spell a message in a 5 x 7 pixel font, wrapped onto as many lines as make the
  * letters biggest. Every star has a place in one of the letters' dots and glides to it, so typing a letter sends
  * stars swooping into it, and a pull or a fling scatters them until they find their letters again. With no message
- * the stars spread out over the sky.
+ * the stars spread out over the sky. With Draw on, a drag lays a line across the sky, and the stars line up along
+ * the lines drawn in place of the message.
  */
 final class SkyWriting {
    static final int MAX_LENGTH = 40;
@@ -31,6 +32,18 @@ final class SkyWriting {
    private final File file;
    private String text = FIRST_MESSAGE;
    private boolean writing;
+   /** Draw is on: a drag on the field lays down a line instead of pulling the stars. */
+   private boolean drawing;
+   /** The lines drawn, each a run of points as shares of the field (0 to 1), so they keep their shape in a resized window. */
+   private final List<List<double[]>> strokes = new ArrayList<>();
+   /** Along a drawn line a place every this many px, and a new point once the pointer has gone as far. */
+   private static final double STROKE_STEP = 3.0;
+   /** No more points than this in all, so a long scribble stays quick to lay out. */
+   static final int MAX_POINTS = 3000;
+   private int points;
+   /** Goes up with every change to the lines, so the stars are given their places again. */
+   private int drawn;
+   private int laidDrawn = -1;
    /** Each star's place, by its center (NaN: no place in the message, so it goes to its spot in the sky). */
    private double[] placeX = new double[0];
    private double[] placeY = new double[0];
@@ -75,6 +88,8 @@ final class SkyWriting {
 
    /** Enter: the keyboard writes the message until Enter (or Esc) again, which keeps it. */
    void startWriting() {
+      this.drawing = false;
+      this.clearDrawing();
       this.writing = true;
    }
 
@@ -87,6 +102,59 @@ final class SkyWriting {
             // Could not save: the message lasts until the window closes.
          }
       }
+   }
+
+   boolean drawing() {
+      return this.drawing;
+   }
+
+   /** Draw: on, a drag draws a line for the stars; off, it pulls them again and the picture stays. */
+   void toggleDrawing() {
+      this.drawing = !this.drawing;
+   }
+
+   boolean hasDrawing() {
+      return !this.strokes.isEmpty();
+   }
+
+   /** A press with Draw on starts a line at (x, y); a press let go at once leaves a single knot of stars. */
+   void startStroke(double x, double y) {
+      this.strokes.add(new ArrayList<>());
+      this.addPoint(x, y);
+   }
+
+   /** The drag goes on to (x, y). */
+   void drawTo(double x, double y) {
+      if (this.strokes.isEmpty()) {
+         return;
+      }
+      List<double[]> stroke = this.strokes.get(this.strokes.size() - 1);
+      double[] last = stroke.get(stroke.size() - 1);
+      if (Math.hypot(x - last[0] * this.field.fieldWidth(), y - last[1] * this.field.fieldHeight()) >= STROKE_STEP) {
+         this.addPoint(x, y);
+      }
+   }
+
+   private void addPoint(double x, double y) {
+      if (this.points < MAX_POINTS) {
+         this.strokes.get(this.strokes.size() - 1).add(new double[]{x / Math.max(1, this.field.fieldWidth()), y / Math.max(1, this.field.fieldHeight())});
+         this.points++;
+         this.drawn++;
+      }
+   }
+
+   /** Undo: the last line drawn goes; with none left the stars go back to the message. */
+   void undo() {
+      if (!this.strokes.isEmpty()) {
+         this.points -= this.strokes.remove(this.strokes.size() - 1).size();
+         this.drawn++;
+      }
+   }
+
+   private void clearDrawing() {
+      this.strokes.clear();
+      this.points = 0;
+      this.drawn++;
    }
 
    /** A key typed while writing: a letter the font has goes on the end, Backspace takes the last one off. */
@@ -160,9 +228,10 @@ final class SkyWriting {
       int width = this.field.fieldWidth();
       int height = this.field.fieldHeight();
       int stars = this.field.starCount;
-      if (this.text.equals(this.laidOut) && width == this.laidWidth && height == this.laidHeight && stars == this.laidStars) {
+      if (this.text.equals(this.laidOut) && width == this.laidWidth && height == this.laidHeight && stars == this.laidStars && this.drawn == this.laidDrawn) {
          return;
       }
+      this.laidDrawn = this.drawn;
       this.laidOut = this.text;
       this.laidWidth = width;
       this.laidHeight = height;
@@ -191,6 +260,25 @@ final class SkyWriting {
       double top = (0.88 * height - (lines.size() * 9 - 2) * this.dot) / 2.0;
       this.left = width;
       this.right = 0;
+      if (this.hasDrawing()) {
+         // A drawing takes the message's place: a place every few px along each line, as thick as a letter's stroke.
+         this.dot = Math.max(8.0, Math.min(width, height) / 45.0);
+         for (List<double[]> stroke : this.strokes) {
+            double[] from = null;
+            for (double[] share : stroke) {
+               double[] to = {share[0] * width, share[1] * height};
+               int pieces = from == null ? 1 : Math.max(1, (int)(Math.hypot(to[0] - from[0], to[1] - from[1]) / STROKE_STEP));
+               for (int piece = 1; piece <= pieces; piece++) {
+                  double x = from == null ? to[0] : from[0] + (to[0] - from[0]) * piece / pieces;
+                  dots.add(new double[]{x, from == null ? to[1] : from[1] + (to[1] - from[1]) * piece / pieces});
+                  this.left = Math.min(this.left, x);
+                  this.right = Math.max(this.right, x);
+               }
+               from = to;
+            }
+         }
+         lines = Arrays.asList(); // no letters under the drawing
+      }
       for (int row = 0; row < lines.size(); row++) {
          String line = lines.get(row);
          double lineLeft = (width - Math.max(0, line.trim().length() * 6 - 1) * this.dot) / 2.0;

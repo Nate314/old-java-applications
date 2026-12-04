@@ -9,7 +9,8 @@ import { H, draw } from './model';
 const total = APPS.length;
 const take = H.take;
 
-function installed() {
+/** Opened from its own icon, in a window of its own. */
+export function installed() {
   return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 }
 function showInstall() {
@@ -31,7 +32,7 @@ function shell(bundle: string[]) {
   const files = ['./', 'index.html', 'history.txt', 'manifest.webmanifest', 'icons/icon.svg',
                  'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'apps.json', 'assets/files.json'];
   files.push(...bundle);
-  files.push('story.html', 'play.html', 'StockChecker/stockCheck.csv', 'agents-timeline.svg', 'continued-timeline.svg', 'third-timeline.svg');   // the story page and what it shows
+  files.push('story.html', 'play.html', 'StockChecker/stockCheck.csv', 'agents-timeline.svg', 'continued-timeline.svg', 'third-timeline.svg', 'fourth-timeline.svg', 'history-all.txt');   // the story page and what it shows
   files.push('compare.html');   // Then and now side by side (its frames are play.html)
   APPS.forEach(a => files.push(a.shot, webp(a.shot), webp(a.shot, true)));
   return files.map(abs);
@@ -40,7 +41,8 @@ type Page = { page: string; program: string; own: string[] };
 // An app with a Then page (its first restored version, one tap away on its page) is saved with it, and with the
 // README that page reads its known quirks from (then-and-now.tsx).
 function pagesOf(id: string): Page[] {
-  const pages: Page[] = [{ page: 'index.html', program: 'classes.js', own: [] }];
+  // with its own manifest and icon, which its page links (runtime/install.tsx): it installs by itself
+  const pages: Page[] = [{ page: 'index.html', program: 'classes.js', own: ['manifest.webmanifest', '../icons/apps/' + id + '.svg'] }];
   if (APPS.find(a => a.id === id)?.then) pages.push({ page: 'then.html', program: 'then.js', own: ['then-source/README.md'] });
   return pages;
 }

@@ -87,11 +87,17 @@ final class ShortcutBoard extends JPanel {
 
    /** Pocket: the 3x3 pad of bigger keys and a smaller monitor, about 380 px wide instead of about 860. */
    final boolean pocket;
+   /**
+    * Lap: the pocket pad for a phone on its side, about 780 px wide and 256 tall instead of 378 by 414: the storyboard
+    * stands between the pad and the monitor, not over them.
+    */
+   final boolean lap;
    private final Slot[][] layout;
    private final int unit;
    private final int head;
    private final int stepsY;
    /** The storyboard: where its frames start, how many go on a row, and how wide each is. */
+   private final int stripX;
    private final int stripY;
    private final int cols;
    private final int frameW;
@@ -136,26 +142,35 @@ final class ShortcutBoard extends JPanel {
     */
    ShortcutBoard(Consumer<Shortcut> onPick, Consumer<Shortcut> onPress, IntConsumer onRemove, Consumer<List<Step>> onReady,
       boolean pocket, JComponent count) {
+      this(onPick, onPress, onRemove, onReady, pocket, false, count);
+   }
+
+   ShortcutBoard(Consumer<Shortcut> onPick, Consumer<Shortcut> onPress, IntConsumer onRemove, Consumer<List<Step>> onReady,
+      boolean pocket, boolean lap, JComponent count) {
+      pocket |= lap;
       this.pocket = pocket;
+      this.lap = lap;
       this.onRemove = onRemove;
       this.onReady = onReady;
       this.count = count;
       this.add(count);   // first, so it has the keyboard when the window opens
       this.layout = pocket ? POCKET : LAYOUT;
       this.unit = pocket ? 56 : 48;
-      this.stepsY = pocket ? 86 : 56;   // pocket: what it does gets its own lines under the chips
+      this.stepsY = lap ? 52 : pocket ? 86 : 56;   // pocket: what it does gets its own lines under the chips
       this.stripY = this.stepsY + 22;
       this.cols = pocket ? 4 : WindowsEWindow.MAX_STEPS;
       int rows = (WindowsEWindow.MAX_STEPS + this.cols - 1) / this.cols;
-      this.head = this.stripY + rows * (StepPill.HEIGHT + ROW_GAP) + 4;
+      this.head = lap ? this.stepsY + 4 : this.stripY + rows * (StepPill.HEIGHT + ROW_GAP) + 4;
       this.deckW = 2 * PAD + (pocket ? 30 : 125) * this.unit / 10;   // 3 keys, or 12.5
       this.screenW = pocket ? 144 : 192;
       this.screenH = pocket ? 90 : 120;
-      this.monitorX = MARGIN + this.deckW + (pocket ? 12 : 16);
+      this.stripX = lap ? MARGIN + this.deckW + 14 : MARGIN + 2;
+      int lapFrameW = 85;
+      this.monitorX = lap ? this.stripX + this.cols * (lapFrameW + FRAME_GAP) - FRAME_GAP + 14 : MARGIN + this.deckW + (pocket ? 12 : 16);
       this.monitorW = this.screenW + 2 * BEZEL;
       this.setLayout(null);
       int width = this.monitorX + this.monitorW + MARGIN;
-      this.frameW = (width - 2 * (MARGIN + 2) - (this.cols - 1) * FRAME_GAP) / this.cols;
+      this.frameW = lap ? lapFrameW : (width - 2 * (MARGIN + 2) - (this.cols - 1) * FRAME_GAP) / this.cols;
       this.setPreferredSize(new Dimension(width,
          this.head + 2 * PAD + this.layout.length * this.unit + MARGIN));
       this.release.setRepeats(false);
@@ -223,7 +238,7 @@ final class ShortcutBoard extends JPanel {
 
    /** Where step i's frame goes on the storyboard. */
    java.awt.Rectangle frame(int i) {
-      int x = MARGIN + 2 + (i % this.cols) * (this.frameW + FRAME_GAP);
+      int x = this.stripX + (i % this.cols) * (this.frameW + FRAME_GAP);
       int y = this.stripY + (i / this.cols) * (StepPill.HEIGHT + ROW_GAP);
       return new java.awt.Rectangle(x, y, this.frameW, StepPill.HEIGHT);
    }
@@ -436,7 +451,7 @@ final class ShortcutBoard extends JPanel {
       g.setColor(MUTED);
       g.setFont(new Font("SansSerif", Font.PLAIN, 12));
       String does = head.combo() + " " + head.does + ".";
-      if (this.pocket) {   // under the keys, the width of the window, in up to two lines
+      if (this.pocket && !this.lap) {   // under the keys, the width of the window, in up to two lines
          List<String> lines = wrap(does, g.getFontMetrics(), this.getWidth() - 2 * MARGIN - 4, 2);
          for (int i = 0; i < lines.size(); i++) {
             g.drawString(lines.get(i), MARGIN + 2, y + 50 + 14 * i);
@@ -445,7 +460,8 @@ final class ShortcutBoard extends JPanel {
          g.drawString(does, x, y + 31);
       }
 
-      String right = this.running ? (this.dry ? "Preview " : "Pressing ") + this.done + " of " + this.total : "Double-click a key, or type E 5 Enter";
+      String right = this.running ? (this.dry ? "Preview " : "Pressing ") + this.done + " of " + this.total
+         : this.lap ? "" : "Double-click a key, or type E 5 Enter";   // a phone has no keys to type on
       g.setFont(new Font("SansSerif", this.running ? Font.BOLD : Font.PLAIN, this.running ? 14 : 11));
       g.setColor(this.running ? KeyCap.ACCENT : MUTED);
       FontMetrics fm = g.getFontMetrics();
@@ -460,7 +476,7 @@ final class ShortcutBoard extends JPanel {
     * for the room left. Over it, what the list is for, or how many steps it has.
     */
    private void paintSteps(Graphics2D g) {
-      int x = MARGIN + 2;
+      int x = this.stripX;
       int y = this.stepsY;
       g.setColor(MUTED);
       g.setFont(new Font("SansSerif", Font.BOLD, 11));

@@ -1,6 +1,8 @@
 package tankgame;
 
 import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Insets;
 import java.awt.Toolkit;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
@@ -22,16 +24,25 @@ public class Main extends JFrame
     {
         this.setDefaultCloseOperation(EXIT_ON_CLOSE);
         // 500 px wide, or the screen's width if that is narrower (a phone held upright, in the browser).
-        int width = Math.min(500, Toolkit.getDefaultToolkit().getScreenSize().width);
-        this.setSize(width, 500);
+        Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
+        int width = Math.min(500, screen.width);
+        // A phone held upright (in the browser, most of all as an app of its own): the field takes the screen's height,
+        // up to 2.2 times its width, and the tanks start at the bottom and the top (Arena.upright).
+        boolean upright = width < 500 && width >= Arena.UPRIGHT_WIDTH && screen.height >= Arena.UPRIGHT_HEIGHT;
+        // In the browser a window knows its edges before it shows; this never happens on a desktop's screen.
+        Insets edges = getInsets();
+        int height = upright ? Math.min(screen.height, width * 11 / 5) : 500 - edges.top - edges.bottom;
+        // The upright field is the whole screen, so the window's edges hang past it (the site fits the field to the screen).
+        this.setSize(width + (upright ? edges.left + edges.right : 0), height + edges.top + edges.bottom);
+        int[][] starts = Arena.starts(width, height);
         this.setTitle("TankGame");
         // Red also follows the mouse or a finger on the field (PointerControls).
         PointerControls pointer = new PointerControls(new KeyControls(this, KeyEvent.VK_W, KeyEvent.VK_A,
                         KeyEvent.VK_S, KeyEvent.VK_D, KeyEvent.VK_Q));
-        Tank red = new Tank("Red", new Color(214, 58, 46), pointer, 100, 250, 90);
+        Tank red = new Tank("Red", new Color(214, 58, 46), pointer, starts[0][0], starts[0][1], starts[0][2]);
         pointer.drive(red);
         Tank green = new Tank("Green", new Color(66, 170, 64), new KeyControls(this, KeyEvent.VK_UP, KeyEvent.VK_LEFT,
-                        KeyEvent.VK_DOWN, KeyEvent.VK_RIGHT, KeyEvent.VK_M), width - 120, 250, 270);
+                        KeyEvent.VK_DOWN, KeyEvent.VK_RIGHT, KeyEvent.VK_M), starts[1][0], starts[1][1], starts[1][2]);
         // Read after the window exists: in the browser, saved files are restored once the first window is made.
         Record record = Record.load(RECORD_FILE);
         Battle battle = new Battle(red, green, new ComputerControls(new Random()), record);

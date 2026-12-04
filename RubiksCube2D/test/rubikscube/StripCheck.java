@@ -19,7 +19,7 @@ public class StripCheck {
    private static CubeFrame frame;
 
    public static void main(String[] args) throws Exception {
-      for (int[] screen : new int[][]{{1920, 1080}, {360, 640}, {412, 800}, {900, 560}, {1366, 650}}) {
+      for (int[] screen : new int[][]{{1920, 1080}, {360, 640}, {412, 800}, {900, 560}, {1366, 650}, {800, 366}}) {
          SwingUtilities.invokeAndWait(() -> frame = new CubeFrame(new Dimension(screen[0], screen[1])));
          String name = screen[0] + "x" + screen[1];
          CubeView3D view = viewOf();

@@ -156,7 +156,7 @@ export function Story() {
                 Then and now, game controllers, screen readers, instant replay, the computer playing the games, and much more app work.
               </li>
             </ol>
-            <p>The numbers on the right are counted from the repo's own history, the same one the home page's What's new reads.</p>
+            <p>The numbers on the right are counted from the repo's own history: every commit of every pull request, not only the one commit each run became in the end. Press an app to list each change made to it.</p>
           </div>
           <ChainShow />
         </section>
@@ -306,6 +306,94 @@ export function Story() {
             <p className="caption">
               {"All on Claude Opus 5.5, November 21 to 23, 2026 (UTC), with a 50 minute pause for review after round 50. The breakdown is in "}
               <a href="https://github.com/Nate314/old-java-applications/blob/master/HISTORY.md#the-third-run-138-to-173">HISTORY.md</a>
+              .
+            </p>
+          </div>
+        </section>
+        <section className="chapter" id="own" aria-labelledby="h-own">
+          <div className="words">
+            <p className="kicker">Chapter 8</p>
+            <h2 id="h-own">Apps of their own</h2>
+            <p>
+              Until December 2026 the site installed as one app, the arcade. One more pull request let each of the 20 be installed by itself, from its own page, with the browser's Install or Add to Home Screen.
+            </p>
+            <p>
+              Each has its own icon: the arcade's purple tile and magenta monitor, with a sign for the app on the screen where the arcade has its coffee cup.
+            </p>
+            <p>
+              An installed app opens with no page around it. The program fills the window, lays itself out for a phone on a phone, and starts again in its other layout when the window is turned or resized between phone and desktop width. Once played, it starts with no connection.
+            </p>
+          </div>
+          <div className="show">
+            <div className="panel">
+              <div className="panel-head"><strong>Twenty icons</strong><span>one for each app</span></div>
+              <div className="icons20" aria-label="The icon of each of the 20 apps">
+                {APPS.map(a => (
+                  <a key={a.id} href={a.id + '/index.html'}>
+                    <img src={'icons/apps/' + a.id + '.svg'} width="64" height="64" alt="" loading="lazy" />
+                    {a.name}
+                  </a>
+                ))}
+              </div>
+            </div>
+            <p className="caption">
+              {"Open an app's own page and use the browser's Install (Add to Home Screen on a phone). The arcade still installs from the home page. More in "}
+              <a href="https://github.com/Nate314/old-java-applications/blob/master/HISTORY.md#apps-of-their-own">HISTORY.md</a>
+              .
+            </p>
+          </div>
+        </section>
+        <section className="chapter" id="fourth" aria-labelledby="h-fourth">
+          <div className="words">
+            <p className="kicker">Chapter 9</p>
+            <h2 id="h-fourth">The fourth run</h2>
+            <p>
+              Then the chain went on from there, this time on Claude Fable 5.2: first 21 more attempts, then 29 more to make an even 50, numbered 501 to 550. They became pull requests #177 to #184: seven rounds in which seven agents built at once, each in a lane of its own, and an integrator merged, tested and opened one pull request per round, and then one last attempt by itself.
+            </p>
+            <p>
+              The account's usage limit stopped the run three times: once just after an integrator had merged its seven branches, and twice with all seven builders mid-work. Each time the work went on from where it had stopped. Of the 43 hours from the first attempt to the last, some agent was working for about 11.5.
+            </p>
+            <ol className="phases">
+              <li>
+                <b>The apps on a phone</b>
+                a tall battlefield for Tank Game, a number pad for Number Guess, layouts that fill a phone's screen for Dino Game, Clock, Minesweeper, Stock Checker, the Rubik's Cube and more, savers to swipe through, and a dock of finger-wide keys for Windows.
+              </li>
+              <li>
+                <b>An installed app's own window</b>
+                a launch screen, a Menu tab on a strip of its own, the arcade opening on its 20 icons, a turned phone no longer ending a game, one Start again question that stands beside or under the app, and a screen that stays on while an app is moving.
+              </li>
+              <li>
+                <b>The pages</b>
+                the home gallery as a shelf of picture cards, a Quick look at any app from its card, and a title card that makes one pitch and then its points.
+              </li>
+              <li>
+                <b>The platform and the tests</b>
+                an installed app answered from the device first and moved to a newer build on the first launch after it, a press no longer lost just after a window is hidden, and thirteen checks of a built site behind one command.
+              </li>
+            </ol>
+          </div>
+          <div className="show">
+            <div className="panel">
+              <div className="panel-head"><strong>Who worked when</strong><a href="fourth-timeline.svg">Full size</a></div>
+              <a className="timeline" href="fourth-timeline.svg">
+                <img src="fourth-timeline.svg" width="1200" height="730" loading="lazy" alt="Timeline from December 2 to 4, 2026: seven rounds of seven builders and an integrator and one last attempt, five stretches with no agent working (three after the usage limit was reached), and the output tokens of each round, all on Claude Fable 5.2" />
+              </a>
+            </div>
+            <div className="panel" style={{ marginTop: "14px" }}>
+              <div className="panel-head"><strong>Tokens</strong><span>from the session's transcripts</span></div>
+              <ul className="usage">
+                <li><span>Agents (50 builders, 8 integrators)</span><b>2,426,883 output</b></li>
+                <li><span>Agents, all tokens incl. cache reads</span><b>397,115,376</b></li>
+                <li><span>Orchestrator</span><b>107,796 output</b></li>
+                <li><span>Orchestrator, all tokens incl. cache reads</span><b>20,557,465</b></li>
+                <li><span>Tool calls by the agents</span><b>4,152</b></li>
+                <li><span>From the first attempt to the last</span><b>about 43.2 hours</b></li>
+                <li><span>With some agent working</span><b>about 11.5 hours</b></li>
+              </ul>
+            </div>
+            <p className="caption">
+              {"All on Claude Fable 5.2, December 2 to 4, 2026 (UTC). Nothing in this run was seen on a real phone or in a really installed app. The breakdown is in "}
+              <a href="https://github.com/Nate314/old-java-applications/blob/master/HISTORY.md#the-fourth-run-177-to-184">HISTORY.md</a>
               .
             </p>
           </div>

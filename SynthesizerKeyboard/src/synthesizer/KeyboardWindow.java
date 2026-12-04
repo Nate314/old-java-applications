@@ -1,6 +1,7 @@
 package synthesizer;
 
 import java.awt.BorderLayout;
+import java.awt.Insets;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
 import java.awt.event.KeyEvent;
@@ -125,14 +126,28 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
    private int[] backingChords;
    private int[] backingNotes = new int[0];
    private int backingChord = -1;
+   /** A screen narrower or shorter than these is a phone's (upright or on its side), which the window fills. */
+   private static final int PHONE_WIDTH = 600;
+   private static final int PHONE_HEIGHT = 500;
+   /** A filled screen at least this tall has room for the looper's lanes as it is. */
+   private static final int ROOMY_HEIGHT = 640;
+   /** Whether the window fills a tall screen, so the looper's lanes open inside it and it does not grow for them. */
+   private boolean roomy;
 
    /** {@code friendCode} is the code of a tune a friend sent (null for none); {@code page} as in the field. */
    public KeyboardWindow(String page, String friendCode) {
       this.page = page;
       int screenWidth = (int)Toolkit.getDefaultToolkit().getScreenSize().getWidth();
       int screenHeight = (int)Toolkit.getDefaultToolkit().getScreenSize().getHeight();
-      // The space over the keys (falling notes in a lesson, your notes rising outside one) has room of its own.
-      this.setSize(screenWidth * 3 / 4, Math.max(screenHeight / 2, 340) + PianoPanel.FALL + RangeStrip.HEIGHT);
+      if (screenWidth < PHONE_WIDTH || screenHeight < PHONE_HEIGHT) {
+         // A phone, upright or on its side: the keyboard is the whole screen, as an instrument is, its keys from edge to edge.
+         Insets frame = this.getInsets();
+         this.setSize(screenWidth + frame.left + frame.right, screenHeight + frame.top + frame.bottom);
+         this.roomy = screenHeight >= ROOMY_HEIGHT;
+      } else {
+         // The space over the keys (falling notes in a lesson, your notes rising outside one) has room of its own.
+         this.setSize(screenWidth * 3 / 4, Math.max(screenHeight / 2, 340) + PianoPanel.FALL + RangeStrip.HEIGHT);
+      }
       this.setDefaultCloseOperation(3);
       this.addKeyListener(this);
       this.getContentPane().setLayout(new BorderLayout());
@@ -215,6 +230,8 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
                window.toggleMic();
             } else if (window.bar.chordsAt(event.getX(), event.getY())) {
                window.toggleChords();
+            } else if (window.bar.lessonChipAt(event.getX(), event.getY()) >= 0) {
+               window.lessonButton(window.bar.lessonChipAt(event.getX(), event.getY()));
             } else if (window.looping) {
                window.loopButton(window.bar.loopChipAt(event.getX(), event.getY()));
             } else if (window.recorder != null) {
@@ -304,12 +321,13 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
       this.startSong(-1);
       this.clearArmed = false;
       this.bar.setLooper(this.looper);
-      if (!this.looping) {
+      if (!this.looping && !this.roomy) {
          // The lanes take the rising notes' place and some more room, so the keys keep their size.
          this.setSize(this.getWidth(), this.getHeight() + LoopView.HEIGHT - PianoPanel.FALL);
       }
       this.looping = true;
-      this.piano.setRising(false);
+      // On a tall filled screen the keys keep their shape under the lanes, and the notes played still rise over them.
+      this.piano.setRising(this.roomy);
       this.loopView.setLooper(this.looper);
       this.bar.setNotice(this.looper.loop().layers().isEmpty() ? null : "Your loop is back: P plays it");
    }
@@ -317,7 +335,7 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
    /** Stops the loop and goes back to the songs; the loop is kept for next time. */
    private void stopLooper() {
       this.looper.stop();
-      if (this.looping) {
+      if (this.looping && !this.roomy) {
          this.setSize(this.getWidth(), this.getHeight() - LoopView.HEIGHT + PianoPanel.FALL);
       }
       this.looping = false;
@@ -647,6 +665,20 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
       }
       this.newBest = false;
       this.refresh();
+   }
+
+   /** A lesson's button in the strip (see LessonBar.lessonChipAt): what L, R, T, Space and 0 do, for a mouse or a finger. */
+   private void lessonButton(int chip) {
+      boolean done = this.lesson.finished();
+      if (chip == 2) {
+         this.startSong(-1);
+      } else if (chip == 0 && !done) {
+         this.listen();
+      } else if (chip == 1 && done && this.lesson.song().id() == null) {
+         this.startRecording();
+      } else {
+         this.startSong(chip == 1 && done ? (this.songIndex() + 1) % this.menu().length : this.songIndex());
+      }
    }
 
    private int songIndex() {

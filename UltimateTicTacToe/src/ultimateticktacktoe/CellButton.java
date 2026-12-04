@@ -47,8 +47,10 @@ public final class CellButton extends JButton implements ActionListener {
    static final String[] PLACES = {"top left", "top", "top right", "left", "middle", "right", "bottom left", "bottom", "bottom right"};
 
    private final GameFrame game;
-   private final int boardIndex;
+   private int boardIndex;
    private final int cellIndex;
+   /** A cell of the close-up (see GameFrame): it shows and plays a cell of whichever board the close-up is on. */
+   private boolean closeUp;
 
    public CellButton(GameFrame game, int boardIndex, int cellIndex) {
       this.game = game;
@@ -77,6 +79,13 @@ public final class CellButton extends JButton implements ActionListener {
             CellButton.this.keyPressed(event);
          }
       });
+   }
+
+   /** Makes this a cell of the close-up, on that board. The keyboard keeps to the whole board's cells. */
+   void closeUp(int board) {
+      this.closeUp = true;
+      this.boardIndex = board;
+      this.setFocusable(false);
    }
 
    /** The cell as board * 9 + cell, the way GameState numbers moves. */
@@ -233,13 +242,17 @@ public final class CellButton extends JButton implements ActionListener {
 
       // Board-wide shapes, in the board's coordinates.
       g.translate(-bx, -by);
-      float boardStroke = Math.max(2f, bw / 40f);
+      float boardStroke = Math.max(2f, bw / (this.closeUp ? 70f : 40f));   // the close-up's outline is no thicker than it needs
       boolean[] targets = this.game.previewTargets();
       long pulseAt = this.game.pulseAt;
       if (playable && now >= pulseAt) {
          // The boards the next move may go on, outlined in the color of the side to move once the trail delivers them; thicker for a moment as it lands or a click is refused.
          double pulse = pulseAt == 0 ? 0 : 1 - progress(now, pulseAt, PULSE_MS);
          this.outline(g, bw, bh, withAlpha(state.xTurn ? X_COLOR : O_COLOR, (int) (220 + 35 * pulse)), boardStroke * (float) (1 + 1.5 * pulse));
+      }
+      if (playable && !this.closeUp && state.activeBoard < 0 && this.game.closeUpBoard() == this.boardIndex) {
+         // Any open board may be played: the one the close-up shows has a white outline inside its own.
+         this.outline(g, bw, bh, withAlpha(Color.WHITE, 210), boardStroke * 0.75f, boardStroke * 1.5f);
       }
       if (targets != null && targets[this.boardIndex]) {
          // Where the previewed move would send the opponent: outlined in their color, inside the first outline.
@@ -271,8 +284,10 @@ public final class CellButton extends JButton implements ActionListener {
          }
       }
       g.translate(bx, by);
-      this.paintGameLines(g, now);
-      this.paintTrail(g, now, w, h);
+      if (!this.closeUp) {   // the grid's own lines and the trail belong to the whole board
+         this.paintGameLines(g, now);
+         this.paintTrail(g, now, w, h);
+      }
 
       if (this.game.cursorMove() == this.move()) {
          // The keyboard cursor (the browser also rings the focused cell).

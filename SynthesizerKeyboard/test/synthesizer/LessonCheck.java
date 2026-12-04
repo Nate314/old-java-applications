@@ -23,7 +23,37 @@ public final class LessonCheck {
       checkSoundButton();
       checkFinder();
       checkRange();
+      checkPhone();
       System.out.println("LessonCheck: all checks passed");
+   }
+
+   /** On a phone the window is the screen: an upright one gets a tall space of notes over keys kept in shape, and a lesson has buttons a finger can reach. */
+   private static void checkPhone() {
+      PianoPanel piano = new PianoPanel();
+      // Upright, 390 px wide: white keys 48 px wide and six times as long, the notes over them.
+      piano.setSize(390, 670);
+      assert piano.keysTop() == 670 - 6 * 48 : "an upright phone's keys are six widths long, got a top of " + piano.keysTop();
+      assert piano.keyAt(20, 381) == -1 && piano.keyAt(20, 382) == 0 : "the keys start under the tall space";
+      // The taller space shows more beats at the scale of 120 px: a two-beat note is still 53 px.
+      assert piano.barHeight(new long[]{4, 1000, 0}, 1840) == 53 : "a tall space keeps the notes' scale";
+      // On its side, 260 px left for the piano: the keys keep three fifths.
+      piano.setSize(800, 260);
+      assert piano.keysTop() == 104 && piano.keyAt(50, 104) == 0 : "a short panel keeps three fifths for its keys";
+
+      LessonBar bar = new LessonBar(SongRecords.load(new File("no-such-records.txt")));
+      bar.setSize(390, LessonBar.HEIGHT);
+      assert bar.lessonChipAt(380, 60) == -1 : "free play has no lesson buttons";
+      Lesson lesson = new Lesson(Song.ALL[0]);
+      bar.show(lesson, -1, false);
+      // Narrow: three buttons of 54 px end 10 px from the right edge.
+      int left = 390 - 10 - 3 * 54;
+      assert bar.lessonChipAt(left + 5, 60) == 0 && bar.lessonChipAt(left + 60, 60) == 1 && bar.lessonChipAt(left + 150, 60) == 2 : "Listen, Restart, Songs";
+      assert bar.lessonChipAt(left - 3, 60) == -1 && bar.lessonChipAt(left + 5, 20) == -1 && bar.lessonChipAt(385, 60) == -1 : "off the buttons";
+      assert bar.chipAt(left + 5, 60) == -1 : "the song chips are away during a lesson";
+      // The notes coming up stop short of the buttons: the strip's background shows in the gap before them.
+      assert (paint(bar).getRGB(left - 3, 60) & 0xffffff) == 0x20232e : "notes stop before the lesson's buttons";
+      bar.setSize(900, LessonBar.HEIGHT);
+      assert bar.lessonChipAt(900 - 10 - 3 * 78 + 5, 60) == 0 && bar.lessonChipAt(900 - 12, 60) == 2 : "wide: three buttons of 78 px";
    }
 
    /** The range strip: the arrows at its ends, a press on the small keys centres the octave frame there, clamped to the reach. */

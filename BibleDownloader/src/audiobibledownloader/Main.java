@@ -24,9 +24,9 @@ public class Main extends JFrame {
       // Read after the window exists, so the browser build has put the saved file back.
       Shelf shelf = Shelf.load(new File(System.getProperty("user.home"), ".bibledownloader.txt"));
       ReaderPanel reader = new ReaderPanel(shelf);
-      // A phone-sized screen gets a window that fits it, with one page at a time.
+      // A phone-sized screen gets a window that fills it, with one page at a time.
       Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
-      reader.setPreferredSize(new Dimension(Math.max(340, Math.min(900, screen.width - 24)), Math.max(540, Math.min(600, screen.height - 60))));
+      reader.setPreferredSize(ReaderPanel.sizeFor(screen.width, screen.height));
       this.add(reader);
       this.pack();
       this.setLocationRelativeTo(null);

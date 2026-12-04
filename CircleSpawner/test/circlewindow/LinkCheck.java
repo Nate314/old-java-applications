@@ -16,7 +16,7 @@ public final class LinkCheck {
       assert Link.parse("https://x.example/CircleSpawner/?shape=" + word + "&v=2").word.equals("IT'S 9:05?")
          : "read from a whole link, up to the next parameter";
 
-      DrawPad pad = new DrawPad(() -> { });
+      DrawPad pad = new DrawPad(t -> java.awt.Color.BLUE, () -> { });
       pad.smile();
       pad.addFrame();
       String code = Link.code(Shapes.DRAW, "Rainbow", "", pad.text());
@@ -25,10 +25,19 @@ public final class LinkCheck {
       Link drawing = Link.parse(code);
       assert drawing.drawing.equals(pad.text()) : "every frame comes back cell for cell";
 
+      // A frame with paints is longer (3 bits a cell); the frames without stay as short as before.
+      String paints = "#234567" + ".".repeat(13) + ("/" + ".".repeat(20)).repeat(18) + "/" + ".".repeat(19) + "7";
+      pad.setText(pad.text() + "|" + paints);
+      String painted = Link.code(Shapes.DRAW, "Blue", "", pad.text());
+      assert painted.length() == 2 + 3 * 67 + 1 + 200 + 3 : "three plain frames and a painted one: " + painted.length();
+      assert painted.matches("DB[A-Za-z0-9_.~-]+") && painted.startsWith(code.substring(2), 2)
+         : "the plain frames are sent as before: " + painted;
+      assert Link.parse(painted).drawing.equals(pad.text()) : "every paint comes back";
+
       assert Link.parse("") == null && Link.parse("XR") == null && Link.parse("CX") == null : "not a shape";
       assert Link.parse("WR") == null : "a word with no letters is not sent";
       assert Link.parse("DR!!") == null : "a drawing with characters it never uses is not one";
-      assert Link.parse("DR").drawing.equals(new DrawPad(() -> { }).text()) : "an empty drawing is one empty frame";
+      assert Link.parse("DR").drawing.equals(new DrawPad(t -> java.awt.Color.BLUE, () -> { }).text()) : "an empty drawing is one empty frame";
       System.out.println("LinkCheck passed");
    }
 }

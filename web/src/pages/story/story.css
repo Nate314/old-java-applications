@@ -5,8 +5,8 @@ body { font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
 .story-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap;
              padding: 8px 16px; background: var(--card-bg); border-bottom: 1px solid var(--card-border); font-size: 14px; }
 .story-top .home { font-weight: 700; text-decoration: none; color: inherit; white-space: nowrap; }
-.story-top nav { display: flex; gap: 4px; flex-wrap: wrap; margin-left: auto; }
-.story-top nav a { padding: 2px 10px; border-radius: 999px; text-decoration: none; color: inherit; opacity: 0.75; white-space: nowrap; }
+.story-top nav { display: flex; gap: 0; flex-wrap: wrap; margin-left: auto; }
+.story-top nav a { padding: 2px 4px; font-size: 13px; border-radius: 999px; text-decoration: none; color: inherit; opacity: 0.75; white-space: nowrap; }
 .story-top nav a[aria-current="true"] { background: var(--accent); color: var(--accent-ink, #fff); opacity: 1; }
 .story-top .bar { position: absolute; left: 0; bottom: -1px; height: 2px; width: 100%; background: var(--accent);
                   transform-origin: 0 50%; transform: scaleX(0); }
@@ -57,6 +57,9 @@ section.chapter { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0,
 .apps20 a:hover { border-color: var(--accent); }
 .apps20 img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 4px; background: var(--desk); }
 .apps20 .from { opacity: 0.65; }
+.icons20 { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 12px 8px; padding: 14px 10px; }
+.icons20 a { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; line-height: 1.25; text-align: center; color: inherit; text-decoration: none; }
+.icons20 a:hover { text-decoration: underline; }
 .apps20 h3 { grid-column: 1 / -1; margin: 8px 0 0; font-size: 13px; }
 
 /* 2. the recovery: the decompiled class renamed in place */
@@ -81,15 +84,20 @@ section.chapter { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0,
 select { font: inherit; font-size: 13px; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--card-border);
          background: var(--card-bg); color: inherit; max-width: 100%; }
 
-/* 4. the chain: counted from history.txt */
+/* 4. the chain: counted from history-all.txt and history.txt */
 .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
 .tile { padding: 12px 14px; border: 1px solid var(--card-border); border-radius: 10px; background: var(--card-bg); }
 .tile b { display: block; font-size: clamp(24px, 4vw, 34px); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .tile span { font-size: 13px; opacity: 0.7; }
 .bars { margin: 0; padding: 6px 0; list-style: none; }
-.bars li a { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) 2.5em; align-items: center; gap: 10px; padding: 4px 12px;
-             color: inherit; text-decoration: none; font-size: 13px; }
-.bars li a:hover, .bars li a:focus-visible { background: rgba(127, 127, 127, 0.1); outline: none; }
+.bars li button { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) 2.5em; align-items: center; gap: 10px; padding: 4px 12px;
+                  width: 100%; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.bars li button:hover, .bars li button:focus-visible, .bars li button[aria-expanded="true"] { background: rgba(127, 127, 127, 0.1); outline: none; }
+.bars li button:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.changes { padding: 6px 12px 10px; font-size: 13px; border-bottom: 1px solid var(--card-border); }
+.changes ol { margin: 6px 0 0; padding: 0; list-style: none; max-height: 260px; overflow: auto; }
+.changes li { padding: 3px 0; line-height: 1.4; overflow-wrap: anywhere; }
+.changes time { display: inline-block; min-width: 6.5em; opacity: 0.7; font-variant-numeric: tabular-nums; }
 .bars .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bars .track { height: 10px; }
 .bars .fill { display: block; height: 100%; width: 0; border-radius: 0 4px 4px 0; background: var(--accent); transition: width 0.8s cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -99,7 +107,7 @@ select { font: inherit; font-size: 13px; padding: 2px 6px; border-radius: 6px; b
 .phases li::before { content: ""; position: absolute; left: -7px; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
 .phases b { display: block; }
 
-/* 5. the run in numbers, 6. the continued run and 7. the third run: the timeline graphics (agents-timeline.svg, continued-timeline.svg, third-timeline.svg, dark in every skin) */
+/* 5. the run in numbers, 6. the continued run, 7. the third run and 9. the fourth run: the timeline graphics (agents-timeline.svg, continued-timeline.svg, third-timeline.svg, fourth-timeline.svg, dark in every skin) */
 .timeline { display: block; background: #12162a; }
 .timeline img { display: block; width: 100%; height: auto; }
 .usage { margin: 0; padding: 0; list-style: none; font-size: 14px; }
@@ -126,7 +134,7 @@ select { font: inherit; font-size: 13px; padding: 2px 6px; border-radius: 6px; b
   .story-top nav { display: none; }
   .tiles { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .tiles .tile:last-child { grid-column: 1 / -1; }
-  .bars li a { grid-template-columns: 7.5em minmax(0, 1fr) 2.2em; }
+  .bars li button { grid-template-columns: 7.5em minmax(0, 1fr) 2.2em; }
 }
 @media (prefers-reduced-motion: reduce) {
   .bars .fill, .code .id { transition: none; }

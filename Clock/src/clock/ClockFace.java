@@ -29,6 +29,8 @@ final class ClockFace implements Tab {
    private int knobX;
    private int knobY;
    private int knobRadius;
+   /** Whether the last paint had room for the dial and the figures at once. */
+   private boolean both;
 
    ClockFace(Main clock) {
       this.clock = clock;
@@ -45,7 +47,8 @@ final class ClockFace implements Tab {
          return "Space or click: snooze 9 min   A or Stop: stop until tomorrow";
       }
       ClockState state = this.clock.state;
-      return (state.analog ? "Drag knob: alarm   Click: digital" : "Up/Down: alarm   Click: " + (state.flip ? "analog" : "flip clock"))
+      return (this.both ? "Drag knob: alarm   Click: " + (state.flip ? "LED clock" : "flip clock")
+            : state.analog ? "Drag knob: alarm   Click: digital" : "Up/Down: alarm   Click: " + (state.flip ? "analog" : "flip clock"))
             + "   Right click: 12/24 h   B: chimes";
    }
 
@@ -60,12 +63,25 @@ final class ClockFace implements Tab {
       // Ringing, the clock shakes on its feet like a bell-topped alarm clock, unless the browser page asks for less motion.
       int shake = alarm.isRinging() && !Boolean.TRUE.equals(Toolkit.getDefaultToolkit().getDesktopProperty("oldjava.reducedMotion")) ? (int)Math.round(Math.sin(now / 18.0) * Math.max(2, margin * 0.8)) : 0;
       g2.translate(shake, 0);
-      if (this.clock.state.analog) {
+      // With room for two faces (a phone, upright or on its side) the dial keeps a square at the top or left and the
+      // figures have the rest, so the time reads both ways at once.
+      Rectangle dial = dialBox(area);
+      this.both = dial != area;
+      Rectangle figures = !this.both ? new Rectangle(area.x, area.y + boxHeight, area.width, area.height - boxHeight)
+            : dial.width < area.width ? new Rectangle(area.x + dial.width, area.y + boxHeight, area.width - dial.width, area.height - boxHeight)
+            : new Rectangle(area.x, area.y + dial.height, area.width, area.height - dial.height);
+      String alarmLine = alarm.isOn() && !this.both ? this.alarmWhen(alarm, now) : null;
+      if (this.both && this.clock.state.flip) {
+         this.flip.paint(g2, figures, this.clock, null, now);
+      } else if (this.both) {
+         this.digital.paint(g2, figures, this.clock, null, now);
+      }
+      if (this.both || this.clock.state.analog) {
          g2.setStroke(new BasicStroke((float)margin));
-         int diameter = Math.min(area.width, area.height) - (margin << 1);
+         int diameter = Math.min(dial.width, dial.height) - (margin << 1);
          int radius = diameter / 2;
-         int left = area.x + (area.width - diameter) / 2;
-         int top = area.y + (area.height - diameter) / 2;
+         int left = dial.x + (dial.width - diameter) / 2;
+         int top = dial.y + (dial.height - diameter) / 2;
          int centerX = left + radius;
          int centerY = top + radius;
          double seconds = this.clock.seconds + this.clock.milliseconds / 1000.0;
@@ -120,17 +136,25 @@ final class ClockFace implements Tab {
          g2.fillOval(centerX - cap, centerY - cap, cap * 2, cap * 2);
          Ui.glass(g2, centerX, centerY, radius);
       } else if (this.clock.state.flip) {
-         this.flip.paint(g2, new Rectangle(area.x, area.y + boxHeight, area.width, area.height - boxHeight), this.clock,
-               alarm.isOn() ? this.alarmWhen(alarm, now) : null, now);
+         this.flip.paint(g2, figures, this.clock, alarmLine, now);
       } else {
-         this.digital.paint(g2, new Rectangle(area.x, area.y + boxHeight, area.width, area.height - boxHeight), this.clock,
-               alarm.isOn() ? this.alarmWhen(alarm, now) : null, now);
+         this.digital.paint(g2, figures, this.clock, alarmLine, now);
       }
       g2.translate(-shake, 0);
       Ui.button(g2, this.chimesBox, this.clock.state.chimes ? "Chimes on" : "Chimes off", this.clock.state.chimes);
       Ui.button(g2, this.alarmBox, alarm.isRinging() ? "Stop"
             : alarm.isOn() ? "Alarm " + Ui.wallTime(Alarm.next(alarm.minute(), now), this.clock.state.twentyFour) : "Alarm off",
             alarm.isOn());
+   }
+
+   /**
+    * The dial's square in the tab's area: the area itself in the square window, or the top (or left) of an area at
+    * least half as long again as it is wide (or tall), which leaves room for the figures beside the dial.
+    */
+   static Rectangle dialBox(Rectangle area) {
+      return area.height * 2 >= area.width * 3 ? new Rectangle(area.x, area.y, area.width, area.width)
+            : area.width * 2 >= area.height * 3 ? new Rectangle(area.x, area.y, area.height, area.height)
+            : area;
    }
 
    /** The alarm hand with its knob (brass when set, grey when not) and, under the middle, when it rings. */
@@ -265,6 +289,10 @@ final class ClockFace implements Tab {
          }
       } else if (this.rightPressed) {
          this.clock.state.twentyFour = !this.clock.state.twentyFour;
+      } else if (this.both) {
+         // The dial stays: the click changes the figures beside it, LED or flip clock.
+         this.clock.state.flip = !this.clock.state.flip;
+         this.clock.state.analog = false;
       } else {
          ClockState state = this.clock.state;
          state.flip = !state.analog && !state.flip;

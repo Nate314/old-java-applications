@@ -9,6 +9,7 @@
 // The site's runtime (src/runtime/main.ts) is one more entry, assets/boot.js: a module the home page, the app pages
 // and their Then pages load from their head, sharing assets/react.js with the pages. Its head script
 // (src/runtime/early.ts, the skin before first paint) is inlined in those pages where <EarlyScript /> stands.
+// Each app also gets a manifest of its own (<App>/manifest.webmanifest, appManifest below).
 // It also writes apps.json (src/shared/apps.json, which the pages import) for boot.js on the app pages,
 // assets/files.json, every file the build wrote besides the HTML (and the preview clips), for the home page's Save all for offline, and the
 // service worker (src/sw/sw.ts) as sw.js, a plain script at the site root. What the runtime adds to a page once it is
@@ -27,7 +28,7 @@ import type { OutputBundle, OutputChunk } from 'rollup';
 import { ROUTES, type Route } from '../src/routes';
 import { loaderScript } from '../src/pages/notfound/loader';
 import { appPage, thenPage } from '../src/pages/app/AppPage';
-import { APPS } from '../src/shared/catalog';
+import { APPS, type App } from '../src/shared/catalog';
 import { WITH_THEN, pick } from '../src/pages/compare/Intro';
 import { Compare, renderFor } from '../src/pages/compare/Compare';
 
@@ -107,6 +108,24 @@ function thenReadme(id: string): string {
   if (!commit) throw new Error('web/then/pom.xml has no then.commit: update thenReadme in vite/pages.ts');
   return execFileSync('git', ['show', commit[1] + ':' + id + '/README.md'], { cwd: root, encoding: 'utf8' });
 }
+
+/**
+ * An app's own manifest (<App>/manifest.webmanifest, which boot.js links on the app's page), so each app installs as an
+ * app of its own beside the arcade: its folder is its scope, its icon is web/icons.mjs's, and it opens filling its
+ * window with no page around it (?embed&full). The site's one service worker (sw.js, whose scope holds every app's)
+ * keeps its page, so it starts with no connection once it has been played. No "id": a browser resolves one against the
+ * site's origin, not the manifest, so './' named every app (and the arcade) as one and only one could be installed.
+ * Without it the id is start_url, which is the app's own.
+ */
+const appManifest = (app: App) => JSON.stringify({
+  name: app.name, short_name: app.name, description: app.hint, start_url: './index.html?embed&full', scope: './',
+  display: 'standalone', background_color: '#170a2e', theme_color: '#170a2e',
+  icons: [
+    { src: '../icons/apps/' + app.id + '-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+    { src: '../icons/apps/' + app.id + '-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    { src: '../icons/apps/' + app.id + '.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+  ],
+}, null, 2) + '\n';
 
 const htmlId = (r: Route) => resolve(root, r.file);
 const inputName = (r: Route) => r.file.replace(/\.html$/, '').replace(/^404$/, 'notfound');
@@ -212,6 +231,7 @@ export function pages(): Plugin {
         .replace('"../assets/news.js"', () => '"../' + chunk('news') + '"');
       this.emitFile({ type: 'asset', fileName: 'apps.json', source: readFileSync(resolve(root, 'src/shared/apps.json')) });
       for (const app of APPS) this.emitFile({ type: 'asset', fileName: app.id + '/index.html', source: await withEarly(paintedEarly(named(appPage(app)))) });
+      for (const app of APPS) this.emitFile({ type: 'asset', fileName: app.id + '/manifest.webmanifest', source: appManifest(app) });
       for (const app of APPS.filter(a => a.then)) this.emitFile({ type: 'asset', fileName: app.id + '/then.html', source: await withEarly(paintedEarly(named(thenPage(app, thenReadme(app.id))))) });
       const files = [...new Set(Object.keys(bundle).concat(Object.keys(skins)))].filter(name => name.startsWith('assets/')).sort();
       // sw.js lists this build's files, so it changes with every build (the browser then installs it) and knows which to keep.

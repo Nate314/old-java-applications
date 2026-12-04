@@ -49,6 +49,11 @@ public class Main extends JFrame {
 			// A phone held upright (in the browser): as wide and tall as the screen, so the tabs stack their parts
 			// at full size instead of the whole window being shrunk to half.
 			this.setSize(Math.max(340, screen.width), Math.max(640, screen.height));
+		} else if (screen.height < Look.SHORT + 20) {
+			// A phone held on its side: the whole screen too, where the 780 x 600 window was shrunk to fit its height.
+			// The frame goes round the screen (the browser shows none), so the tabs have all of its height.
+			java.awt.Insets frame = this.getInsets();
+			this.setSize(screen.width + frame.left + frame.right, Math.max(330, screen.height) + frame.top + frame.bottom);
 		} else {
 			this.setSize(780, 600);
 		}

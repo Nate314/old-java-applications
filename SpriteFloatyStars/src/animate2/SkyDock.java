@@ -11,7 +11,7 @@ import java.util.List;
 
 /**
  * The row of buttons along the bottom of a stars' window: the sky's name between a previous and a next arrow, then
- * Trails, Music, Burst, Write (in Sky writing) and Help. Each one presses the key it is named by, so a finger or a
+ * Trails, Music, Burst, Write and Draw (in Sky writing; Undo for Write while drawing) and Help. Each one presses the key it is named by, so a finger or a
  * mouse reaches everything the keyboard does. The keys show on the buttons in a wide window, for the keyboard.
  */
 final class SkyDock {
@@ -51,7 +51,7 @@ final class SkyDock {
    }
 
    /** The buttons for a field of this size, in this state, laid out in rows from the bottom up, centred. */
-   static List<Chip> layout(FontMetrics metrics, int width, int height, int mode, boolean trails, boolean music, boolean writing, boolean help) {
+   static List<Chip> layout(FontMetrics metrics, int width, int height, int mode, boolean trails, boolean music, boolean writing, boolean drawing, boolean help) {
       boolean keys = width >= NARROW;
       List<Chip> chips = new ArrayList<>();
       chips.add(chip(metrics, KeyEvent.VK_LEFT, "\u25C0", "", false));
@@ -60,7 +60,11 @@ final class SkyDock {
       chips.add(chip(metrics, KeyEvent.VK_S, "Music", keys ? "S" : "", music));
       chips.add(chip(metrics, KeyEvent.VK_SPACE, "Burst", keys ? "Space" : "", false));
       if (mode == StarField.SKY_WRITING) {
-         chips.add(chip(metrics, KeyEvent.VK_ENTER, writing ? "Done" : "Write", keys ? "Enter" : "", writing));
+         // While drawing, Undo stands where Write does, so a phone keeps two rows.
+         chips.add(drawing
+            ? chip(metrics, KeyEvent.VK_Z, "Undo", keys ? "Z" : "", false)
+            : chip(metrics, KeyEvent.VK_ENTER, writing ? "Done" : "Write", keys ? "Enter" : "", writing));
+         chips.add(chip(metrics, KeyEvent.VK_D, "Draw", keys ? "D" : "", drawing));
       }
       chips.add(chip(metrics, KeyEvent.VK_H, "Help", keys ? "H" : "", help));
       // Fill rows left to right (the sky's arrow stays with its name), then centre each row; the last row sits at the bottom.

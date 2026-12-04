@@ -14,7 +14,8 @@ function TourSteps() {
   const t = H.tour;
   return (
     <ol className="tour-steps" id="tour-steps">
-      {TOUR.map(([id], i) => {
+      {/* Built with the tour's first stop, not with the page (later.ts). */}
+      {(t.on || t.rendered) && TOUR.map(([id], i) => {
         const label = 'Stop ' + (i + 1) + ': ' + app(id).name;
         return (
           <li key={id}>
