@@ -1,7 +1,7 @@
 // Runs every check of a built site with one command and prints one summary, with Node's built-ins only. A round's
 // integrator used to run eleven commands from memory, each with its own ports and options: wiring.mjs, checks.ps1,
 // smoke.ps1, offline.mjs, installs.mjs, ownmenu.mjs, appgrid.mjs, launch.mjs, recording.mjs, turn.ps1 and awake.ps1.
-// This runs them in that order, one at a time, so all of them use the one -Port, -DebugPort and -ProfileRoot (each
+// (Round 92 added press.mjs after launch.mjs.) This runs them in that order, one at a time, so all of them use the one -Port, -DebugPort and -ProfileRoot (each
 // check stops its own server and Chrome by PID before the next starts). Each check's whole output goes to
 // <ProfileRoot>/all-logs/<name>.log; the screen gets one PASS or FAIL line per check with its time, and under a FAIL
 // the check's own FAIL lines. A check passes when it exits 0. Exits 1 when any check failed.
@@ -23,7 +23,7 @@ const browser = ['-Site', resolve(opt.Site), '-Port', opt.Port, '-DebugPort', op
 const node = (name, args = browser) => [name, process.execPath, [join(here, name + '.mjs'), ...args]];
 const pwsh = (name, args = browser) => [name, 'pwsh', ['-NoProfile', '-File', join(here, name + '.ps1'), ...args]];
 const CHECKS = [node('wiring', []), pwsh('checks', ['-Out', join(root, 'checks')]), pwsh('smoke'), node('offline'), node('installs'),
-  node('ownmenu'), node('appgrid'), node('launch'), node('recording'), pwsh('turn'), pwsh('awake')];
+  node('ownmenu'), node('appgrid'), node('launch'), node('press'), node('recording'), pwsh('turn'), pwsh('awake')];
 
 const names = CHECKS.map(c => c[0]), list = s => s.split(',').map(x => x.trim()).filter(Boolean);
 const only = list(opt.Only), skip = list(opt.Skip);

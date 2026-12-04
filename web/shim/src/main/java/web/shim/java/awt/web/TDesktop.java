@@ -37,6 +37,9 @@ public final class TDesktop {
 
     private static TComponent pressTarget;
     private static int pressButton;
+    /** Where the browser's click belongs when the press went through a component that does not listen (see under). */
+    private static JSObject pressThrough;
+    private static JSObject foundThrough;
     private static JSObject lastPointer; // the latest press or move, where a release the browser never sent is placed
     private static TComponent hoverTarget;
     private static TComponent dragWindow;
@@ -290,7 +293,8 @@ public final class TDesktop {
 
     private static void onPress(JSObject e, JSObject node) {
         lastPointer = e;
-        TComponent c = lookup(node);
+        TComponent c = under(node, e);
+        pressThrough = foundThrough;
         if (c == null || Js.targetIsWindowControl(e)) {
             return;
         }
@@ -338,9 +342,15 @@ public final class TDesktop {
             return;
         }
         post(target, TMouseEvent.MOUSE_RELEASED, e);
-        TComponent under = lookup(node);
+        TComponent under = under(node, e);
         if (click && under != null && mouseTarget(under, false) == target) {
             post(target, TMouseEvent.MOUSE_CLICKED, e);
+            if (pressThrough != null) {
+                // The browser sends its click to what lay on top, so a button under it is clicked here instead.
+                // shortcut: a drop-down list or a scroll under such a layer still waits for it to go, forward those if an app needs them.
+                Js.click(pressThrough);
+                swallowClick = true;
+            }
         }
     }
 
@@ -352,7 +362,7 @@ public final class TDesktop {
                     dragStartY + (int) ((Js.clientY(e) - dragMouseY) / scale));
             return;
         }
-        TComponent c = lookup(node);
+        TComponent c = under(node, e);
         setHover(c == null ? null : mouseTarget(c, false), e);
         if (pressTarget != null && Js.buttons(e) != 0) {
             if (pressTarget.hasMouseMotionListeners()) {
@@ -397,7 +407,7 @@ public final class TDesktop {
         lastTapX = x;
         lastTapY = y;
         longPressed = false;
-        TComponent c = lookup(Js.target(e));
+        TComponent c = under(Js.target(e), e);
         setHover(mouseTarget(c, false), e);
         onPress(e, Js.target(e));
         TComponent target = pressTarget;
@@ -488,6 +498,43 @@ public final class TDesktop {
         if (target != null) {
             post(target, TMouseEvent.MOUSE_ENTERED, e);
         }
+    }
+
+    private static boolean hears(TComponent c) {
+        return c.hasMouseListeners() || c.hasMouseMotionListeners() || c.acceptsFocus();
+    }
+
+    /**
+     * The component a mouse event over node is for. As in Swing (Container.getMouseEventTarget), a component that
+     * listens for no mouse events is not there for the mouse: the event is for what is drawn under it at that point,
+     * a sibling's tree before its own parent (NathaNOS's outline layer lies over its whole desktop while a window
+     * flies). A window or an internal frame lets nothing through, and with nothing listening the event stays put.
+     */
+    private static TComponent under(JSObject node, JSObject e) {
+        TComponent c = lookup(node);
+        foundThrough = null;
+        if (c == null || hears(c) || c instanceof TWindow || c instanceof TJInternalFrame) {
+            return c;
+        }
+        JSObject stack = Js.elementsAt(e);
+        boolean below = false; // an event made by a script may not be where its target is: start from the target
+        for (int i = 0, n = Js.length(stack); i < n; i++) {
+            TComponent d = lookup(Js.at(stack, i));
+            if (d == c) {
+                below = true;
+            } else if (below) {
+                if (d != null && hears(d)) {
+                    if (!(d instanceof TContainer && ((TContainer) d).isAncestorOf(c))) { // the browser's own click bubbles to an ancestor, but not to this
+                        foundThrough = Js.at(stack, i);
+                    }
+                    return d;
+                }
+                if (d == null || d instanceof TWindow || d instanceof TJInternalFrame) {
+                    break;
+                }
+            }
+        }
+        return c;
     }
 
     /** Swing delivers mouse events to the deepest component that listens for them. */
