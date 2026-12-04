@@ -61,7 +61,8 @@ final class TaskList {
    TaskList(Main desktop) {
       this.desktop = desktop;
       Toolkit.getDefaultToolkit().addAWTEventListener(event -> {
-         if (event.getID() == WindowEvent.WINDOW_OPENED && event.getSource() instanceof Frame && event.getSource() != desktop) {
+         if (event.getID() == WindowEvent.WINDOW_OPENED && event.getSource() instanceof Frame && event.getSource() != desktop
+            && !(desktop != null && desktop.launcherWindow.owns(event.getSource()))) {
             Frame frame = (Frame)event.getSource();
             this.windows.add(frame);
             // Borderless windows (ScreenSaver, CircleSpawner's slices) are not app windows a taskbar would list.
@@ -120,6 +121,14 @@ final class TaskList {
          this.desktop.zoom.fly(this.launchingFrom, task.window.getBounds(), null);
          this.launchingFrom = null;
       }
+      this.changed();
+   }
+
+   /** Tells the taskbar at once that a window opened, hid or came back (it also looks twice a second). */
+   private void changed() {
+      if (this.desktop != null && this.desktop.launcherWindow != null) {
+         this.desktop.launcherWindow.refresh();
+      }
    }
 
    /** What a taskbar button does: brings back a minimized window, minimizes the active one, or brings one to the front. */
@@ -137,6 +146,7 @@ final class TaskList {
       task.minimized = true;
       task.window.setVisible(false);
       this.desktop.zoom.fly(task.window.getBounds(), button, null);
+      this.changed();
    }
 
    void restore(Task task, Rectangle button) {
@@ -145,6 +155,7 @@ final class TaskList {
             task.minimized = false;
             task.window.setVisible(true);
             task.activate();
+            this.changed();
          }
       });
    }

@@ -34,6 +34,8 @@ public class LauncherWindow extends JInternalFrame {
    private final List<TaskList.Task> shown = new ArrayList<>();
    private final List<FlatButton> taskButtons = new ArrayList<>();
    private final TrayClock clock = new TrayClock();
+   /** On a phone-sized screen, carries the taskbar under an app window that covers it; null on a bigger screen. */
+   private final PocketBar pocket;
 
    public LauncherWindow(Main screen, TaskList tasks) {
       super("Launcher", false, false, false);
@@ -48,10 +50,16 @@ public class LauncherWindow extends JInternalFrame {
       this.add(this.panel);
       this.panel.setBackground(BAR);
       this.panel.setLayout(null);
+      this.pocket = PocketBar.fits(screen.getWidth(), screen.getHeight()) ? new PocketBar(this, this.panel, screen) : null;
 
       FlatButton start = new FlatButton(
          new ImageIcon("assets/NathaNOS.png").getImage(), "NathaNOS", "MENU", new Color(0, 120, 215), new Color(0, 150, 255), null,
          () -> {
+            if (this.pocket != null && this.pocket.docked()) {
+               // Under an app the button is the way home: the desktop first, its menu on the next press.
+               this.showDesktop();
+               return;
+            }
             screen.desktopMenu.hideMenu();
             screen.calendar.hideMenu();
             screen.iconTip.hideTip();
@@ -71,8 +79,11 @@ public class LauncherWindow extends JInternalFrame {
    }
 
    /** Follows windows opening and closing, which window is active, and the time. */
-   private void refresh() {
+   void refresh() {
       List<TaskList.Task> showing = this.tasks.showing();
+      if (this.pocket != null) {
+         this.pocket.follow(showing);
+      }
       if (!showing.equals(this.shown)) {
          this.shown.clear();
          this.shown.addAll(showing);
@@ -103,6 +114,11 @@ public class LauncherWindow extends JInternalFrame {
       this.panel.repaint();
    }
 
+   /** True for the window the taskbar rides in on a phone-sized screen, which is no app's. */
+   boolean owns(Object window) {
+      return this.pocket != null && this.pocket.owns(window);
+   }
+
    /** Where taskbar button i is on the desktop, for the outlines a minimized window flies into. */
    private Rectangle buttonBounds(int i) {
       return Zoom.on(this.taskButtons.get(i), this.screen.desktopPane);
@@ -111,9 +127,11 @@ public class LauncherWindow extends JInternalFrame {
    /** Minimizes every window to its button, or, when they are all minimized already, brings them all back. */
    private void showDesktop() {
       this.refresh();
-      boolean restore = this.tasks.allMinimized(this.shown);
-      for (int i = 0; i < this.shown.size(); i++) {
-         TaskList.Task task = this.shown.get(i);
+      // A copy: minimizing a window makes the taskbar look again, mid-loop.
+      List<TaskList.Task> shown = new ArrayList<>(this.shown);
+      boolean restore = this.tasks.allMinimized(shown);
+      for (int i = 0; i < shown.size(); i++) {
+         TaskList.Task task = shown.get(i);
          if (restore) {
             this.tasks.restore(task, this.buttonBounds(i));
          } else if (!task.minimized) {
