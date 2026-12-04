@@ -8,21 +8,40 @@ import java.util.HashMap;
 import java.util.List;
 
 /**
- * Self-check for the desk's two layouts (wide, and narrow for a phone held upright): every button showing lies inside
- * the desk and no two overlap, with the market open and at the close, and the desk paints in both. Run with java -ea.
+ * Self-check for the desk's layouts (wide, narrow for a phone held upright, low for a phone on its side, the last two
+ * at several screen sizes): every button showing lies inside the desk and no two overlap, with the market open and at
+ * the close, and the desk paints in each; and a slide along the chart reads it where a tap puts an order line. Run
+ * with java -ea. With a folder as its argument it also saves a picture of each desk there.
  */
 public class LayoutCheck {
-   public static void main(String[] args) throws Exception {
-      for (boolean narrow : new boolean[] {false, true}) {
+   public static void main(String[] args) {
+      try {
+         run(args);
+      } catch (Throwable e) {
+         // The desks' timers would keep a failed check running for good.
+         e.printStackTrace();
+         System.exit(1);
+      }
+   }
+
+   private static void run(String[] args) throws Exception {
+      out = args.length > 0 ? new File(args[0]) : null;
+      check(DeskPanel.sizeFor(1280, 800, 36).equals(new java.awt.Dimension(720, 440)), "a desktop screen keeps the 720 x 440 desk");
+      check(DeskPanel.sizeFor(390, 776, 36).equals(new java.awt.Dimension(390, 740)), "an upright phone's desk is its screen under the ticker bar");
+      check(DeskPanel.sizeFor(360, 640, 36).equals(new java.awt.Dimension(360, 680)), "a short upright screen keeps the 680 px desk");
+      check(DeskPanel.sizeFor(800, 366, 36).equals(new java.awt.Dimension(800, 330)), "a phone on its side: its screen under the ticker bar");
+      check(DeskPanel.sizeFor(640, 300, 36).equals(new java.awt.Dimension(720, 300)), "a small screen on its side keeps a 720 x 300 desk");
+      for (int[] size : new int[][] {{720, 440}, {360, 680}, {390, 740}, {430, 860}, {800, 330}, {720, 300}, {932, 394}}) {
+         boolean narrow = size[0] < DeskPanel.NARROW;
          File file = File.createTempFile("stockchecker-layout", ".txt");
          file.deleteOnExit();
          Desk desk = Desk.load(file, Arrays.asList("CRM", "LMT", "TSN", "NFLX", "SWK"), new HashMap<>());
          desk.setSpeed(Desk.PAUSED);
-         DeskPanel panel = new DeskPanel(desk, narrow);
-         String name = narrow ? "narrow" : "wide";
+         DeskPanel panel = new DeskPanel(desk, size[0], size[1]);
+         String name = (narrow ? "narrow " : size[1] < 440 ? "low " : "wide ") + size[0] + "x" + size[1];
          int width = panel.getPreferredSize().width;
          int height = panel.getPreferredSize().height;
-         check(width == (narrow ? 360 : 720) && height == (narrow ? 680 : 440), name + " desk size");
+         check(width == size[0] && height == size[1], name + " desk size");
          desk.buy("CRM", 10);
          desk.market.minute = 200;
          paintAndCheck(panel, name + ", open", width, height, 14);
@@ -38,12 +57,31 @@ public class LayoutCheck {
             panel.animate();
          }
          check(panel.flying() == 0 && panel.shownCash() == desk.portfolio.cash, name + ": the trade landed and the cash settled");
+         // A finger sliding along the chart reads it; only a press lifted where it landed puts an order line.
+         int x = narrow ? 60 : 320;
+         int y = narrow ? 122 : 100;
+         panel.press(x, y);
+         panel.release(x + 40, y + 2);
+         check(desk.orders.isEmpty(), name + ": a slide along the chart puts no order line");
+         panel.press(x, y);
+         panel.release(x + 2, y - 1);
+         check(desk.orders.size() == 1, name + ": a tap on the chart puts an order line");
+         paintAndCheck(panel, name + ", order line", width, height, 14);
+         // The Race tab, then the standings at the close, then back to the Chart tab for the results.
+         int raceX = narrow ? width - 33 : size[1] < 440 ? width - 127 : 685;
+         int tabY = narrow ? 93 : 71;
+         panel.press(raceX, tabY);
+         paintAndCheck(panel, name + ", race", width, height, 12);
          desk.market.minute = Market.CLOSE;
+         paintAndCheck(panel, name + ", standings", width, height, 8);
+         panel.press(raceX - 92, tabY);
          paintAndCheck(panel, name + ", closed", width, height, 8);
       }
       System.out.println("LayoutCheck passed.");
       System.exit(0);
    }
+
+   private static File out;
 
    private static void paintAndCheck(DeskPanel panel, String what, int width, int height, int expected) {
       List<Rectangle> shown = panel.shownButtons();
@@ -58,6 +96,13 @@ public class LayoutCheck {
       panel.setSize(width, height);
       BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
       panel.paint(image.createGraphics());
+      if (out != null) {
+         try {
+            javax.imageio.ImageIO.write(image, "png", new File(out, what.replaceAll("[, ]+", "-") + ".png"));
+         } catch (java.io.IOException e) {
+            throw new AssertionError(e);
+         }
+      }
    }
 
    private static void check(boolean ok, String what) {

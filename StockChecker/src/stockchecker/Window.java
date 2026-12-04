@@ -2,6 +2,7 @@ package stockchecker;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Dimension;
 import java.awt.Toolkit;
 import java.io.File;
 import java.io.FileWriter;
@@ -41,26 +42,27 @@ public class Window extends JFrame {
          stocks = DEFAULT_STOCKS;
       }
       this.desk = Desk.load(new File(System.getProperty("user.home"), ".stockchecker-desk.txt"), split(stocks), firstPrices());
-      // A phone held upright (in the browser): the desk in one column at full size instead of shrunk to half.
-      boolean narrow = Toolkit.getDefaultToolkit().getScreenSize().width < DeskPanel.NARROW;
-      this.deskPanel = new DeskPanel(this.desk, narrow);
-
+      // A phone (in the browser) gets a desk the size of its screen, upright or on its side, instead of one shrunk to fit.
+      Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
       JLabel label = new JLabel("Tickers:");
       label.setForeground(Color.WHITE);
-      this.tickers.setColumns(narrow ? 11 : 34);
-      this.tickers.setText(String.join(", ", this.desk.watch()));
-      this.tickers.addActionListener(event -> this.applyTickers());
+      this.tickers.setColumns(screen.width < DeskPanel.NARROW ? 11 : 34);
       JButton watch = new JButton("Watch");
-      watch.addActionListener(event -> this.applyTickers());
       JButton color = new JButton("COLOR!");
-      color.addActionListener(event -> {
-         this.deskPanel.recolor();
-         this.top.setBackground(this.deskPanel.background().darker());
-      });
       this.top.add(label);
       this.top.add(this.tickers);
       this.top.add(watch);
       this.top.add(color);
+      // The desk takes the screen under the ticker bar, so the bar is measured first.
+      Dimension size = DeskPanel.sizeFor(screen.width, screen.height, this.top.getPreferredSize().height);
+      this.deskPanel = new DeskPanel(this.desk, size.width, size.height);
+      this.tickers.setText(String.join(", ", this.desk.watch()));
+      this.tickers.addActionListener(event -> this.applyTickers());
+      watch.addActionListener(event -> this.applyTickers());
+      color.addActionListener(event -> {
+         this.deskPanel.recolor();
+         this.top.setBackground(this.deskPanel.background().darker());
+      });
       this.top.setBackground(this.deskPanel.background().darker());
       this.add(this.top, BorderLayout.NORTH);
       this.add(this.deskPanel, BorderLayout.CENTER);

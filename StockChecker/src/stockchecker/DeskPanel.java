@@ -95,6 +95,11 @@ final class DeskPanel extends JPanel {
    private final List<Rectangle> marks = new ArrayList<>();
    private double plotLow;
    private double plotSpan;
+   /** Where the chart was pressed, until the lift; and how far (px) a press may wander and still be a click, not a slide. */
+   private java.awt.Point pressed;
+   /** Whether this press has wandered: it is reading the chart, so no order line is previewed or put. */
+   private boolean slid;
+   private static final int SLIDE = 6;
 
    /** A trade on its way from its button (or the chart, for an order line) to the stock's row: "+10 CRM". */
    private static final class Flight {
@@ -132,6 +137,8 @@ final class DeskPanel extends JPanel {
     * width, the trade buttons in two rows of three under it, then the watch list, all at full size instead of shrunk.
     */
    private final boolean narrow;
+   /** Low (a phone on its side): the wide desk at the screen's own size, the trade buttons in a column at its right edge. */
+   private final boolean low;
    private final int width;
    private final int height;
    private final int header;
@@ -139,23 +146,59 @@ final class DeskPanel extends JPanel {
    private final Rectangle card;
    /** The results card at the closing bell (and the standings): the chart card and the trade buttons' room. */
    private final Rectangle closeCard;
+   /** The room at the foot of the results card that Next day and Start over take. */
+   private final int closeFoot;
    private final Rectangle watchBox;
    /** The baseline of the first of the two lines under the chart card. */
    private final int positionY;
    /** The baseline of the headline; the ticker tape and the note about the prices are under it. */
    private final int newsY;
 
+   /**
+    * The desk's size on a screen of {@code screenW} x {@code screenH} whose top {@code top} px the ticker bar takes: a
+    * phone's whole screen, upright (at least 360 x 680) or on its side (at least 720 x 300, at most 960 wide), and 720 x 440 anywhere
+    * that has the room for it.
+    */
+   static Dimension sizeFor(int screenW, int screenH, int top) {
+      int room = screenH - top;
+      if (screenW < NARROW) {
+         return new Dimension(Math.max(360, screenW), Math.max(680, room));
+      }
+      return room < 440 ? new Dimension(Math.max(720, Math.min(960, screenW)), Math.max(300, room)) : new Dimension(720, 440);
+   }
+
    DeskPanel(Desk desk, boolean narrow) {
+      this(desk, narrow ? 360 : 720, narrow ? 680 : 440);
+   }
+
+   /** A desk of this size: narrow under {@link #NARROW} px wide, low under 440 px tall, else the 720 x 440 desk. */
+   DeskPanel(Desk desk, int w, int h) {
       this.desk = desk;
-      this.narrow = narrow;
-      width = narrow ? 360 : 720;
-      height = narrow ? 680 : 440;
+      narrow = w < NARROW;
+      low = !narrow && h < 440;
+      width = w;
+      height = h;
       header = narrow ? 70 : 46;
-      card = narrow ? new Rectangle(8, 76, 344, 222) : new Rectangle(272, 54, 438, 222);
-      closeCard = narrow ? new Rectangle(8, 76, 344, 350) : new Rectangle(272, 54, 438, 322);
-      watchBox = narrow ? new Rectangle(8, 434, 344, 180) : new Rectangle(10, 54, 250, 322);
-      positionY = card.y + card.height + (narrow ? 18 : 22);
-      newsY = narrow ? 634 : 398;
+      if (narrow) {
+         // A taller screen than 680 gives the chart the rest.
+         card = new Rectangle(8, 76, w - 16, h - 458);
+         closeCard = new Rectangle(8, 76, w - 16, h - 330);
+         watchBox = new Rectangle(8, h - 246, w - 16, 180);
+         newsY = h - 46;
+      } else if (low) {
+         // The two lines about your position keep 40 px under the chart; the headline shares its line with the note.
+         card = new Rectangle(272, 54, w - 374, h - 140);
+         closeCard = new Rectangle(272, 54, w - 282, h - 100);
+         watchBox = new Rectangle(10, 54, 250, h - 96);
+         newsY = h - 30;
+      } else {
+         card = new Rectangle(272, 54, 438, 222);
+         closeCard = new Rectangle(272, 54, 438, 322);
+         watchBox = new Rectangle(10, 54, 250, 322);
+         newsY = 398;
+      }
+      closeFoot = low ? 44 : 54;
+      positionY = card.y + card.height + (narrow ? 18 : low ? 16 : 22);
       setPreferredSize(new Dimension(width, height));
       setFocusable(true);
       BooleanSupplier open = () -> !desk.market.closed();
@@ -193,13 +236,17 @@ final class DeskPanel extends JPanel {
       for (int i = 0; i < labels.length; i++) {
          int count = counts[i];
          Color fill = count > 0 ? new Color(30, 140, 80) : new Color(170, 50, 60);
-         Button button = new Button(labels[i], keys[i], fill, narrow
-            ? new Rectangle(card.x + i % 3 * 116, positionY + 26 + i / 3 * 44, 112, 40) : new Rectangle(272 + i * 74, 336, 68, 36), open, () -> trade(count));
+         int wide = (card.width - 8) / 3;
+         int tall = (closeCard.height - 20) / 6;
+         Button button = new Button(labels[i], keys[i], fill, narrow ? new Rectangle(card.x + i % 3 * (wide + 4), positionY + 26 + i / 3 * 44, wide, 40)
+            : low ? new Rectangle(card.x + card.width + 8, card.y + i * (tall + 4), 84, tall) : new Rectangle(272 + i * 74, 336, 68, 36), open, () -> trade(count));
          button.count = count;
          buttons.add(button);
       }
-      buttons.add(new Button("Next day", '\n', new Color(30, 140, 80), narrow ? new Rectangle(25, 380, 150, 32) : new Rectangle(290, 330, 150, 32), closed, this::nextDay));
-      buttons.add(new Button("Start over", 'x', null, narrow ? new Rectangle(185, 380, 150, 32) : new Rectangle(450, 330, 150, 32), closed, this::startOver));
+      int footY = closeCard.y + closeCard.height - closeFoot + 8;
+      int footX = narrow ? w / 2 - 155 : closeCard.x + 18;
+      buttons.add(new Button("Next day", '\n', new Color(30, 140, 80), new Rectangle(footX, footY, 150, 32), closed, this::nextDay));
+      buttons.add(new Button("Start over", 'x', null, new Rectangle(footX + 160, footY, 150, 32), closed, this::startOver));
 
       timer = new Timer(TICK_MS, event -> tick());
       timer.start();
@@ -216,6 +263,19 @@ final class DeskPanel extends JPanel {
          public void mouseMoved(MouseEvent event) {
             mouseX = event.getX();
             mouseY = event.getY();
+         }
+
+         /** A finger (or a held mouse) sliding over the desk points as it goes, so the chart can be read by touch. */
+         @Override
+         public void mouseDragged(MouseEvent event) {
+            mouseMoved(event);
+            slid |= pressed != null && (Math.abs(mouseX - pressed.x) > SLIDE || Math.abs(mouseY - pressed.y) > SLIDE);
+         }
+
+         @Override
+         public void mouseReleased(MouseEvent event) {
+            release(event.getX(), event.getY());
+            repaint();
          }
 
          @Override
@@ -452,7 +512,7 @@ final class DeskPanel extends JPanel {
       if (order == null) {
          say("Put the line a little further from the price.", WARN);
       } else {
-         say(describe(order) + ". Click the line to cancel it.", order.buy ? UP : DOWN);
+         say(describe(order) + (narrow || low ? ". Tap the line to cancel it." : ". Click the line to cancel it."), order.buy ? UP : DOWN);
       }
    }
 
@@ -562,7 +622,7 @@ final class DeskPanel extends JPanel {
       messageUntil = System.currentTimeMillis() + MESSAGE_MS;
    }
 
-   private void press(int x, int y) {
+   void press(int x, int y) {
       for (Button button : buttons) {
          if (button.shown.getAsBoolean() && button.bounds.contains(x, y)) {
             if (!button.label.equals("Start over")) {
@@ -578,10 +638,20 @@ final class DeskPanel extends JPanel {
             return;
          }
       }
-      if (onPlot(x, y)) {
+      // Anywhere else a press points, as a mouse does before it clicks: a finger has no other way to.
+      mouseX = x;
+      mouseY = y;
+      pressed = onPlot(x, y) ? new java.awt.Point(x, y) : null;
+      slid = false;
+   }
+
+   /** Lifting where the chart was pressed puts (or cancels) an order line there; after a slide along it, nothing. */
+   void release(int x, int y) {
+      if (pressed != null && !slid && Math.abs(x - pressed.x) <= SLIDE && Math.abs(y - pressed.y) <= SLIDE && onPlot(pressed.x, pressed.y)) {
          startOverArmed = false;
-         clickPlot(y);
+         clickPlot(pressed.y);
       }
+      pressed = null;
    }
 
    private void key(KeyEvent event) {
@@ -653,7 +723,7 @@ final class DeskPanel extends JPanel {
          if (tab == RACE) {
             paintStandings(g);
          } else if (tab == DAYS) {
-            paintDays(g, new Rectangle(closeCard.x, closeCard.y, closeCard.width, closeCard.height - 54));
+            paintDays(g, new Rectangle(closeCard.x, closeCard.y, closeCard.width, closeCard.height - closeFoot));
          } else {
             paintClose(g);
          }
@@ -1117,13 +1187,16 @@ final class DeskPanel extends JPanel {
       }
       if (!onPlot(mouseX, mouseY)) {
          if (desk.order(symbol, true) == null && desk.order(symbol, false) == null) {
-            text(g, "Click the chart to set a buy or sell line (- and = keys)", SMALL, withAlpha(MUTED, 170), box.x + 4, box.y + 12);
+            text(g, narrow || low ? "Slide to read, tap to set a buy or sell line" : "Click the chart to set a buy or sell line (- and = keys)", SMALL, withAlpha(MUTED, 170), box.x + 4, box.y + 12);
          }
+         return;
+      }
+      if (slid) {
          return;
       }
       Desk.Order under = orderAt(symbol, mouseY);
       if (under != null) {
-         orderLine(g, box, yOfPlot(under.price), WARN, "Click to cancel: " + describe(under), 255, false);
+         orderLine(g, box, yOfPlot(under.price), WARN, (narrow || low ? "Tap to cancel: " : "Click to cancel: ") + describe(under), 255, false);
          return;
       }
       double price = Math.round(priceOfPlot(mouseY) * 100) / 100.0;
@@ -1133,7 +1206,7 @@ final class DeskPanel extends JPanel {
       }
       boolean buy = desk.portfolio.shares(symbol) == 0;
       Desk.Order preview = new Desk.Order(symbol, buy, price > now, price);
-      orderLine(g, box, mouseY, withAlpha(buy ? UP : DOWN, 150), "Click: " + describe(preview), 150, true);
+      orderLine(g, box, mouseY, withAlpha(buy ? UP : DOWN, 150), (narrow || low ? "Tap: " : "Click: ") + describe(preview), 150, true);
    }
 
    /**
@@ -1329,7 +1402,7 @@ final class DeskPanel extends JPanel {
       List<Desk.Standing> standings = desk.standings(true);
 
       // Each trader's change since the open, minute by minute, on one scale (at least +/-0.5%).
-      Rectangle box = new Rectangle(card.x + 14, card.y + 44, card.width - 206, 140);
+      Rectangle box = new Rectangle(card.x + 14, card.y + 44, card.width - 206, card.height - 82);
       List<double[]> series = new ArrayList<>();
       double reach = 0.005;
       for (Desk.Standing standing : standings) {
@@ -1380,9 +1453,12 @@ final class DeskPanel extends JPanel {
       // The order today, with each trader's style; pointing at one shows their rule below.
       Desk.Standing pointed = null;
       int lx = box.x + box.width + 44;
+      // On a short card the rows close up and leave out each trader's style.
+      int pitch = Math.min(31, (card.height - 54) / standings.size());
+      int mid = pitch >= 30 ? 14 : pitch / 2 + 4;
       for (int i = 0; i < standings.size(); i++) {
          Desk.Standing standing = standings.get(i);
-         Rectangle row = new Rectangle(lx - 4, card.y + 36 + i * 31, card.x + card.width - lx - 2, 29);
+         Rectangle row = new Rectangle(lx - 4, card.y + 36 + i * pitch, card.x + card.width - lx - 2, pitch - 2);
          boolean hover = row.contains(mouseX, mouseY);
          if (hover) {
             pointed = standing;
@@ -1391,11 +1467,13 @@ final class DeskPanel extends JPanel {
             g.setColor(new Color(255, 255, 255, hover ? 34 : 20));
             g.fillRoundRect(row.x, row.y, row.width, row.height, 8, 8);
          }
-         text(g, Integer.toString(i + 1), BOLD, MUTED, lx, row.y + 15);
-         text(g, standing.name, BOLD, colorOf(standing), lx + 14, row.y + 14);
-         text(g, styleOf(standing), SMALL, MUTED, lx + 14, row.y + 26);
+         text(g, Integer.toString(i + 1), BOLD, MUTED, lx, row.y + mid + 1);
+         text(g, standing.name, BOLD, colorOf(standing), lx + 14, row.y + mid);
+         if (pitch >= 30) {
+            text(g, styleOf(standing), SMALL, MUTED, lx + 14, row.y + 26);
+         }
          String change = Money.percent(1, 1 + standing.today);
-         text(g, change, BOLD, standing.today >= 0 ? UP : DOWN, row.x + row.width - 4 - width(g, change, BOLD), row.y + 14);
+         text(g, change, BOLD, standing.today >= 0 ? UP : DOWN, row.x + row.width - 4 - width(g, change, BOLD), row.y + mid);
       }
 
       String line;
@@ -1440,18 +1518,32 @@ final class DeskPanel extends JPanel {
       g.fillRoundRect(card.x, card.y, card.width, card.height, 12, 12);
       g.setColor(withAlpha(accent, 120));
       g.drawRoundRect(card.x, card.y, card.width, card.height, 12, 12);
-      text(g, "Standings, day " + desk.market.day, BIG, accent, card.x + 18, card.y + 30);
+      text(g, "Standings, day " + desk.market.day, BIG, accent, card.x + 18, card.y + (low ? 26 : 30));
       int todayRight = card.x + card.width - 98;
       int worthRight = card.x + card.width - 12;
-      text(g, "Today", SMALL, MUTED, todayRight - width(g, "Today", SMALL), card.y + 52);
-      text(g, "Net worth", SMALL, MUTED, worthRight - width(g, "Net worth", SMALL), card.y + 52);
+      int headY = card.y + (low ? 42 : 52);
+      text(g, "Today", SMALL, MUTED, todayRight - width(g, "Today", SMALL), headY);
+      text(g, "Net worth", SMALL, MUTED, worthRight - width(g, "Net worth", SMALL), headY);
       List<Desk.Standing> standings = desk.standings(false);
+      // Low, a row is one line (place, name, rule, today, net worth), close enough for all five above the buttons.
+      int pitch = low ? (card.height - closeFoot - 48) / standings.size() : 40;
       for (int i = 0; i < standings.size(); i++) {
          Desk.Standing standing = standings.get(i);
-         int y = card.y + 58 + i * 40;
+         int y = headY + 6 + i * pitch;
          if (standing.rival == null) {
             g.setColor(withAlpha(accent, 40));
-            g.fillRoundRect(card.x + 8, y, card.width - 16, 37, 10, 10);
+            g.fillRoundRect(card.x + 8, y, card.width - 16, pitch - 3, 10, 10);
+         }
+         if (low) {
+            int base = y + pitch / 2 + 3;
+            text(g, Integer.toString(i + 1), BOLD, MUTED, card.x + 18, base);
+            text(g, standing.name, BOLD, colorOf(standing), card.x + 36, base);
+            text(g, fit(g, planOf(standing), SMALL, todayRight - 60 - card.x - 76), SMALL, MUTED, card.x + 76, base);
+            String today = Money.percent(1, 1 + standing.today);
+            text(g, today, BOLD, standing.today >= 0 ? UP : DOWN, todayRight - width(g, today, BOLD), base);
+            String worth = Money.dollars(standing.worth);
+            text(g, worth, BOLD, TEXT, worthRight - width(g, worth, BOLD), base);
+            continue;
          }
          text(g, Integer.toString(i + 1), BIG, MUTED, card.x + 18, y + 25);
          text(g, standing.name, BOLD, colorOf(standing), card.x + 42, y + 16);
@@ -1519,9 +1611,9 @@ final class DeskPanel extends JPanel {
             }
          }
       }
-      Font font = narrow ? SMALL : PLAIN;
+      Font font = narrow || low ? SMALL : PLAIN;
       text(g, fit(g, first, font, card.width), font, TEXT, card.x + 2, positionY);
-      text(g, fit(g, second, font, card.width), font, color, card.x + 2, positionY + (narrow ? 16 : 20));
+      text(g, fit(g, second, font, card.width), font, color, card.x + 2, positionY + (narrow || low ? 16 : 20));
    }
 
    private void paintClose(Graphics2D g) {
@@ -1536,11 +1628,15 @@ final class DeskPanel extends JPanel {
       int x = card.x + 18;
       // Narrow, "Since day 1" takes a line of its own under "Today", and everything under it moves down one line.
       int drop = narrow ? 18 : 0;
-      text(g, "Closing bell, day " + market.day, BIG, accent, x, card.y + 30);
-      text(g, "Net worth " + Money.dollars(worth), TITLE, TEXT, x, card.y + 56);
-      text(g, "Today " + Money.change(worth - opening) + " (" + Money.percent(opening, worth) + ")", PLAIN, worth >= opening ? UP : DOWN, x, card.y + 78);
-      text(g, "Since day 1 " + Money.change(worth - Portfolio.START) + " (" + Money.percent(Portfolio.START, worth) + ")", PLAIN,
-         worth >= Portfolio.START ? UP : DOWN, x + (narrow ? 0 : 210), card.y + 78 + drop);
+      // Low, the card is short and wide: the figures in its left half, closer together, the bars (under the tabs) and hindsight in its right.
+      int[] ys = low ? new int[] {28, 50, 68, 85, 102, 118} : new int[] {30, 56, 78, 78 + drop, 100 + drop, 120 + drop};
+      int col = low ? card.width / 2 - 24 : card.width - 36;
+      int x2 = card.x + card.width / 2 + 6;
+      text(g, fitOr(g, "Closing bell, day " + market.day, "Day " + market.day + " close", BIG, tabsX() - 8 - x), BIG, accent, x, card.y + ys[0]);
+      text(g, fit(g, "Net worth " + Money.dollars(worth), TITLE, col), TITLE, TEXT, x, card.y + ys[1]);
+      text(g, fit(g, "Today " + Money.change(worth - opening) + " (" + Money.percent(opening, worth) + ")", PLAIN, col), PLAIN, worth >= opening ? UP : DOWN, x, card.y + ys[2]);
+      text(g, fit(g, "Since day 1 " + Money.change(worth - Portfolio.START) + " (" + Money.percent(Portfolio.START, worth) + ")", PLAIN, col), PLAIN,
+         worth >= Portfolio.START ? UP : DOWN, x + (narrow || low ? 0 : 210), card.y + ys[3]);
       Market.Stock best = null;
       Market.Stock worst = null;
       for (Market.Stock stock : market.stocks()) {
@@ -1558,7 +1654,7 @@ final class DeskPanel extends JPanel {
       if (best != null) {
          String movers = "Best " + best.symbol + " " + Money.percent(best.open(), best.close())
             + "    Worst " + worst.symbol + " " + Money.percent(worst.open(), worst.close());
-         text(g, movers, SMALL, MUTED, x, card.y + 120 + drop);
+         text(g, fit(g, movers, SMALL, col), SMALL, MUTED, x, card.y + ys[5]);
       }
       // In hindsight, the day's best single trade among the stocks on the desk.
       String bestSymbol = null;
@@ -1573,7 +1669,7 @@ final class DeskPanel extends JPanel {
       if (bestSymbol != null) {
          String[] parts = hindsight(bestSymbol, Market.CLOSE);
          String[] lines = {"In hindsight, " + parts[0] + ",", parts[1] + "."};
-         if (narrow) {
+         if (narrow || low) {
             // Four short lines: "In hindsight, NFLX's best trade today:", "buy at ...,", "sell at ..., +3.76%,", "about ...".
             int colon = parts[0].indexOf(": ");
             int about = parts[1].indexOf(", about");
@@ -1581,7 +1677,7 @@ final class DeskPanel extends JPanel {
                parts[1].substring(0, about + 1), parts[1].substring(about + 2) + "."};
          }
          for (int i = 0; i < lines.length; i++) {
-            text(g, fit(g, lines[i], SMALL, card.width - 36), SMALL, WARN, x, card.y + 138 + drop + i * 14);
+            text(g, fit(g, lines[i], SMALL, col), SMALL, WARN, low ? x2 : x, card.y + (low ? 112 : 138 + drop) + i * 14);
          }
       }
       // How the race against the rivals went today.
@@ -1591,14 +1687,15 @@ final class DeskPanel extends JPanel {
       String finish = place == 1 ? "You won today's race, " + (race.size() - 1) + " rivals behind you. R: standings"
          : "You came " + ordinal(place) + " of " + race.size() + " today; " + winner.name + " won with "
             + Money.percent(1, 1 + winner.today) + ". R: standings";
-      Font font = narrow ? SMALL : PLAIN;
-      text(g, fit(g, finish, font, card.width - 36), font, place == 1 ? UP : WARN, x, card.y + 100 + drop);
+      Font font = narrow || low ? SMALL : PLAIN;
+      text(g, fit(g, finish, font, col), font, place == 1 ? UP : WARN, x, card.y + ys[4]);
 
       // Net worth at every close so far (the last 14), today's bar last, against the starting cash.
       List<Double> closes = new ArrayList<>(desk.portfolio.closes);
       closes.add(worth);
       int from = Math.max(0, closes.size() - 14);
-      Rectangle box = narrow ? new Rectangle(x, card.y + 210, card.width - 36, 60) : new Rectangle(x, card.y + 164, card.width - 36, 92);
+      Rectangle box = narrow ? new Rectangle(x, card.y + 210, card.width - 36, card.height - 290)
+         : low ? new Rectangle(x2, card.y + 36, col, 44) : new Rectangle(x, card.y + 164, card.width - 36, 92);
       double low = Portfolio.START;
       double high = Portfolio.START;
       for (int i = from; i < closes.size(); i++) {
@@ -1621,13 +1718,16 @@ final class DeskPanel extends JPanel {
          }
          g.fillRect(bx, Math.min(y, baseY), slot - 6, Math.max(2, Math.abs(baseY - y)));
          String label = "D" + (from + i + 1);
-         text(g, label, SMALL, MUTED, bx + (slot - 6 - width(g, label, SMALL)) / 2, box.y + box.height + 14);
+         // Every other day (today always) where the labels would run together.
+         if (slot >= 20 || (count - 1 - i) % 2 == 0) {
+            text(g, label, SMALL, MUTED, bx + (slot - 6 - width(g, label, SMALL)) / 2, box.y + box.height + 14);
+         }
       }
       g.setColor(new Color(255, 255, 255, 120));
       g.drawLine(box.x, baseY, box.x + box.width, baseY);
       text(g, Money.dollars(Portfolio.START), SMALL, MUTED, box.x + box.width - width(g, "$10,000.00", SMALL), baseY - 4);
       if (startOverArmed) {
-         text(g, "Start over wipes every day so far. Click it again to be sure.", SMALL, WARN, x, card.y + card.height - 6);
+         text(g, "Start over wipes every day so far. Click it again to be sure.", SMALL, WARN, x, card.y + card.height - (this.low ? 42 : 6));
       }
    }
 
@@ -1662,6 +1762,8 @@ final class DeskPanel extends JPanel {
       }
    }
 
+   private static final String LOW_NOTE = "Simulated prices, not real quotes.";
+
    private void paintNews(Graphics2D g) {
       Market market = desk.market;
       List<Market.Headline> news = market.news(desk.symbols());
@@ -1678,7 +1780,7 @@ final class DeskPanel extends JPanel {
          String time = Market.clock(last.minute);
          text(g, time, BOLD, accent, x, newsY);
          x += width(g, time, BOLD) + 8;
-         text(g, fit(g, last.text, PLAIN, width - 10 - x), PLAIN, TEXT, x, newsY);
+         text(g, fit(g, last.text, PLAIN, width - 10 - x - (low ? width(g, LOW_NOTE, SMALL) + 16 : 0)), PLAIN, TEXT, x, newsY);
       }
 
       // The ticker tape: every stock's price and change, sliding left.
@@ -1711,6 +1813,11 @@ final class DeskPanel extends JPanel {
                text(g, part, TAPE, span[2] == 1 ? UP : DOWN, px, newsY + 23);
             }
          }
+      }
+      if (low) {
+         // No line to spare under the tape: the note goes at the right end of the headline's.
+         text(g, LOW_NOTE, SMALL, MUTED, width - 14 - width(g, LOW_NOTE, SMALL), newsY);
+         return;
       }
       text(g, narrow ? "Practice market with simulated prices, not real quotes."
          : "Practice market with simulated prices. Day 1 opens at the last real quotes saved in stockCheck.csv (May 13, 2016).",
