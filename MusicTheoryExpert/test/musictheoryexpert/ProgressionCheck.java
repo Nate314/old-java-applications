@@ -195,7 +195,51 @@ public class ProgressionCheck {
 			huge.append("ABAB");
 		}
 		check(Progression.fromCode(huge.toString()) == null, "a code longer than the tab writes is refused");
+		checkTunes();
 		System.out.println("ProgressionCheck passed");
+	}
+
+	/** Write a tune: in every preset, key and many seeds, the tune fills each bar, beats on chord notes, the rest in key. */
+	private static void checkTunes() {
+		for (Preset preset : Preset.values()) {
+			for (int position = 0; position < 12; position++) {
+				for (int seed = 0; seed < 40; seed++) {
+					Progression song = new Progression();
+					song.apply(preset);
+					song.setKey(position, preset.minor());
+					song.addNote(3, 61, 2); // a played melody is replaced
+					song.compose(new java.util.Random(seed * 31 + position));
+					java.util.List<int[]> notes = song.melody();
+					notes.sort((a, b) -> a[0] - b[0]);
+					int[] scale = pitchClasses(song.scale());
+					int end = 0, previous = -1;
+					for (int[] note : notes) {
+						String where = preset + " key " + position + " seed " + seed + " slot " + note[0];
+						check(note[0] == end, "one note after another, no gaps: " + where);
+						int bar = note[0] / Progression.EIGHTHS;
+						check((note[0] + note[2] - 1) / Progression.EIGHTHS == bar, "no note crosses a bar line: " + where);
+						check(note[1] >= Progression.TUNE_LOW && note[1] <= Progression.TUNE_HIGH, "in range: " + where);
+						check(Arrays.binarySearch(scale, Math.floorMod(note[1], 12)) >= 0, "in the key: " + where);
+						if (note[0] % 2 == 0) {
+							check(Arrays.binarySearch(pitchClasses(song.triad(song.degree(bar))), Math.floorMod(note[1], 12)) >= 0,
+									"a chord note on the beat: " + where);
+						}
+						check(previous < 0 || Math.abs(note[1] - previous) <= 12, "no leap past an octave: " + where);
+						previous = note[1];
+						end += note[2];
+					}
+					check(end == song.size() * Progression.EIGHTHS, "fills every bar: " + preset + " " + position + " " + seed);
+					int[] last = notes.get(notes.size() - 1);
+					check(Math.floorMod(last[1] - song.triad(song.degree(song.size() - 1))[0], 12) == 0 && last[2] >= 4,
+							"ends long on the last chord's root: " + preset + " " + position + " " + seed);
+					check(Progression.fromCode(song.code()).code().equals(song.code()), "a written tune can be sent");
+				}
+			}
+		}
+		Progression empty = new Progression();
+		empty.clear();
+		empty.compose(new java.util.Random(1));
+		check(empty.melody().isEmpty(), "no chords, no tune");
 	}
 
 	private static int[] pitchClasses(int[] chord) {
