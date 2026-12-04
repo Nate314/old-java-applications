@@ -43,6 +43,9 @@ public final class WindowsEWindow extends JFrame {
    private final Keys keys;
    /** Narrower than the full keyboard fits (a phone, in the browser): the pocket pad. */
    static final int POCKET_BELOW = 880;
+   /** Shorter than the pocket pad stands, and wide enough to lay it on its side (a phone held sideways): the lap pad. */
+   static final int LAP_BELOW = 460;
+   static final int LAP_FROM = 600;
    private final ShortcutBoard board;
    private final JTextField countField = new JTextField("10");
    private final JButton sideBySideButton = new JButton("Side by side");
@@ -63,14 +66,28 @@ public final class WindowsEWindow extends JFrame {
 
    /** page: see {@link #page}; friend: the list a friend's link or code brought, or null. */
    WindowsEWindow(Keys keys, Consumer<String> copy, String page, List<Step> friend) {
-      this(keys, copy, page, friend, Toolkit.getDefaultToolkit().getScreenSize().width < POCKET_BELOW);
+      this(keys, copy, page, friend, Toolkit.getDefaultToolkit().getScreenSize());
+   }
+
+   private WindowsEWindow(Keys keys, Consumer<String> copy, String page, List<Step> friend, java.awt.Dimension screen) {
+      this(keys, copy, page, friend, screen.width < POCKET_BELOW, lap(screen.width, screen.height));
    }
 
    WindowsEWindow(Keys keys, Consumer<String> copy, String page, List<Step> friend, boolean pocket) {
+      this(keys, copy, page, friend, pocket, false);
+   }
+
+   /** Whether a screen this size gets the lap pad. */
+   static boolean lap(int width, int height) {
+      return height < LAP_BELOW && width >= LAP_FROM;
+   }
+
+   WindowsEWindow(Keys keys, Consumer<String> copy, String page, List<Step> friend, boolean pocketPad, boolean lap) {
+      boolean pocket = pocketPad && !lap;   // from here on: the buttons in two rows, as the upright pad has them
       this.keys = keys;
       this.copy = copy;
       this.page = page;
-      this.board = new ShortcutBoard(this::pick, this::pickAndPress, this::removeStep, this::setSteps, pocket, this.countField);
+      this.board = new ShortcutBoard(this::pick, this::pickAndPress, this::removeStep, this::setSteps, pocketPad, lap, this.countField);
       this.setTitle(TITLE);
       this.setDefaultCloseOperation(3);
       this.setResizable(false);

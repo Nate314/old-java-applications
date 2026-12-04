@@ -56,6 +56,7 @@ public class WindowsECheck {
       screenChecks();
       motionChecks();
       boardChecks();
+      lapChecks();
       sendChecks();
       readyChecks();
       pillChecks();
@@ -111,6 +112,34 @@ public class WindowsECheck {
                "the count field is in the head for " + s + " (pocket " + pocket + "): " + r);
          }
          check(pocket ? size.width <= 400 : size.width > 800, "board width " + size.width + " (pocket " + pocket + ")");
+      }
+   }
+
+   /** The lap pad, for a phone on its side: picked by the screen's shape, and the pad, the eight frames and the monitor side by side. */
+   static void lapChecks() {
+      check(WindowsEWindow.lap(800, 390) && WindowsEWindow.lap(932, 430), "a phone on its side gets the lap pad");
+      check(!WindowsEWindow.lap(390, 800) && !WindowsEWindow.lap(900, 600) && !WindowsEWindow.lap(1920, 1080) && !WindowsEWindow.lap(560, 300),
+         "an upright phone, a desktop and a small frame do not");
+      javax.swing.JTextField field = new javax.swing.JTextField();
+      ShortcutBoard board = new ShortcutBoard(s -> { }, s -> { }, i -> { }, l -> { }, false, true, field);
+      java.awt.Dimension size = board.getPreferredSize();
+      check(size.width <= 790 && size.height <= 270, "the lap board is " + size.width + " x " + size.height);
+      java.awt.Rectangle keys = null;
+      for (java.awt.Component c : board.getComponents()) {
+         if (c instanceof KeyCap) {
+            keys = keys == null ? c.getBounds() : keys.union(c.getBounds());
+         }
+      }
+      check(keys != null && keys.y + keys.height <= size.height, "the lap pad's keys are on the board: " + keys);
+      List<java.awt.Rectangle> frames = new ArrayList<>();
+      for (int i = 0; i < WindowsEWindow.MAX_STEPS; i++) {
+         java.awt.Rectangle r = board.frame(i);
+         check(r.x > keys.x + keys.width && r.x + r.width < size.width - 150 && r.y >= 40 && r.y + r.height <= size.height,
+            "frame " + i + " stands between the pad and the monitor: " + r);
+         for (java.awt.Rectangle o : frames) {
+            check(!r.intersects(o), "frame " + i + " clears the other frames");
+         }
+         frames.add(r);
       }
    }
 
