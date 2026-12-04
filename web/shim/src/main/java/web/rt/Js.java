@@ -239,6 +239,17 @@ public final class Js {
     @JSBody(params = "e", script = "return (window.__shimDoc || document).elementFromPoint(e.clientX, e.clientY);")
     public static native JSObject elementAt(JSObject e);
 
+    /** Every element under an event's point, the one drawn on top first. */
+    @JSBody(params = "e", script = "return (window.__shimDoc || document).elementsFromPoint(e.clientX, e.clientY);")
+    public static native JSObject elementsAt(JSObject e);
+
+    @JSBody(params = { "list", "i" }, script = "return list[i];")
+    public static native JSObject at(JSObject list, int i);
+
+    /** A click made here, for a button or a box that listens for the browser's own click. */
+    @JSBody(params = "el", script = "el.click();")
+    public static native void click(JSObject el);
+
     @JSBody(script = "return performance.now();")
     public static native double now();
 
