@@ -23,7 +23,7 @@ public class LayoutCheck {
          CubeFrame frame = new CubeFrame(new Dimension(screen[0], screen[1]));
          String name = screen[0] + "x" + screen[1];
          check(frame.getWidth() == screen[0], name + ": window as wide as the screen, not " + frame.getWidth());
-         check(frame.getHeight() <= Math.max(676, screen[1]), name + ": window fits the screen's height, not " + frame.getHeight());
+         check(frame.getHeight() <= Math.max(640, screen[1]), name + ": window fits the screen's height, not " + frame.getHeight());
          for (int pass = 0; pass < 2; pass++) {
             checkLayout(frame, name + (pass == 0 ? ", 3D" : ", net"), true);
             frame.toggleView();
@@ -43,6 +43,22 @@ public class LayoutCheck {
          check(findButton(frame, "Solve").getX() > cube.width, name + ": the controls stand right of the cube");
          frame.dispose();
       }
+      // A phone on its side: the window is the whole screen, the cube takes its height and the controls fit beside it.
+      for (int[] screen : new int[][]{{640, 360}, {800, 366}, {844, 390}, {932, 430}}) {
+         CubeFrame frame = new CubeFrame(new Dimension(screen[0], screen[1]));
+         String name = screen[0] + "x" + screen[1];
+         check(frame.getWidth() == screen[0] && frame.getHeight() == screen[1], name + ": window is the screen, not " + frame.getWidth() + "x" + frame.getHeight());
+         for (int pass = 0; pass < 2; pass++) {
+            checkLayout(frame, name + (pass == 0 ? ", 3D" : ", net"), false);
+            frame.toggleView();
+         }
+         Rectangle cube = cubeOf(frame);
+         check(cube.height == screen[1] && cube.width == screen[0] - CubeFrame.CONTROLS, name + ": the cube takes the height at the left, " + cube);
+         check(findButton(frame, "Solve").getX() > cube.width, name + ": the controls stand right of the cube");
+         check(helpOf(frame).contains("Hint shows") && !helpOf(frame).contains("Keys:"), name + ": the help speaks of fingers, not keys");
+         frame.dispose();
+      }
+      check(helpOf(new CubeFrame(new Dimension(1920, 1080))).contains("Keys:"), "the desktop help still lists the keys");
       check(new CubeFrame(new Dimension(1366, 768)).getHeight() == 700, "a screen tall enough keeps the desktop window");
       System.out.println("LayoutCheck passed.");
       System.exit(0);
@@ -57,10 +73,22 @@ public class LayoutCheck {
       throw new AssertionError("no cube");
    }
 
+   /** The help under the message (the label that says what turns: a row, column or ring). */
+   private static String helpOf(CubeFrame frame) {
+      for (Component c : ((JPanel) frame.getContentPane().getComponent(0)).getComponents()) {
+         if (c instanceof javax.swing.JLabel && ((javax.swing.JLabel) c).getText().contains("row, column or ring")) {
+            return ((javax.swing.JLabel) c).getText();
+         }
+      }
+      throw new AssertionError("no help");
+   }
+
    private static void checkLayout(CubeFrame frame, String what, boolean phone) {
       JPanel panel = (JPanel) frame.getContentPane().getComponent(0);
       // The window's content: its size less a title bar's worth (about 40 px tall and 16 px wide on the desktop).
-      Rectangle window = new Rectangle(0, 0, frame.getWidth() - 16, frame.getHeight() - 40);
+      // A phone's window (narrower than 600 px or shorter than 480) has no borders here and is all content.
+      boolean whole = frame.getWidth() < CubeFrame.NARROW || frame.getHeight() < CubeFrame.SIDE_BELOW;
+      Rectangle window = new Rectangle(0, 0, frame.getWidth() - (whole ? 0 : 16), frame.getHeight() - (whole ? 0 : 40));
       Rectangle cube = null;
       List<Component> shown = new ArrayList<>();
       for (Component c : panel.getComponents()) {
