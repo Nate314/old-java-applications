@@ -357,7 +357,8 @@ public final class StarField extends Component {
    /**
     * A key pressed in a stars' window, or the button named by it: 1 to 7 (and the number pad), N, Left and Right
     * change the mode, Up and Down add or take away a star, Space bursts, T, S and H turn trails, music and help on or
-    * off, and in Sky writing Enter starts and keeps a message (while writing, only Enter and Esc are keys here).
+    * off, and in Sky writing Enter starts and keeps a message (while writing, only Enter and Esc are keys here), D
+    * turns Draw on or off and Z takes the last line drawn away.
     */
    final void key(int key) {
       this.dockShownAt = this.clock;
@@ -367,6 +368,12 @@ public final class StarField extends Component {
          }
       } else if (key == KeyEvent.VK_ENTER && this.mode == SKY_WRITING) {
          this.skyWriting.startWriting();
+      } else if (key == KeyEvent.VK_D && this.mode == SKY_WRITING) {
+         this.skyWriting.toggleDrawing();
+         this.hintShown = true; // the lines say what a drag does now
+         this.hintShownAt = this.clock;
+      } else if (key == KeyEvent.VK_Z && this.mode == SKY_WRITING) {
+         this.skyWriting.undo();
       } else if (key == KeyEvent.VK_UP) {
          this.addStar();
       } else if (key == KeyEvent.VK_DOWN) {
@@ -587,7 +594,7 @@ public final class StarField extends Component {
                   this.kickX[star] += dx / distance * PULL * steps;
                   this.kickY[star] += dy / distance * PULL * steps;
                }
-            } else if (distance < WAKE_RADIUS && distance > 0.5) {
+            } else if (distance < WAKE_RADIUS && distance > 0.5 && !(this.mode == SKY_WRITING && this.skyWriting.drawing())) { // a pen leaves no wake, or the line's end would stay open
                double push = WAKE_PUSH * (1.0 - distance / WAKE_RADIUS) * steps;
                this.kickX[star] -= dx / distance * push;
                this.kickY[star] -= dy / distance * push;
@@ -707,7 +714,7 @@ public final class StarField extends Component {
       int bottom = this.getHeight();
       if (this.docked) {
          g2.setFont(SkyDock.font(this.getWidth()));
-         this.dockChips = SkyDock.layout(g2.getFontMetrics(), this.getWidth(), this.getHeight(), this.mode, this.trails, this.music.on(), writing, this.hintVisible());
+         this.dockChips = SkyDock.layout(g2.getFontMetrics(), this.getWidth(), this.getHeight(), this.mode, this.trails, this.music.on(), writing, this.mode == SKY_WRITING && this.skyWriting.drawing(), this.hintVisible());
          SkyDock.draw(g2, this.dockChips, this.dockAlpha(), this.pointerX, this.pointerY, this.pointerOn);
          bottom = SkyDock.top(this.dockChips, bottom);
       }
@@ -719,8 +726,11 @@ public final class StarField extends Component {
          String[] lines = writing
             ? new String[]{"Type your message (up to " + SkyWriting.MAX_LENGTH + " letters). Backspace erases.",
                            "Done (or Enter) keeps it."}
+            : this.mode == SKY_WRITING && this.skyWriting.drawing()
+            ? new String[]{"Drag across the sky: the stars line up along what you draw.",
+                           "Undo takes the last line away. Draw again, and a hold pulls the stars."}
             : this.mode == SKY_WRITING
-            ? new String[]{"Write: your own message in the stars.",
+            ? new String[]{"Write: your own message in the stars. Draw: your own picture.",
                            "Hold to pull the stars, let go to fling them: they find their letters again."}
             : this.mode == ORBITS
             ? new String[]{"Click to place a sun (up to " + Orbits.MAX_SUNS + "). Drag a sun to move it.",

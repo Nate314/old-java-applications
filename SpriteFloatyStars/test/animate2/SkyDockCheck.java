@@ -17,7 +17,7 @@ public class SkyDockCheck {
          for (int mode = 0; mode < StarField.MODE_NAMES.length; mode++) {
             StarField field = field(mode, width, 700);
             List<SkyDock.Chip> chips = field.dockChips();
-            check(chips.size() == (mode == StarField.SKY_WRITING ? 7 : 6), width + " mode " + mode + ": all the buttons");
+            check(chips.size() == (mode == StarField.SKY_WRITING ? 8 : 6), width + " mode " + mode + ": all the buttons");
             for (int i = 0; i < chips.size(); i++) {
                Rectangle box = chips.get(i).box;
                check(box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= 700, width + " mode " + mode + ": " + chips.get(i).label + " inside the window " + box);

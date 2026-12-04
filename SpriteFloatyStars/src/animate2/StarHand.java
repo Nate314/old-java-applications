@@ -5,7 +5,8 @@ import java.awt.event.MouseEvent;
 
 /**
  * The mouse (or a finger) on an animation window's stars: rest to nudge them, hold to pull them in, let go to fling.
- * In Orbits a press on a sun drags the sun instead, and a right click on one takes it away.
+ * In Orbits a press on a sun drags the sun instead, and a right click on one takes it away. In Sky writing with
+ * Draw on, a drag draws a line for the stars to line up along.
  */
 final class StarHand extends MouseAdapter {
    private final StarField field;
@@ -22,12 +23,22 @@ final class StarHand extends MouseAdapter {
       return this.field.mode() == StarField.ORBITS ? this.field.orbits() : null;
    }
 
+   /** Sky writing with Draw on: the pointer draws. */
+   private SkyWriting pen() {
+      return this.field.mode() == StarField.SKY_WRITING && this.field.skyWriting().drawing() ? this.field.skyWriting() : null;
+   }
+
    @Override
    public void mousePressed(MouseEvent e) {
       int key = this.field.dockKeyAt(e.getX(), e.getY());
       this.onDock = key >= 0;
       if (this.onDock) {
          this.field.key(key);
+         return;
+      }
+      if (this.pen() != null) {
+         this.field.pointer(e.getX(), e.getY(), true);
+         this.pen().startStroke(e.getX(), e.getY());
          return;
       }
       Orbits orbits = this.orbits();
@@ -47,6 +58,9 @@ final class StarHand extends MouseAdapter {
          this.onDock = false;
          return;
       }
+      if (this.pen() != null) {
+         return;
+      }
       Orbits orbits = this.orbits();
       if (orbits != null && orbits.holding()) {
          orbits.dragTo(e.getX(), e.getY());
@@ -62,6 +76,9 @@ final class StarHand extends MouseAdapter {
       Orbits orbits = this.orbits();
       if (orbits != null && !this.onDock) {
          orbits.dragTo(e.getX(), e.getY());
+      }
+      if (this.pen() != null && !this.onDock) {
+         this.pen().drawTo(e.getX(), e.getY());
       }
    }
 
