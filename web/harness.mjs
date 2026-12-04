@@ -95,7 +95,7 @@ export async function discard(work) {
 }
 
 /** A whole check of a built site in one tab, the window Chrome opens (not a new browser context: Chrome treats those
- *  as incognito, where nothing installs). installs.mjs, appgrid.mjs and launch.mjs each carried this start and end.
+ *  as incognito, where nothing installs). installs.mjs, appgrid.mjs, launch.mjs and ownmenu.mjs each carried this start and end.
  *  Serves opt.Site, starts Chrome, puts the stubs (and `script`) in every new page, then awaits body with
  *  { send, js, apps, base, report }: js(text) is the text's value in the page, apps is the site's apps.json, base the
  *  site's address, and report(what, problems) prints PASS or FAIL and counts the failures in report.failed. Whatever

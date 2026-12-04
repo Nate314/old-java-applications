@@ -10,31 +10,13 @@
 // afterwards, and the server and Chrome are stopped by PID. -Shots dir also saves a picture of each open panel there.
 // Build first, then from the repo root:
 //   node web/ownmenu.mjs -Port 8118 -DebugPort 9318 -ProfileRoot C:\some\scratch   (no defaults for these three)
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { connect, devtools, discard, kill, launch, options, serve, sleep, stubs, workFolder } from './harness.mjs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { options, sleep, tabCheck } from './harness.mjs';
 
 const opt = options('ownmenu', { Shots: '' }, '[-Shots dir] ');
-const site = resolve(opt.Site), base = 'http://localhost:' + +opt.Port + '/';
-if (!existsSync(join(site, 'apps.json'))) { console.error('No built site in ' + site + '. Run: mvn -f web/pom.xml package'); process.exit(2); }
-const apps = JSON.parse(readFileSync(join(site, 'apps.json'), 'utf8'));
-const work = workFolder(opt, 'ownmenu');
-if (opt.Shots) mkdirSync(opt.Shots, { recursive: true });
-
-let server, chrome, ws, failed = 0;
-const report = (what, problems) => {
-  if (problems.length) failed++;
-  console.log((problems.length ? 'FAIL ' : 'PASS ') + what + (problems.length ? ': ' + problems.join('; ') : ''));
-};
-try {
-  server = await serve(+opt.Port, site);
-  chrome = launch(opt, work);
-  const tab = await devtools(+opt.DebugPort, 'list', l => l.find(t => t.type === 'page'));
-  let send;
-  ({ ws, send } = await connect(tab.webSocketDebuggerUrl, 60000));
-  await send('Page.enable');
-  await send('Page.addScriptToEvaluateOnNewDocument', { source: stubs() });
-  const js = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value;
+await tabCheck('ownmenu', opt, async ({ send, js, apps, base, report }) => {
+  if (opt.Shots) mkdirSync(opt.Shots, { recursive: true });
   /** Opens a page and waits until `ready` (script text) is true there, or 20 s. */
   const go = async (path, ready) => {
     await send('Page.navigate', { url: base + path });
@@ -115,13 +97,4 @@ try {
     if (framed !== 'none') none.push('in a frame: ' + framed);
   } catch (e) { none.push(e.message); }
   report('no tab on the ordinary page or in a frame', none);
-} catch (e) {
-  failed++;
-  console.log('FAIL ownmenu ran: ' + e.message);
-} finally {
-  if (ws) ws.close();
-  if (chrome) kill(chrome);
-  if (server) kill(server);
-  await discard(work);
-}
-process.exit(failed ? 1 : 0);
+});
