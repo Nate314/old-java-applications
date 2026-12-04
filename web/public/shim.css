@@ -1862,6 +1862,92 @@ canvas.paint.top {
   opacity: 0.85;
 }
 
+/* The hint's sentences after its first, a point each (src/runtime/title-hint.tsx): a list beside the picture, and on a
+   phone a row of small cards to swipe, so the stamp and the lines under it are not a screen further down. */
+.shim-title-points {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.shim-title-points li {
+  position: relative;
+  padding-left: 16px;
+  opacity: 0.85;
+}
+
+.shim-title-points li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.55em;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* A short window (a 900x600 laptop) has no room for a line per point: they run on as one paragraph, a dot before each. */
+@media (max-height: 700px) and (min-width: 681px) {
+  .shim-title-points {
+    display: block;
+    margin-top: -6px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+
+  .shim-title-points li {
+    display: inline;
+    padding: 0;
+  }
+
+  .shim-title-points li::before {
+    display: inline-block;
+    position: static;
+    margin: 0 6px 2px 0;
+    vertical-align: middle;
+  }
+
+  .shim-title-points li:not(:last-child)::after {
+    content: " ";
+  }
+}
+
+@media (max-width: 680px) {
+  .shim-title-points {
+    flex-direction: row;
+    gap: 8px;
+    align-self: stretch;
+    justify-self: stretch;
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .shim-title-points li {
+    flex: 0 0 74%;
+    box-sizing: border-box;
+    padding: 9px 12px;
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    scroll-snap-align: start;
+  }
+
+  .shim-title-points li:only-child {
+    flex-basis: 100%;
+  }
+
+  .shim-title-points li::before {
+    content: none;
+  }
+}
+
 .shim-title-stamp {
   margin: 0;
   padding: 3px 10px;

@@ -15,6 +15,7 @@ import { Attract } from './title-attract';
 import { moreParts, thenHint } from './title-card';
 import { NowPostcard } from './now-postcard';
 import { InstallRow } from './title-install';
+import { TitleHint } from './title-hint';
 
 /** A line of the boot log: [label, value, class]. */
 export type LogLine = [string, string, string];
@@ -46,7 +47,7 @@ function want() {
 /** Keys that are not a press: moving the focus, modifiers, and keys typed into the panels the band opens. */
 function playKey(e: KeyboardEvent) {
   return !/^(Tab|Shift|Control|Alt|Meta)$/.test(e.key) &&
-    !((e.target as Element).closest && (e.target as Element).closest('.shim-toolbar, .shim-drawer, .shim-share, .shim-source, .shim-title-forget, .shim-title-story, .shim-title-more, .shim-title-clip-pause, .shim-title-install, .shim-find'));
+    !((e.target as Element).closest && (e.target as Element).closest('.shim-toolbar, .shim-drawer, .shim-share, .shim-source, .shim-title-forget, .shim-title-story, .shim-title-more, .shim-title-clip-pause, .shim-title-install, .shim-title-points, .shim-find'));
 }
 
 /** Any key on the title screen; while the page's own card is up, its script has it (AppPage.tsx) and hands it on. */
@@ -373,9 +374,7 @@ function TitleScreen({ apps, onGo, onMount }: {
           {/* Play right under the name, ahead of the hint and the record lines, so a phone shows it without scrolling. */}
           <button type="button" className="shim-title-play" disabled={!ready}>{ready || !starting ? '▶ Play' : 'Starting…'}</button>
           <span className="shim-title-press">{TAP ? 'or tap anywhere' : 'or press any key'}</span>
-          <p className="shim-title-hint">
-            {app ? (then ? thenHint(app) : app.hint) : ''}
-          </p>
+          <TitleHint hint={app ? (then ? thenHint(app) : app.hint) : ''} />
           {app && then && !embedded && <NowPostcard pic={app.pic} href={root() + 'compare.html?app=' + id} />}
           <p className={'shim-title-stamp' + (was ? ' played' : '')}>
             {app ? (was
