@@ -25,7 +25,7 @@ export function launchDone(now?: boolean) {
   (function look() {
     const win = shell || !!document.querySelector('#desktop .window');
     if (win && !seen) seen = performance.now();
-    // Fitted: stage.ts centerWindows looks every 250 ms and then sets the desk's transform. Until then the window is
+    // Fitted: stage.ts centerWindows sets the desk's transform as the window opens. Until then the window is
     // where the app put it, title bar and all (400 ms covers a page whose windows are never fitted).
     const fitted = shell || !!desktop?.style.transform || performance.now() - seen > 400;
     const up = win ? fitted && ++frames > 2 : performance.now() - began > 1500;
