@@ -63,7 +63,7 @@ class SortPage extends Page {
 	private final int[] printRows = new int[Sorts.NAMES.length];
 	private SortRace printRace;
 	/** The page's height at the last paint, so clicks find the same lanes. */
-	private int pageHeight = LabPanel.HEIGHT - (NARROW ? 168 : 90);
+	private int pageHeight = LabPanel.PAGE_HEIGHT;
 
 	private final Button play;
 	private final Button orderButton;

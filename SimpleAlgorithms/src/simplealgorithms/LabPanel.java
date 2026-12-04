@@ -20,14 +20,19 @@ import javax.swing.Timer;
  */
 @SuppressWarnings("serial")
 public class LabPanel extends JPanel {
+	/** The page's width (the lab's, but for the side columns of a phone on its side). */
 	static final int WIDTH = Page.NARROW ? 480 : 720;
-	static final int HEIGHT = Page.NARROW ? 800 : 480;
 	/** Narrow, the tabs take two rows of four and the buttons wrap onto two rows of taller (touch) buttons. */
 	private static final int TAB_ROWS = Page.NARROW ? 2 : 1;
 	private static final int TAB_ROW = Page.NARROW ? 36 : 40;
-	private static final int TABS = TAB_ROWS * TAB_ROW;
-	private static final int BAR = Page.NARROW ? 96 : 50;
-	private static final int BUTTON = Page.NARROW ? 34 : 30;
+	/** Sideways, the tabs are a column of RAIL px on the left and the buttons one of SIDE px on the right, and nothing sits above or below the page. */
+	static final int RAIL = Page.SIDEWAYS ? 116 : 0;
+	static final int SIDE = Page.SIDEWAYS ? 124 : 0;
+	private static final int TABS = Page.SIDEWAYS ? 0 : TAB_ROWS * TAB_ROW;
+	static final int BAR = Page.SIDEWAYS ? 0 : Page.NARROW ? 96 : 50;
+	private static final int BUTTON = Page.NARROW ? 34 : Page.SIDEWAYS ? 40 : 30;
+	static final int HEIGHT = Page.NARROW ? 800 : Page.SIDEWAYS ? 390 : 480;
+	static final int PAGE_HEIGHT = HEIGHT - TABS - BAR;
 
 	private final Page[] pages;
 	private int current;
@@ -36,7 +41,7 @@ public class LabPanel extends JPanel {
 		@Override
 		public void mouseDragged(MouseEvent event) {
 			if (dragging) {
-				page().drag(event.getX(), event.getY() - TABS);
+				page().drag(event.getX() - RAIL, event.getY() - TABS);
 				repaint();
 			}
 		}
@@ -47,7 +52,7 @@ public class LabPanel extends JPanel {
 
 	public LabPanel(Page... pages) {
 		this.pages = pages;
-		setPreferredSize(new Dimension(WIDTH, HEIGHT));
+		setPreferredSize(new Dimension(RAIL + WIDTH + SIDE, HEIGHT));
 		setFocusable(true);
 		MouseAdapter mouse = new MouseAdapter() {
 			@Override
@@ -71,9 +76,10 @@ public class LabPanel extends JPanel {
 
 			@Override
 			public void mouseMoved(MouseEvent event) {
+				int x = event.getX() - RAIL;
 				int y = event.getY() - TABS;
-				boolean inPage = y >= 0 && y < pageHeight();
-				page().hover(inPage ? event.getX() : -1, inPage ? y : -1);
+				boolean inPage = x >= 0 && x < WIDTH && y >= 0 && y < pageHeight();
+				page().hover(inPage ? x : -1, inPage ? y : -1);
 				repaint();
 			}
 
@@ -137,6 +143,10 @@ public class LabPanel extends JPanel {
 	}
 
 	private void press(int x, int y) {
+		if (x < RAIL) {
+			show(y * pages.length / getHeight());
+			return;
+		}
 		if (y < TABS) {
 			int row = y / TAB_ROW;
 			for (int i = pages.length - 1; i >= 0; i--) {
@@ -147,7 +157,7 @@ public class LabPanel extends JPanel {
 			}
 			return;
 		}
-		if (y >= getHeight() - BAR) {
+		if (y >= getHeight() - BAR || x >= RAIL + WIDTH) {
 			for (Page.Button button : page().buttons) {
 				if (button.bounds.contains(x, y)) {
 					pressed = button;
@@ -159,7 +169,7 @@ public class LabPanel extends JPanel {
 			return;
 		}
 		dragging = true;
-		page().click(x, y - TABS);
+		page().click(x - RAIL, y - TABS);
 		syncDrags();
 		repaint();
 	}
@@ -195,16 +205,24 @@ public class LabPanel extends JPanel {
 		g.setColor(Page.PAPER);
 		g.fillRect(0, 0, w, h);
 		g.setColor(Page.GRID);
-		for (int x = 0; x < w; x += 16) {
+		for (int x = RAIL; x < RAIL + WIDTH; x += 16) {
 			g.drawLine(x, TABS, x, h - BAR);
 		}
 		for (int y = TABS; y < h - BAR; y += 16) {
-			g.drawLine(0, y, w, y);
+			g.drawLine(RAIL, y, RAIL + WIDTH, y);
 		}
-		paintTabs(g, w);
+		if (Page.SIDEWAYS) {
+			paintRail(g, h);
+		} else {
+			paintTabs(g, w);
+		}
 		Graphics2D content = (Graphics2D) g.create();
-		content.translate(0, TABS);
-		page().paint(content, w, pageHeight());
+		content.translate(RAIL, TABS);
+		if (Page.SIDEWAYS) {
+			// Between the two columns, a page drawing past its edge would land on them.
+			content.clipRect(0, 0, WIDTH, pageHeight());
+		}
+		page().paint(content, WIDTH, pageHeight());
 		content.dispose();
 		paintBar(g, w, h);
 	}
@@ -225,6 +243,23 @@ public class LabPanel extends JPanel {
 			// Phones have no number keys to match, so narrow tabs drop the numbers.
 			String label = Page.NARROW ? pages[i].title : (i + 1) + "  " + pages[i].title;
 			Page.centered(g, label, Page.BOLD, on ? Page.INK : new Color(200, 212, 232), x + tabWidth / 2, top + (Page.NARROW ? 24 : 28));
+		}
+	}
+
+	/** Sideways, the tabs as a column of finger-high rows; the picked one joins the paper like a folder's tab. */
+	private void paintRail(Graphics2D g, int h) {
+		g.setColor(Page.INK);
+		g.fillRect(0, 0, RAIL, h);
+		for (int i = 0; i < pages.length; i++) {
+			int top = i * h / pages.length;
+			int bottom = (i + 1) * h / pages.length;
+			boolean on = i == current;
+			if (on) {
+				g.setColor(Page.PAPER);
+				g.fillRoundRect(6, top + 4, RAIL - 6, bottom - top - 8, 12, 12);
+				g.fillRect(RAIL - 12, top + 4, 12, bottom - top - 8);
+			}
+			Page.centered(g, pages[i].title, Page.BOLD, on ? Page.INK : new Color(200, 212, 232), (RAIL + 6) / 2, (top + bottom) / 2 + 5);
 		}
 	}
 
@@ -250,12 +285,25 @@ public class LabPanel extends JPanel {
 	}
 
 	private void paintBar(Graphics2D g, int w, int h) {
-		int top = h - BAR;
+		int gap = 8;
 		g.setColor(new Color(240, 235, 222));
+		if (Page.SIDEWAYS) {
+			// The right column: one full-width button per row, the rows centered.
+			int left = w - SIDE;
+			g.fillRect(left, 0, SIDE, h);
+			g.setColor(Page.PENCIL);
+			g.drawLine(left, 0, left, h);
+			int y = (h - page().buttons.size() * (BUTTON + gap) + gap) / 2;
+			for (Page.Button button : page().buttons) {
+				paintButton(g, button, left + 8, y, SIDE - 16);
+				y += BUTTON + gap;
+			}
+			return;
+		}
+		int top = h - BAR;
 		g.fillRect(0, top, w, BAR);
 		g.setColor(Page.PENCIL);
 		g.drawLine(0, top, w, top);
-		int gap = 8;
 		// Rows of buttons that fit the width (one row when wide), each row centered.
 		java.util.List<Page.Button> buttons = page().buttons;
 		java.util.List<Integer> ends = new java.util.ArrayList<>();
@@ -278,7 +326,7 @@ public class LabPanel extends JPanel {
 			}
 			int x = (w - total) / 2;
 			for (int i = first; i < end; i++) {
-				paintButton(g, buttons.get(i), x, y);
+				paintButton(g, buttons.get(i), x, y, buttonWidth(g, buttons.get(i)));
 				x += buttonWidth(g, buttons.get(i)) + gap;
 			}
 			first = end;
@@ -286,8 +334,7 @@ public class LabPanel extends JPanel {
 		}
 	}
 
-	private void paintButton(Graphics2D g, Page.Button button, int x, int y) {
-		int bw = buttonWidth(g, button);
+	private void paintButton(Graphics2D g, Page.Button button, int x, int y, int bw) {
 		int baseline = y + BUTTON / 2 + 5;
 		button.bounds.setBounds(x, y, bw, BUTTON);
 		g.setColor(button == pressed ? Page.HIGHLIGHT : Color.WHITE);
@@ -296,9 +343,40 @@ public class LabPanel extends JPanel {
 		g.setStroke(new BasicStroke(1.5f));
 		g.drawRoundRect(x, y, bw, BUTTON, 14, 14);
 		g.setStroke(new BasicStroke(1f));
-		Page.text(g, button.label, Page.BOLD, Page.INK, x + 12, baseline);
-		if (!Page.NARROW) {
+		if (Page.SIDEWAYS) {
+			columnLabel(g, button.label, x + bw / 2, y, bw - 12);
+		} else {
+			Page.text(g, button.label, Page.BOLD, Page.INK, x + 12, baseline);
+		}
+		if (!Page.NARROW && !Page.SIDEWAYS) {
 			Page.text(g, keyName(button.key), Page.SMALL, Page.PENCIL, x + bw - 12 - Page.width(g, keyName(button.key), Page.SMALL), baseline);
+		}
+	}
+
+	/** A label in the right column, centered; one too wide for room breaks at the space nearest its middle, smaller if it must. */
+	private static void columnLabel(Graphics2D g, String label, int centerX, int top, int room) {
+		if (Page.width(g, label, Page.BOLD) <= room) {
+			Page.centered(g, label, Page.BOLD, Page.INK, centerX, top + BUTTON / 2 + 5);
+			return;
+		}
+		int split = label.length();
+		for (int i = label.indexOf(' '); i >= 0; i = label.indexOf(' ', i + 1)) {
+			if (Math.abs(2 * i - label.length()) < Math.abs(2 * split - label.length())) {
+				split = i;
+			}
+		}
+		String[] lines = split < label.length() ? new String[] { label.substring(0, split), label.substring(split + 1) } : new String[] { label };
+		int widest = 0;
+		for (String line : lines) {
+			widest = Math.max(widest, Page.width(g, line, Page.BOLD));
+		}
+		float size = Math.min(13f, 13f * room / widest);
+		java.awt.Font font = Page.BOLD.deriveFont(size);
+		int lineHeight = Math.round(size) + 2;
+		int baseline = top + (BUTTON - lines.length * lineHeight) / 2 + lineHeight - 3;
+		for (String line : lines) {
+			Page.centered(g, line, font, Page.INK, centerX, baseline);
+			baseline += lineHeight;
 		}
 	}
 
