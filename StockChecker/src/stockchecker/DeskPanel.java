@@ -428,7 +428,8 @@ final class DeskPanel extends JPanel {
          out.append(symbol).append(' ').append(Money.dollars(price)).append(", ").append(Money.percent(stock.open(), price))
             .append(" today");
          int held = desk.portfolio.shares(symbol);
-         out.append(held > 0 ? ", you hold " + held + ", " + Money.change(held * (price - paid(symbol))) + " on what you paid. " : ". ");
+         out.append(held > 0 ? ", you hold " + held + ", " + Money.change(held * (price - paid(symbol))) + " on what you paid. "
+            : held < 0 ? ", you are short " + -held + ", " + Money.change(held * (price - paid(symbol))) + " on what you shorted at. " : ". ");
          if (tab == DAYS) {
             out.append("Days tab: ").append(daysChange(bars(symbol))).append(". ");
          } else if (tab == CHART && hindsight && !market.closed()) {
@@ -450,7 +451,7 @@ final class DeskPanel extends JPanel {
          }
          String at = Market.clock(fill.minute) + ": your " + fill.symbol + " line ";
          if (fill.shares > 0) {
-            say(at + "bought " + fill.shares + " at " + Money.dollars(fill.price) + ".", UP);
+            say(at + (desk.portfolio.shares(fill.symbol) == 0 ? "covered " : "bought ") + fill.shares + " at " + Money.dollars(fill.price) + ".", UP);
          } else if (fill.shares < 0) {
             say(at + "sold " + -fill.shares + " at " + Money.dollars(fill.price) + ".", DOWN);
          } else {
@@ -516,9 +517,9 @@ final class DeskPanel extends JPanel {
       }
    }
 
-   /** "Buy max if CRM falls to $75.00", "Sell all if CRM rises to $80.00". */
-   private static String describe(Desk.Order order) {
-      return (order.buy ? "Buy max" : "Sell all") + " if " + order.symbol + (order.above ? " rises to " : " falls to ")
+   /** "Buy max if CRM falls to $75.00", "Sell all if CRM rises to $80.00", "Cover all if CRM rises to $80.00". */
+   private String describe(Desk.Order order) {
+      return (!order.buy ? "Sell all" : desk.portfolio.shares(order.symbol) < 0 ? "Cover all" : "Buy max") + " if " + order.symbol + (order.above ? " rises to " : " falls to ")
          + Money.dollars(order.price);
    }
 
@@ -536,6 +537,22 @@ final class DeskPanel extends JPanel {
       return count == Integer.MIN_VALUE ? Integer.MAX_VALUE : Math.abs(count);
    }
 
+   /**
+    * A trade button's name for the position in {@code symbol}: the sells short while none are held ("Short 10",
+    * "Short max") and the buys cover while it is short ("Cover 1", "Cover all").
+    */
+   private String tradeLabel(int count, String symbol) {
+      int held = symbol == null ? 0 : desk.portfolio.shares(symbol);
+      String amount = count == Integer.MAX_VALUE || count == Integer.MIN_VALUE ? null : String.valueOf(Math.abs(count));
+      if (count < 0 && held <= 0) {
+         return "Short " + (amount == null ? "max" : amount);
+      }
+      if (count > 0 && held < 0) {
+         return "Cover " + (amount == null ? "all" : amount);
+      }
+      return (count > 0 ? "Buy " : "Sell ") + (amount != null ? amount : count > 0 ? "max" : "all");
+   }
+
    /** How many shares the trade button for {@code count} would trade in the picked stock now (0 for none). */
    private int wouldTrade(int count) {
       String symbol = symbol();
@@ -545,14 +562,14 @@ final class DeskPanel extends JPanel {
    /** Why a trade button would trade nothing. */
    private String cannot(int count, String symbol) {
       return count > 0 ? "Not enough cash for a share of " + symbol + " at " + Money.dollars(desk.market.price(symbol)) + "."
-         : "You hold no " + symbol + " to sell.";
+         : "No room to short more: what you owe is worth your net worth. Cover some first.";
    }
 
    /** The second line on a trade button: what it would cost or bring now ("$761.40", "131 shares", "only 3", "no cash"). */
    private String buttonNote(int count) {
       int n = wouldTrade(count);
       if (n == 0) {
-         return count > 0 ? "no cash" : "none held";
+         return count > 0 ? "no cash" : "no room";
       }
       if (want(count) == Integer.MAX_VALUE) {
          return n + (n == 1 ? " share" : " shares");
@@ -568,6 +585,15 @@ final class DeskPanel extends JPanel {
          return cannot(count, symbol);
       }
       double total = n * desk.market.price(symbol);
+      int held = desk.portfolio.shares(symbol);
+      if (count < 0 && held <= 0) {
+         return "Shorts " + n + " " + symbol + " for " + Money.dollars(total) + ": you owe the shares and gain if " + symbol + " falls.";
+      }
+      if (count > 0 && held < 0) {
+         double cost = -desk.portfolio.holdings.get(symbol).cost * n / -held;
+         return "Covers " + n + " " + symbol + " for " + Money.dollars(total) + ": " + Money.change(cost - total) + " ("
+            + Money.percent(cost, 2 * cost - total) + ") on what you shorted.";
+      }
       if (count > 0) {
          return "Buys " + n + " " + symbol + " for " + Money.dollars(total) + ", leaving " + Money.dollars(desk.portfolio.cash - total) + " cash.";
       }
@@ -584,12 +610,13 @@ final class DeskPanel extends JPanel {
          return;
       }
       double price = desk.market.price(symbol);
+      String verb = tradeLabel(count, symbol).split(" ")[0];
       int done = count > 0 ? desk.buy(symbol, want(count)) : desk.sell(symbol, want(count));
       if (done == 0) {
          say(cannot(count, symbol), WARN);
       } else {
-         say((count > 0 ? "Bought " : "Sold ") + done + " " + symbol + " at " + Money.dollars(price) + ", "
-            + Money.dollars(done * price) + (count > 0 ? " in all." : " back."), count > 0 ? UP : DOWN);
+         say((verb.equals("Buy") ? "Bought " : verb.equals("Cover") ? "Covered " : verb.equals("Short") ? "Shorted " : "Sold ") + done + " " + symbol + " at " + Money.dollars(price) + ", "
+            + Money.dollars(done * price) + (count > 0 ? " in all." : verb.equals("Short") ? " in, the shares owed." : " back."), count > 0 ? UP : DOWN);
          for (Button button : buttons) {
             if (button.count == count) {
                flights.add(new Flight(symbol, count > 0 ? done : -done, (int) button.bounds.getCenterX(), (int) button.bounds.getCenterY()));
@@ -861,8 +888,8 @@ final class DeskPanel extends JPanel {
          }
          if (row.height >= 30) {
             int held = desk.portfolio.shares(symbol);
-            String note = held > 0 ? held + " held" : "";
-            if (held > 0 && !desk.watch().contains(symbol)) {
+            String note = held > 0 ? held + " held" : held < 0 ? -held + " short" : "";
+            if (held != 0 && !desk.watch().contains(symbol)) {
                note += ", off list";
             }
             text(g, note, SMALL, accent, row.x + 12, row.y + dy + 31);
@@ -939,7 +966,8 @@ final class DeskPanel extends JPanel {
             for (int m = since; m <= now; m++) {
                int x1 = xOf.applyAsInt(m);
                int y = yOf.applyAsInt(stock.path[m]);
-               g.setColor(withAlpha(stock.path[m] >= paid ? UP : DOWN, 110));
+               // A short gains as the price falls, so its stake is green below what it was shorted at.
+               g.setColor(withAlpha((stock.path[m] >= paid) == (desk.portfolio.shares(stock.symbol) > 0) ? UP : DOWN, 110));
                g.fillRect(x1, Math.min(y, paidY), Math.max(1, xOf.applyAsInt(m + 1) - x1), Math.max(1, Math.abs(y - paidY)));
             }
          }
@@ -1018,9 +1046,9 @@ final class DeskPanel extends JPanel {
             paintHindsight(g, stock, now, xOf, yOf, box);
          }
          int held = desk.portfolio.shares(stock.symbol);
-         if (held > 0) {
+         if (held != 0) {
             double paid = paid(stock.symbol);
-            orderLine(g, box, yOf.applyAsInt(paid), accent, "You paid " + Money.dollars(paid), 230, false);
+            orderLine(g, box, yOf.applyAsInt(paid), accent, paidTag(held) + Money.dollars(paid), 230, false);
             // On the price scale at the price now, what your shares have made or lost since you paid for them,
             // with a dotted line over to it from the price.
             double gain = held * (stock.path[now] - paid);
@@ -1061,10 +1089,15 @@ final class DeskPanel extends JPanel {
       }
    }
 
-   /** What a share of {@code symbol} cost you on average, or 0 when you hold none. */
+   /** What a share of {@code symbol} cost you on average (or brought, for a short), or 0 when you hold none. */
    private double paid(String symbol) {
       int held = desk.portfolio.shares(symbol);
-      return held > 0 ? desk.portfolio.holdings.get(symbol).cost / held : 0;
+      return held != 0 ? desk.portfolio.holdings.get(symbol).cost / held : 0;
+   }
+
+   /** The tag on the line at {@link #paid}: "You paid " or, for a short, "You shorted at ". */
+   private static String paidTag(int held) {
+      return held < 0 ? "You shorted at " : "You paid ";
    }
 
    /** The headlines so far today that moved {@code symbol}: its own and the market-wide ones, oldest first. */
@@ -1204,7 +1237,7 @@ final class DeskPanel extends JPanel {
       if (Math.abs(price / now - 1) < 0.001) {
          return;
       }
-      boolean buy = desk.portfolio.shares(symbol) == 0;
+      boolean buy = desk.portfolio.shares(symbol) <= 0;
       Desk.Order preview = new Desk.Order(symbol, buy, price > now, price);
       orderLine(g, box, mouseY, withAlpha(buy ? UP : DOWN, 150), (narrow || low ? "Tap: " : "Click: ") + describe(preview), 150, true);
    }
@@ -1355,7 +1388,7 @@ final class DeskPanel extends JPanel {
       }
       marks.clear();
       if (paid > 0) {
-         orderLine(g, box, yOf.applyAsInt(paid), accent, "You paid " + Money.dollars(paid) + " a share", 230, false);
+         orderLine(g, box, yOf.applyAsInt(paid), accent, paidTag(desk.portfolio.shares(symbol)) + Money.dollars(paid) + " a share", 230, false);
       }
       if (hover >= 0 && hover < bars.size()) {
          double[] bar = bars.get(hover);
@@ -1594,10 +1627,17 @@ final class DeskPanel extends JPanel {
          first = "You hold " + held + " " + symbol + ", bought at " + Money.dollars(holding.cost / held) + " a share on average.";
          second = "Worth " + Money.dollars(worth) + " now: " + Money.change(worth - holding.cost) + " (" + Money.percent(holding.cost, worth) + ").";
          color = worth >= holding.cost ? UP : DOWN;
+      } else if (held < 0) {
+         Portfolio.Holding holding = desk.portfolio.holdings.get(symbol);
+         double owe = -held * price;
+         double got = -holding.cost;
+         first = "You are short " + -held + " " + symbol + ", sold at " + Money.dollars(got / -held) + " a share on average.";
+         second = "Owe " + Money.dollars(owe) + " to buy back: " + Money.change(got - owe) + " (" + Money.percent(got, 2 * got - owe) + ").";
+         color = owe <= got ? UP : DOWN;
       } else {
          first = "You hold no " + symbol + ".";
          int can = desk.portfolio.affordable(price);
-         second = "Your cash buys up to " + can + (can == 1 ? " share" : " shares") + " at " + Money.dollars(price) + ".";
+         second = "Your cash buys up to " + can + (can == 1 ? " share" : " shares") + " at " + Money.dollars(price) + ", or Short to gain if it falls.";
       }
       if (message != null && System.currentTimeMillis() < messageUntil) {
          second = message;
@@ -1749,8 +1789,9 @@ final class DeskPanel extends JPanel {
          g.fillRoundRect(r.x, r.y, r.width, r.height, 10, 10);
          g.setColor(new Color(255, 255, 255, hover ? 160 : 70));
          g.drawRoundRect(r.x, r.y, r.width, r.height, 10, 10);
-         String label = button.label.equals("Start over") && startOverArmed ? "Sure? Click again" : button.label;
-         Font font = r.height >= 30 ? BOLD : SMALL;
+         String label = button.label.equals("Start over") && startOverArmed ? "Sure? Click again"
+            : button.count != 0 ? tradeLabel(button.count, symbol()) : button.label;
+         Font font = r.height >= 30 && width(g, label, BOLD) <= r.width - 6 ? BOLD : SMALL;
          Color ink = on ? new Color(10, 16, 40) : faded ? MUTED : TEXT;
          if (button.count != 0) {
             String note = fit(g, buttonNote(button.count), SMALL, r.width - 6);

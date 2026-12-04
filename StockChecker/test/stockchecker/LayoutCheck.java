@@ -67,6 +67,11 @@ public class LayoutCheck {
          panel.release(x + 2, y - 1);
          check(desk.orders.size() == 1, name + ": a tap on the chart puts an order line");
          paintAndCheck(panel, name + ", order line", width, height, 14);
+         // Sold out and then sold short: the buttons turn into Short and Cover, the chart into a short's stake.
+         panel.trade(Integer.MIN_VALUE);
+         panel.trade(-10);
+         check(desk.portfolio.shares("CRM") == -10, name + ": Short 10 shorts");
+         paintAndCheck(panel, name + ", short", width, height, 14);
          // The Race tab, then the standings at the close, then back to the Chart tab for the results.
          int raceX = narrow ? width - 33 : size[1] < 440 ? width - 127 : 685;
          int tabY = narrow ? 93 : 71;
