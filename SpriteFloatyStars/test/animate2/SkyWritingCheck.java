@@ -2,6 +2,8 @@ package animate2;
 
 import java.awt.Dimension;
 import java.awt.Graphics2D;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.util.Arrays;
@@ -105,6 +107,64 @@ public class SkyWritingCheck {
       saved.stopWriting();
       check(new SkyWriting(field, file).text().equals("HELLS"), "the message reads back");
 
+      // Draw: with Draw on a drag lays a line instead of pulling, and the stars leave the letters to line up along it.
+      field = field();
+      sky = field.skyWriting();
+      StarHand hand = new StarHand(field);
+      run(field, 12.0);
+      field.key(KeyEvent.VK_D);
+      check(sky.drawing() && field.hintVisible(), "D turns Draw on and brings the help back");
+      hand.mousePressed(mouse(field, MouseEvent.MOUSE_PRESSED, 100, 300));
+      check(!field.pulling(), "a press with Draw on does not pull the stars");
+      for (int x = 110; x <= 700; x += 10) {
+         hand.mouseDragged(mouse(field, MouseEvent.MOUSE_DRAGGED, x, 300));
+      }
+      hand.mouseReleased(mouse(field, MouseEvent.MOUSE_RELEASED, 700, 300));
+      check(sky.hasDrawing(), "the drag drew a line");
+      run(field, 4.0);
+      check(sky.settled(0.8), "the stars settle along the line");
+      box = box(field);
+      check(box[0] < 110 && box[1] > 690, "the stars' places run the length of the line: " + box[0] + " to " + box[1]);
+      check(box[2] > 290 && box[3] < 310, "and lie on it: " + box[2] + " to " + box[3]);
+      // In a window half the size the line is half as long.
+      field.advance(0.015, W / 2, H / 2);
+      box = box(field);
+      check(box[1] < 360 && box[3] < 160, "the drawing keeps its shape in a smaller window: " + box[1] + ", " + box[3]);
+      field.advance(0.015, W, H);
+      // A second line, then Undo twice: the second goes, then the first, and the letters are back.
+      hand.mousePressed(mouse(field, MouseEvent.MOUSE_PRESSED, 400, 100));
+      hand.mouseDragged(mouse(field, MouseEvent.MOUSE_DRAGGED, 400, 500));
+      hand.mouseReleased(mouse(field, MouseEvent.MOUSE_RELEASED, 400, 500));
+      box = box(field);
+      check(box[2] < 110 && box[3] > 490, "a second line shares the stars: " + box[2] + " to " + box[3]);
+      field.key(KeyEvent.VK_Z);
+      box = box(field);
+      check(sky.hasDrawing() && box[2] > 290 && box[3] < 310, "Undo takes the last line away");
+      field.key(KeyEvent.VK_Z);
+      box = box(field);
+      check(!sky.hasDrawing() && box[3] - box[2] > 40, "Undo again and the stars go back to the message");
+      // Draw off: a press pulls again. Write puts the drawing away.
+      hand.mousePressed(mouse(field, MouseEvent.MOUSE_PRESSED, 100, 300));
+      hand.mouseReleased(mouse(field, MouseEvent.MOUSE_RELEASED, 100, 300));
+      field.key(KeyEvent.VK_D);
+      check(!sky.drawing() && sky.hasDrawing(), "Draw off keeps the picture");
+      hand.mousePressed(mouse(field, MouseEvent.MOUSE_PRESSED, 100, 300));
+      check(field.pulling(), "with Draw off a press pulls the stars");
+      hand.mouseReleased(mouse(field, MouseEvent.MOUSE_RELEASED, 100, 300));
+      field.key(KeyEvent.VK_ENTER);
+      check(sky.writing() && !sky.hasDrawing(), "Write puts the drawing away for the message");
+      field.key(KeyEvent.VK_ENTER);
+      // A scribble past the most points there may be still lays out.
+      field.key(KeyEvent.VK_D);
+      hand.mousePressed(mouse(field, MouseEvent.MOUSE_PRESSED, 10, 10));
+      for (int i = 0; i < SkyWriting.MAX_POINTS + 500; i++) {
+         hand.mouseDragged(mouse(field, MouseEvent.MOUSE_DRAGGED, i % 2 == 0 ? 700 : 10, 10 + i % 500));
+      }
+      run(field, 0.1);
+      check(sky.hasPlace(0), "a long scribble still gives the stars places");
+      field.key(KeyEvent.VK_D);
+      sky = field().skyWriting();
+
       // It draws, caret and all.
       BufferedImage image = new BufferedImage(W, H, BufferedImage.TYPE_INT_RGB);
       Graphics2D g2 = image.createGraphics();
@@ -114,6 +174,10 @@ public class SkyWritingCheck {
       g2.dispose();
 
       System.out.println("SkyWritingCheck: all checks passed");
+   }
+
+   private static MouseEvent mouse(StarField field, int id, int x, int y) {
+      return new MouseEvent(field, id, 0, 0, x, y, 1, false, MouseEvent.BUTTON1);
    }
 
    private static StarField field() {
