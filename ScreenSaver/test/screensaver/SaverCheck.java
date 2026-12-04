@@ -135,6 +135,7 @@ public class SaverCheck {
       checkPlay();
       checkMusic();
       checkCalm();
+      checkSwipe();
 
       System.out.println("SaverCheck passed");
    }
@@ -561,6 +562,45 @@ public class SaverCheck {
       Settings damaged = new Settings(file);
       damaged.load();
       check(damaged.saver == 8 && damaged.tank.fish.size() == 1 && damaged.tank.lastArrival == -1, "damaged fish lines are skipped");
+   }
+
+   /** A finger across the saver: a tap stays a tap, a sideways drag follows the finger and goes on across or springs back. */
+   private static void checkSwipe() {
+      Swipe tap = new Swipe(200, 400);
+      tap.dragTo(206, 404);
+      check(tap.tap() && tap.dx == 0, "a finger that barely moves is a tap");
+      tap.dragTo(210, 480);
+      check(tap.tap(), "a drag up or down is no swipe");
+      Swipe next = new Swipe(300, 400);
+      next.dragTo(180, 410);
+      check(!next.tap() && next.dx == -120 && next.direction() == 1, "dragged left, the next saver follows the finger in");
+      next.release(390);
+      next.dragTo(0, 0);
+      check(next.dx == -120, "let go, the finger no longer moves it");
+      int steps = 0;
+      double last = next.dx;
+      while (!next.settle(16, false) && steps++ < 200) {
+         check(next.dx < last && next.dx >= -390, "it slides on across without overshooting: " + next.dx);
+         last = next.dx;
+      }
+      check(next.dx == -390 && next.result() == 1 && steps < 40, "and the next saver has the screen in well under a second: " + steps + " frames");
+      Swipe back = new Swipe(100, 400);
+      back.dragTo(160, 400);
+      check(back.direction() == -1, "dragged right, the previous saver comes in");
+      back.release(390);
+      check(!back.settle(16, false), "let go short of a fifth across, it takes a moment to spring back");
+      check(back.settle(16, true) && back.dx == 0 && back.result() == 0, "and with less motion asked for it is back at once");
+      Swipe turned = new Swipe(100, 400);
+      turned.dragTo(160, 400);
+      turned.dragTo(100, 400);
+      check(!turned.tap() && turned.direction() == 0, "dragged back to where it started, it is still a swipe, with nothing beside");
+      check(Main.phone(390, 800) && Main.phone(800, 390) && !Main.phone(900, 600) && !Main.phone(1920, 1080), "a phone's screen, upright or sideways");
+      for (boolean play : new boolean[] {false, true}) {
+         for (String line : Main.phoneCaption("Green circles   1 of 10", new Tiles(Tiles.GREEN_CIRCLES), play)) {
+            check(line.length() <= 60 && !line.matches(".*(mouse|click|Esc|[A-Z] ?[:/]).*"), "a phone's caption is short and names no keys or mouse: " + line);
+         }
+      }
+      check(Main.phoneCaption("Aquarium   9 of 10", new Aquarium(new Tank(), Date::new, () -> { }), false).length == 4, "the aquarium keeps its status line on a phone");
    }
 
    private static int litPixels(BufferedImage image) {
