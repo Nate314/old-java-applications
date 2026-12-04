@@ -6,6 +6,9 @@
 # when any fails. Sound is off (--mute-audio, new AudioContexts suspended) and Chrome's profile is a throwaway folder
 # under -ProfileRoot. Build first, then run from the repo root:
 #   ./web/turn.ps1 -Port 8107 -DebugPort 9307 -ProfileRoot C:\some\scratch   (no defaults for these three)
+# Both ways up the app must be drawn the same size with the question up as with it closed, and on its side the
+# question must be beside the app (round 91, screen-floor.ts). WindowsE (data-shell) fails "on its side, the app is
+# drawn clear of the question", as it did before round 91.
 # -App picks the app (NumberGuess by default). Not Windows: the step's press in the middle of the screen lands on its
 # Windows key, which opens NathaNOS, so the page under test is gone. The other 19 apps pass (round 86).
 # CircleSpawner places its own windows: since round 90 the screen it placed them on is kept while it runs
@@ -38,14 +41,19 @@ $Guard = @'
 $Loads = "+sessionStorage.getItem('turn.loads')"
 $Up = "!!document.querySelector('#desktop > *')"
 $Toast = "!!document.querySelector('.shim-toast:not(.gone) button.shim-toast-go')"
-# The question is up and nothing the app shows reaches under it (the app is drawn in the room above, start-again.tsx).
+# The question is up and nothing the app shows meets it (the app is drawn in the room above it, or beside it: screen-floor.ts).
 $Clear = "(function () { var t = document.querySelector('.shim-toast.stay'), a = document.getElementById('desktop').children; if (!t) return false;" +
-    " var top = t.getBoundingClientRect().top, one = document.documentElement.hasAttribute('data-full-one'), n = 0;" +   # a lone window shows only its content (stage.ts fullBox)
+    " var q = t.getBoundingClientRect(), one = document.documentElement.hasAttribute('data-full-one'), n = 0;" +   # a lone window shows only its content (stage.ts fullBox)
     " for (var i = 0; i < a.length; i++) { var w = one && [].find.call(a[i].children, function (c) { return !c.classList.contains('titlebar') && c.offsetWidth > 0; }) || a[i]," +
-    " r = w.getBoundingClientRect(); if (!r.width) continue; n++; if (r.bottom > top + 0.5) return false; } return n > 0; })()"
+    " r = w.getBoundingClientRect(); if (!r.width) continue; n++; if (r.bottom > q.top + 0.5 && r.right > q.left + 0.5 && r.left < q.right - 0.5 && r.top < q.bottom - 0.5) return false; } return n > 0; })()"
 # Every window the app shows is wholly on the screen.
 $Inside = "(function () { var a = document.getElementById('desktop').children, n = 0; for (var i = 0; i < a.length; i++) { var r = a[i].getBoundingClientRect(); if (!r.width) continue; n++;" +
     " if (r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5) return false; } return n > 0; })()"
+# The size of the box around what the app shows, in whole pixels ('' when nothing shows).
+$Drawn = "(function () { var a = document.getElementById('desktop').children, one = document.documentElement.hasAttribute('data-full-one'), x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;" +
+    " for (var i = 0; i < a.length; i++) { var w = one && [].find.call(a[i].children, function (c) { return !c.classList.contains('titlebar') && c.offsetWidth > 0; }) || a[i]," +
+    " r = w.getBoundingClientRect(); if (!r.width) continue; x0 = Math.min(x0, r.left); y0 = Math.min(y0, r.top); x1 = Math.max(x1, r.right); y1 = Math.max(y1, r.bottom); }" +
+    " return x1 < x0 ? '' : Math.round(x1 - x0) + 'x' + Math.round(y1 - y0); })()"
 $Room = "getComputedStyle(document.documentElement).getPropertyValue('--ask-h')"
 
 function Wait-For([string]$expr, [int]$ms = 8000) {
@@ -90,6 +98,7 @@ try {
     Check 'touched: turned upright, it asks with a toast' (Wait-For $Toast)
     Check 'touched: it did not start again' ((Invoke-Js $Loads) -eq 2)
     Check 'upright, the app is drawn clear of the question' (Wait-For $Clear 3000)
+    Start-Sleep -Milliseconds 600; $asked = Invoke-Js $Drawn
     Save-Shot 'toast-upright'
     Start-Sleep -Seconds 10   # a toast that is no question fades after 9
     Check 'ten seconds on, it is still asking' ([bool](Invoke-Js $Toast))
@@ -101,6 +110,15 @@ try {
 
     Turn $true
     Check 'turned again: it asks again' (Wait-For $Toast)
+    Invoke-Js "document.querySelector('.shim-toast.stay button:not(.shim-toast-go)').click()" | Out-Null   # its x
+    Check 'closed, the question gives its room back' (Wait-For "$Room === '0px'" 3000)
+    Start-Sleep -Milliseconds 600   # the windows are fitted again within 250 ms
+    $free = Invoke-Js $Drawn
+    Check "upright, the question cost the app no size (asked $asked, closed $free)" ($asked -and $asked -eq $free)
+    Turn $false
+    Start-Sleep -Seconds 1
+    Turn $true
+    Check 'turned there and back: it asks again' (Wait-For $Toast)
     Invoke-Js "document.querySelector('.shim-toast button.shim-toast-go').click()" | Out-Null
     Check 'Start again restarts it' (Wait-For "$Loads === 3 && $Up")
     Check 'and it is in the phone layout' (-not (Invoke-Js $wide))
@@ -109,6 +127,9 @@ try {
     Turn $false
     Check 'a key counts as a touch' (Wait-For $Toast)
     Check 'on its side, the app is drawn clear of the question' (Wait-For $Clear 3000)
+    if (-not (Invoke-Js "document.body.hasAttribute('data-shell')")) {   # a pretend Windows page is not fitted round the question (WindowsE fails the step above)
+        Check 'on its side, the question is beside the app' ([bool](Invoke-Js "document.documentElement.hasAttribute('data-ask-side')"))
+    }
     Save-Shot 'toast-on-its-side'
 
     # The worker's word of a newer build (launch-newer.tsx), sent here by hand, with the screen's question still up.
@@ -126,8 +147,13 @@ try {
     # Closed with its x, the question is gone and the app goes on in the layout it has: all of it must still show.
     Turn $false
     Check 'on its side again, it asks about the screen' (Wait-For "/fits/.test((document.querySelector('.shim-toast.stay:not(.gone) .shim-toast-text') || {}).textContent)")
+    Wait-For $Clear 3000 | Out-Null
+    Start-Sleep -Milliseconds 600; $asked = Invoke-Js $Drawn
     Invoke-Js "document.querySelector('.shim-toast.stay button:not(.shim-toast-go)').click()" | Out-Null
     Check 'closed, the question gives its room back' (Wait-For "$Room === '0px'" 3000)
+    Start-Sleep -Milliseconds 600
+    $free = Invoke-Js $Drawn
+    Check "on its side, the question cost the app no size (asked $asked, closed $free)" ($asked -and $asked -eq $free)
     if (-not (Invoke-Js "document.documentElement.hasAttribute('data-full-one')")) {   # a lone window is fitted by its content (stage.ts fullBox)
         Check 'and every window is still on the screen' (Wait-For $Inside 3000)
     }

@@ -9,7 +9,8 @@ import { CHROME, floatToast } from './passport';
 // Now there is one question for both reasons. It stays until it is answered, closed, or no longer true (the phone
 // was turned back), in a place of its own (shim.css .shim-toast.stay), so the site's other toasts leave it be.
 // That place is the bottom of the window, where four apps keep their controls (the piano's keys, Number Guess's
-// SUBMIT), so while the question is up the app is drawn above it (--ask-h, screen-floor.ts screenFloor).
+// SUBMIT), so while the question is up the app is drawn above it (--ask-h, screen-floor.ts screenFloor), or the
+// question moves to the right of a wide screen when the app is drawn bigger that way (data-ask-side, set there).
 
 let touched = false;
 // mousedown, keydown: a controller's, the on-screen keys'. A press on the site's own parts (the menu tab and its

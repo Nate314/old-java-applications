@@ -81,8 +81,9 @@ export function centerWindows(desktop: HTMLElement) {
   var full = document.documentElement.hasAttribute('data-full'), one = false;
   zoomListeners.push(function (on: boolean) { fit = on; size = ''; });
   screenFloor(desktop);   // now, so the app's first look at the screen sees it
+  var shows: number[] | null = null;   // the size the windows are drawn at on the screen: what the Start again question must leave clear
   function look() {
-    var floor = screenFloor(desktop);   // ?embed&full's pretend screen in a small frame (screen-floor.ts), before anything is measured
+    var floor = screenFloor(desktop, null, shows);   // ?embed&full's pretend screen in a small frame (screen-floor.ts), before anything is measured
     var now = full ? fullBox(desktop) : windowsBox(desktop), k = now.key;
     var z = desktop.clientWidth + 'x' + desktop.clientHeight + ',' + (window.devicePixelRatio || 1) + ',' + floor.fit;
     if (k === key && z === size) return;
@@ -98,6 +99,7 @@ export function centerWindows(desktop: HTMLElement) {
     // About the desktop's center (the default transform origin, which the Arcade power-on's scale shares).
     var dx = s * (w - x0 - x1) / 2;
     var dy = s * (h - y0 - y1) / 2;
+    floor = screenFloor(desktop, null, shows = [(x1 - x0) * s, (y1 - y0) * s]);   // again, now that the size is known
     window.__shimScale = s * floor.k;
     // Whole pixels keep unscaled and zoomed windows crisp; a group scaled down keeps the exact fit instead.
     desktop.style.transform = (floor.fit ? floor.fit + ' ' : '') + (s < 1 ? 'translate(' + dx + 'px, ' + dy + 'px) scale(' + s + ')'
