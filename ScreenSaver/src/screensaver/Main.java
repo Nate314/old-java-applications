@@ -29,8 +29,8 @@ import javax.swing.Timer;
 
 /**
  * A full-screen gallery of screen savers: the original green circles and its two variants, then Starfield, Mystify,
- * Pipes, a bouncing logo, a dot clock, an aquarium of fish that stay yours between runs and a brick maze walked in first person. It moves on to the next one
- * every 30 seconds unless one was picked; moving the mouse wakes it to a wall of all ten, and Esc closes it. M plays music made by the saver on screen.
+ * Pipes, a bouncing logo, a dot clock, an aquarium of fish that stay yours between runs, a brick maze walked in first person and fireworks over a city. It moves on to the next one
+ * every 30 seconds unless one was picked; moving the mouse wakes it to a wall of all eleven, and Esc closes it. M plays music made by the saver on screen.
  */
 public class Main extends JFrame implements KeyListener, MouseListener, MouseMotionListener {
    static final double CYCLE_MILLIS = 30_000;
@@ -96,7 +96,7 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
    public Main() {
       this.savers = Arrays.asList(new Tiles(Tiles.GREEN_CIRCLES), new Tiles(Tiles.GREEN_SQUARES), new Tiles(Tiles.BRIGHT_CIRCLES),
          new Starfield(), new Mystify(), new Pipes(), new BouncingLogo(), new DotClock(Date::new),
-         new Aquarium(this.settings.tank, Date::new, this.settings::save), new Maze());
+         new Aquarium(this.settings.tank, Date::new, this.settings::save), new Maze(), new Fireworks());
       this.setUndecorated(true);
       this.setSize(this.SCREEN_WIDTH, this.SCREEN_HEIGHT);
       this.setDefaultCloseOperation(3);
@@ -378,7 +378,7 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
    }
 
    /**
-    * The mouse moved, clicked or left: instead of closing (Esc does that), the saver wakes up to the wall of all ten,
+    * The mouse moved, clicked or left: instead of closing (Esc does that), the saver wakes up to the wall of all eleven,
     * shrinking into its own little screen there, so whoever moved the mouse sees what else there is to watch.
     */
    private void wake(boolean held) {
@@ -509,7 +509,7 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
    /** The caption on a phone: what a finger does, in lines short enough to stay large. */
    static String[] phoneCaption(String head, Saver s, boolean play) {
       String first = play ? "Playing: " + playHint(s).replace("the mouse", "a finger").replace("click", "tap") : "Swipe: next, previous";
-      String second = play ? "Done: back to all ten" : "Tap: all ten, play, music, close";
+      String second = play ? "Done: back to all eleven" : "Tap: all eleven, play, music, close";
       return s instanceof Aquarium ? new String[] {head, ((Aquarium)s).status(), first, second} : new String[] {head, first, second};
    }
 
@@ -526,7 +526,7 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
    /** The last caption line: how to close, or in play what the mouse does to this saver. */
    private String closeLine() {
       if (!this.play) {
-         return "Move the mouse to see all ten   Esc: close   T: play with it";
+         return "Move the mouse to see all eleven   Esc: close   T: play with it";
       }
       return "Playing: " + playHint(this.saver) + "   Done or T: back to watching   Esc: close";
    }
@@ -547,6 +547,8 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
          return "the mouse scatters the dots";
       } else if (s instanceof Aquarium) {
          return "click to drop flakes there";
+      } else if (s instanceof Fireworks) {
+         return "click to send a rocket there, hold for a volley";
       }
       return "hold to hurry the walker";
    }
