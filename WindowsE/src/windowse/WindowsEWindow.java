@@ -54,6 +54,11 @@ public final class WindowsEWindow extends JFrame {
    private final JButton sendButton = new JButton("Send");
    private final JButton previewButton = new JButton("Preview");
    private final JButton doItButton = new JButton("DO IT!!!");
+   private final JButton recordButton = new JButton("Record");
+   /** The red of Record while it is on. */
+   static final Color RECORDING = new Color(190, 30, 30);
+   /** Record is on: each key tapped (or E, D, R typed) goes on the list. */
+   private boolean recording;
    private final List<Step> steps = new ArrayList<>();
    /** Puts text on the clipboard (the check passes one that only keeps it). */
    private final Consumer<String> copy;
@@ -87,7 +92,7 @@ public final class WindowsEWindow extends JFrame {
       this.keys = keys;
       this.copy = copy;
       this.page = page;
-      this.board = new ShortcutBoard(this::pick, this::pickAndPress, this::removeStep, this::setSteps, pocketPad, lap, this.countField);
+      this.board = new ShortcutBoard(this::tap, this::pickAndPress, this::removeStep, this::setSteps, pocketPad, lap, this.countField);
       this.setTitle(TITLE);
       this.setDefaultCloseOperation(3);
       this.setResizable(false);
@@ -120,6 +125,8 @@ public final class WindowsEWindow extends JFrame {
       this.sendButton.setToolTipText(page == null ? "Copies a code for this list: a friend opens it with ./run.ps1 old WindowsE and the code"
          : "Copies a link to this list: a friend who opens it gets the same list on their pretend Windows");
       this.sendButton.addActionListener(event -> this.send());
+      this.recordButton.addActionListener(event -> this.record(!this.recording));
+      this.record(false);
       this.previewButton.setToolTipText("Plays it on the little screen first, without pressing any key");
       this.previewButton.addActionListener(event -> this.doIt(true));
       this.doItButton.addActionListener(event -> this.doIt(false));
@@ -133,6 +140,7 @@ public final class WindowsEWindow extends JFrame {
       list.add(this.addButton);
       list.add(this.clearButton);
       list.add(this.sideBySideButton);
+      list.add(this.recordButton);
       JPanel go = buttonRow(FlowLayout.RIGHT);
       (pocket ? go : list).add(this.sendButton);
       go.add(this.previewButton);
@@ -181,7 +189,7 @@ public final class WindowsEWindow extends JFrame {
       this.board.letGo();
       Shortcut letter = Shortcut.forLetter(code);
       if (letter != null) {
-         this.pick(letter);
+         this.tap(letter);
          this.freshCount = true;
       } else if (code == KeyEvent.VK_BACK_SPACE || code == KeyEvent.VK_DELETE || code == KeyEvent.VK_LEFT
          || code == KeyEvent.VK_RIGHT || code == KeyEvent.VK_HOME || code == KeyEvent.VK_END) {
@@ -209,9 +217,45 @@ public final class WindowsEWindow extends JFrame {
       return replacingDigit >= 0 ? String.valueOf(replacingDigit) : text.replaceAll("[^0-9]", "");
    }
 
+   /** A key clicked (or E, D, R typed): picked, and while recording put on the list too. */
+   private void tap(Shortcut shortcut) {
+      if (this.presser != null) {
+         return;
+      }
+      this.pick(shortcut);
+      if (this.recording) {
+         this.setSteps(recorded(this.steps, shortcut));
+      }
+   }
+
+   /** The list after a tap while recording: the last step counted once more when it is the same key, else a new step (up to 8). */
+   static List<Step> recorded(List<Step> steps, Shortcut shortcut) {
+      List<Step> more = new ArrayList<>(steps);
+      int last = more.size() - 1;
+      if (last >= 0 && more.get(last).shortcut == shortcut) {
+         more.set(last, new Step(shortcut, Math.min(Step.MOST_TIMES, more.get(last).times + 1)));
+      } else if (more.size() < MAX_STEPS) {
+         more.add(new Step(shortcut, 1));
+      }
+      return more;
+   }
+
+   /** Record on: taps go on the list (a double click is two taps, not a press); off: a tap only picks, as before. */
+   private void record(boolean on) {
+      this.recording = on;
+      this.recordButton.setText(on ? "Done" : "Record");
+      // On, it stands out as DO IT!!! does, in red; off, it is one of the list's buttons again.
+      this.recordButton.setBackground(on ? RECORDING : this.sendButton.getBackground());
+      this.recordButton.setForeground(on ? Color.WHITE : this.sendButton.getForeground());
+      this.recordButton.setToolTipText(on ? "Stops recording: a tap on a key only picks it again"
+         : "Then each key you tap goes on the list, and a key tapped again counts once more: E E Left is Win+E x2, Win+Left");
+      this.recordButton.getAccessibleContext().setAccessibleName(on ? "Done recording" : "Record taps as steps");
+      this.board.recording(on);
+   }
+
    /** A double-clicked key: picked, then pressed as many times as the field says. */
    private void pickAndPress(Shortcut shortcut) {
-      if (this.presser == null) {
+      if (this.presser == null && !this.recording) {
          this.pick(shortcut);
          this.doIt(false);
       }
@@ -314,7 +358,7 @@ public final class WindowsEWindow extends JFrame {
       }
       this.doItButton.setText("Stop");
       this.doItButton.getAccessibleContext().setAccessibleName("Stop");
-      for (JButton b : new JButton[] {this.sideBySideButton, this.addButton, this.clearButton, this.sendButton, this.previewButton}) {
+      for (JButton b : new JButton[] {this.sideBySideButton, this.addButton, this.clearButton, this.sendButton, this.previewButton, this.recordButton}) {
          b.setEnabled(false);
       }
       this.countField.setEnabled(false);
@@ -331,6 +375,7 @@ public final class WindowsEWindow extends JFrame {
       this.sideBySideButton.setEnabled(true);
       this.sendButton.setEnabled(true);
       this.previewButton.setEnabled(true);
+      this.recordButton.setEnabled(true);
       this.idle();
    }
 
