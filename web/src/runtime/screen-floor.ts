@@ -23,8 +23,14 @@ export interface Floor {
   fit: string;
 }
 
-/** Sizes #desktop to the pretend screen for the frame's size now. */
-export function screenFloor(desktop: HTMLElement): Floor {
+// The width the screen would have now were it not held (0: it is not held, #desktop's own width is the one).
+let unheldWidth = 0;
+
+/**
+ * Sizes #desktop to the pretend screen for the frame's size now. `held` ([width, height]) is a screen to keep at
+ * that size whatever the frame's is now (keepScreenFloor), drawn scaled down into the frame when it is bigger.
+ */
+export function screenFloor(desktop: HTMLElement, held?: number[] | null): Floor {
   var html = document.documentElement;
   var on = desktop.ownerDocument === document && html.hasAttribute('data-full') && !document.body.hasAttribute('data-shell');
   if (!on) return unfloored(desktop);   // before reading the frame's size, which lays the page out
@@ -36,8 +42,11 @@ export function screenFloor(desktop: HTMLElement): Floor {
   var room = Math.max(1, fh - Math.max(0, px('--ask-h') - px('--pad-h')));
   var big = fw > 0 && fh > 0 ? Math.max(1, FLOOR_LONG / Math.max(fw, fh), FLOOR_SHORT / Math.min(fw, fh)) : 1;
   var s = desktop.style;
-  if (big === 1 && room === fh) return unfloored(desktop);
-  var w = Math.round(fw * big), h = Math.round(fh * big), k = Math.min(fw / w, room / h);
+  var w = Math.round(fw * big), h = Math.round(fh * big);
+  unheldWidth = held ? w : 0;
+  if (held) { w = held[0]; h = held[1]; }
+  if (w === fw && h === fh && room === fh) return unfloored(desktop);
+  var k = Math.min(1, fw / w, room / h);
   s.right = s.bottom = 'auto';
   s.width = w + 'px';
   s.height = h + 'px';
@@ -54,7 +63,7 @@ const PHONE = 600;
 export function followFrame(desktop: HTMLElement) {
   if (!document.documentElement.hasAttribute('data-full')) return;
   var timer = 0;
-  var read = function () { return desktop.clientWidth < PHONE; };
+  var read = function () { return (unheldWidth || desktop.clientWidth) < PHONE; };   // the frame's shape, not a held screen's
   // Read now, as the app is about to (its screen was floored just above): read a frame later, a resize while the
   // page was still loading, or in a tab not being drawn, went unseen and left the wrong shape as the first one.
   var phone = read();
@@ -77,14 +86,30 @@ function unfloored(desktop: HTMLElement): Floor {
   return { k: 1, fit: '' };
 }
 
-/** For apps that place their own windows (no centerWindows): keep the pretend screen fitted to the frame. */
+/**
+ * For apps that place their own windows (no centerWindows): keep the pretend screen fitted to the frame.
+ * Such an app (Circle Spawner) puts each window at a place it works out from the screen, once. When the frame then
+ * changed shape (a phone turned mid-play, a browser window made smaller), the screen changed with it and the windows
+ * stayed where they were: the ones placed low on an upright phone hung past the bottom of the same phone on its
+ * side, out of reach. So once the app has a window up, the screen stays the size those windows were placed on,
+ * drawn smaller when the frame no longer holds it, until the app starts again (followFrame).
+ */
 export function keepScreenFloor(desktop: HTMLElement) {
+  var held: number[] | null = null;
   function fit() {
-    var f = screenFloor(desktop);
+    var f = screenFloor(desktop, held);
     desktop.style.transform = f.fit;
     window.__shimScale = f.k;   // the shim divides mouse positions by it
   }
   fit();
+  // The app's first window: from here the screen is the one its windows are placed on.
+  if (document.documentElement.hasAttribute('data-full') && window.MutationObserver) {
+    var first = new MutationObserver(function () {
+      first.disconnect();
+      held = [desktop.clientWidth, desktop.clientHeight];
+    });
+    first.observe(desktop, { childList: true });
+  }
   addEventListener('resize', fit);
   addEventListener('shimfloor', fit);   // start-again.tsx: the question came or went
 }
