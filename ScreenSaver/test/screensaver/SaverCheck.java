@@ -133,6 +133,7 @@ public class SaverCheck {
       checkMaze();
       checkGallery();
       checkPlay();
+      checkFireworks();
       checkMusic();
       checkCalm();
       checkSwipe();
@@ -174,10 +175,10 @@ public class SaverCheck {
       check(lantern > 0 && orb > 0 && walked > 0, "calm maze from above: lantern " + lantern + ", orb " + orb + ", walked " + walked);
    }
 
-   /** The gallery (G): ten same-sized screens inside the window, under the header, never overlapping; keys move. */
+   /** The gallery (G): eleven same-sized screens inside the window, under the header, never overlapping; keys move. */
    private static void checkGallery() {
       for (int[] size : new int[][] {{1920, 1080}, {375, 600}, {900, 600}, {400, 700}}) {
-         java.awt.Rectangle[] cells = Gallery.layout(size[0], size[1], 10, 16 / 9.0);
+         java.awt.Rectangle[] cells = Gallery.layout(size[0], size[1], savers().size(), 16 / 9.0);
          String at = " at " + size[0] + "x" + size[1];
          for (int i = 0; i < cells.length; i++) {
             java.awt.Rectangle c = cells[i];
@@ -204,7 +205,7 @@ public class SaverCheck {
          }
          System.out.println("Gallery" + at + ": " + Gallery.columns(cells) + " across, " + cells[0].width + "x" + cells[0].height);
       }
-      check(Gallery.columns(Gallery.layout(1920, 1080, 10, 16 / 9.0)) == 4, "four across on 1920x1080 (larger than five)");
+      check(Gallery.columns(Gallery.layout(1920, 1080, savers().size(), 16 / 9.0)) == 4, "four across on 1920x1080 (larger than five)");
       List<Saver> list = savers();
       for (Saver s : list) {
          s.reset(1920, 1080, new Random(5));
@@ -215,13 +216,13 @@ public class SaverCheck {
       Graphics2D g = image.createGraphics();
       gallery.paint(g, 960, 540, 1920, 1080);
       g.dispose();
-      for (int i = 0; i < 10; i++) {
+      for (int i = 0; i < list.size(); i++) {
          java.awt.Rectangle c = gallery.cell(i);
          check(gallery.at(c.x + c.width / 2, c.y + c.height / 2) == i, "a click on screen " + i + " picks it");
          check(litPixels(image.getSubimage(c.x, c.y, c.width, c.height)) > 0, list.get(i).name() + " shows on its little screen");
       }
       check(gallery.at(0, 0) == -1, "a click on the header picks nothing");
-      for (int i = 0; i < 10; i++) {
+      for (int i = 0; i < list.size(); i++) {
          java.awt.Rectangle c = gallery.cell(i);
          java.awt.Rectangle b = Gallery.badge(c, Gallery.textSize(960, 540));
          check(gallery.playAt(b.x + b.width / 2, b.y + b.height / 2) == i, "a click on screen " + i + "'s Play badge plays with it");
@@ -236,13 +237,74 @@ public class SaverCheck {
       }
       check(gallery.button(0, 0) == -1, "a click on the header presses no button");
       gallery.move(-1, 0);
-      check(gallery.selected == 9, "Left from the first wraps to the last");
+      int last = list.size() - 1;
+      check(gallery.selected == last, "Left from the first wraps to the last");
       gallery.move(0, -1);
-      int across = Gallery.columns(Gallery.layout(960, 540, 10, 16 / 9.0));
-      check(gallery.selected == 9 - across, "Up goes a row up (" + across + " across): " + gallery.selected);
+      int across = Gallery.columns(Gallery.layout(960, 540, list.size(), 16 / 9.0));
+      check(gallery.selected == last - across, "Up goes a row up (" + across + " across): " + gallery.selected);
       gallery.move(0, -1);
       gallery.move(0, -1);
-      check(gallery.selected == 9 % across, "Up on the top row stays: " + gallery.selected);
+      check(gallery.selected == last % across, "Up on the top row stays: " + gallery.selected);
+   }
+
+   /** Fireworks: rockets burst at the top of their climb, a finale every 30 s, sparks bounded, and a press sends one there. */
+   private static void checkFireworks() {
+      Fireworks show = new Fireworks();
+      show.reset(1920, 1080, new Random(9));
+      int most = 0;
+      int before = 0;
+      for (int frame = 0; frame < 20_000 / 16 - 2; frame++) {
+         show.tick(16);
+         most = Math.max(most, show.sparkCount());
+      }
+      before = show.bursts();
+      check(before >= 8, "rockets go up and burst on their own: " + before + " in 20 s");
+      int rockets = 0;
+      for (int frame = 0; frame < 3000 / 16; frame++) {
+         show.tick(16);
+         rockets = Math.max(rockets, show.rocketCount());
+      }
+      check(rockets >= Fireworks.FINALE_ROCKETS && show.bursts() - before >= Fireworks.FINALE_ROCKETS, "the finale at 20 s: " + rockets + " up at once");
+      for (int frame = 0; frame < 120_000 / 16; frame++) {
+         show.tick(16);
+         most = Math.max(most, show.sparkCount());
+      }
+      check(most > 100 && most <= Fireworks.MAX_SPARKS, "sparks fly and stay bounded: at most " + most);
+      // A fast speed ticks in big steps: a rocket still climbs to its top and bursts, never off the screen.
+      Fireworks fast = new Fireworks();
+      fast.reset(1920, 1080, new Random(2));
+      fast.launchAt(960, 300);
+      fast.tick(5000);
+      check(fast.bursts() >= 1 && fast.rocketCount() <= 3, "a big step still bursts the rockets");
+      // Play (T): a press sends a rocket that bursts where it was pressed; held, more follow.
+      Fireworks play = new Fireworks();
+      play.reset(1000, 800, new Random(4));
+      play.touch(new Point(700, 250), true);
+      check(play.rocketCount() >= 1, "a press sends a rocket up");
+      for (int frame = 0; frame < 1000 / 16; frame++) {
+         play.touch(new Point(700, 250), true);
+         play.tick(16);
+      }
+      play.touch(new Point(700, 250), false);
+      check(play.bursts() + play.rocketCount() >= 4, "held, a volley follows: " + (play.bursts() + play.rocketCount()));
+      Fireworks aimed = new Fireworks();
+      aimed.reset(1000, 800, new Random(4));
+      aimed.launchAt(300, 200);
+      BufferedImage image = new BufferedImage(1000, 800, BufferedImage.TYPE_INT_RGB);
+      for (int frame = 0; aimed.bursts() == 0 && frame < 500; frame++) {
+         aimed.tick(4);
+      }
+      Graphics2D g = image.createGraphics();
+      aimed.paint(g);
+      g.dispose();
+      int near = 0;
+      for (int y = 170; y < 230; y++) {
+         for (int x = 270; x < 330; x++) {
+            Color c = new Color(image.getRGB(x, y));
+            near += c.getRed() + c.getGreen() + c.getBlue() > 300 ? 1 : 0;
+         }
+      }
+      check(aimed.bursts() == 1 && near > 0, "a rocket bursts where it was aimed: " + near + " bright pixels there");
    }
 
    /** Play (T): what the pointer does to each saver, and that letting go or a reset puts it back. */
@@ -453,7 +515,7 @@ public class SaverCheck {
    private static List<Saver> savers() {
       return Arrays.asList(new Tiles(Tiles.GREEN_CIRCLES), new Tiles(Tiles.GREEN_SQUARES), new Tiles(Tiles.BRIGHT_CIRCLES),
          new Starfield(), new Mystify(), new Pipes(), new BouncingLogo(), new DotClock(Date::new),
-         new Aquarium(new Tank(), Date::new, () -> { }), new Maze());
+         new Aquarium(new Tank(), Date::new, () -> { }), new Maze(), new Fireworks());
    }
 
    /** The maze: one way between any two rooms, and the left-hand walker always gets through, then a new maze. */

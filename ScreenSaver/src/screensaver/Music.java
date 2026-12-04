@@ -9,9 +9,9 @@ import javax.sound.midi.Synthesizer;
  * M: each saver plays quiet music made by what it draws: a music box note for every bead that comes or goes, a
  * twinkle as a near star streaks past, vibes when a Mystify corner bounces, marimba as a pipe turns, a xylophone
  * bounce and a bell chord for a corner hit, the dot clock ticking its seconds and chiming its minutes, the fish
- * gulping flakes and bubbles popping, a harp step for every room the maze walker enters. Every note is from one
- * pentatonic scale, so any mix of them sounds right. Off when the saver starts and never saved, so the site's idle
- * screen saver stays silent. Savers ring through the static methods; Main says when anyone is listening.
+ * gulping flakes and bubbles popping, a harp step for every room the maze walker enters, a timpani boom for every
+ * firework. Every note is from one pentatonic scale, so any mix of them sounds right. Off when the saver starts and
+ * never saved, so the site's idle screen saver stays silent. Savers ring through the static methods; Main says when anyone is listening.
  */
 final class Music {
    /** Where the notes go: the MIDI synthesizer, or (in the self-check) a list. */
@@ -21,13 +21,13 @@ final class Music {
       void off(int part, int note);
    }
 
-   static final int BEADS = 0, STARS = 1, MYSTIFY = 2, PIPES = 3, LOGO = 4, CLOCK = 5, TANK = 6, MAZE = 7;
-   /** General MIDI programs, one channel per part: music box, celesta, vibes, marimba, xylophone, bells, kalimba, harp. */
-   private static final int[] PROGRAMS = {10, 8, 11, 12, 13, 14, 108, 46};
+   static final int BEADS = 0, STARS = 1, MYSTIFY = 2, PIPES = 3, LOGO = 4, CLOCK = 5, TANK = 6, MAZE = 7, FIREWORKS = 8;
+   /** General MIDI programs, one channel per part: music box, celesta, vibes, marimba, xylophone, bells, kalimba, harp, timpani. */
+   private static final int[] PROGRAMS = {10, 8, 11, 12, 13, 14, 108, 46, 47};
    /** Each part's lowest note: its share 0 of the scale. */
-   private static final int[] LOW = {60, 72, 60, 48, 60, 48, 60, 48};
+   private static final int[] LOW = {60, 72, 60, 48, 60, 48, 60, 48, 48};
    /** The least time between two of a part's notes, in seconds, so a fast saver does not turn into a buzz. */
-   private static final double[] GAP = {0.06, 0.35, 0.12, 0.08, 0.05, 0.4, 0.18, 0.1};
+   private static final double[] GAP = {0.06, 0.35, 0.12, 0.08, 0.05, 0.4, 0.18, 0.1, 0.15};
    private static final int[] SCALE = {0, 2, 4, 7, 9};
    static final int NOTES = 11;
    private static final double HOLD_SECONDS = 0.6;
