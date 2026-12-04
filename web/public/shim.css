@@ -1234,6 +1234,52 @@ canvas.paint.top {
   from { transform: translate(-50%, 30px) scale(0.9); opacity: 0; }
 }
 
+/* Beside the app (screen-floor.ts sets data-ask-side when that leaves the app drawn bigger than a row under it
+   would: a phone on its side showing an upright layout): a narrow column at the right. Its 160px width and 8px
+   margins are SIDE in screen-floor.ts. */
+:root[data-ask-side] .shim-toast.shim-toast.stay {
+  left: auto;
+  right: max(8px, env(safe-area-inset-right));
+  top: calc(50% + 12px - var(--pad-h, 0px) / 2);
+  bottom: auto;
+  flex-direction: column;
+  gap: 6px;
+  width: 160px;
+  max-width: 160px;
+  padding: 10px 10px 8px;
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: center;
+  transform: translateY(-50%);
+  animation-name: shim-toast-side;
+}
+
+:root[data-ask-side] .shim-toast.stay .shim-toast-seal {
+  width: 38px;
+  height: 38px;
+  border-width: 2px;
+}
+
+:root[data-ask-side] .shim-toast.stay .shim-toast-text {
+  flex: none;
+  min-width: 0;
+}
+
+:root[data-ask-side] .shim-toast.stay .shim-toast-go {
+  max-width: none;
+  white-space: nowrap;
+}
+
+:root[data-ask-side] .shim-toast.stay .shim-close {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+
+@keyframes shim-toast-side {
+  from { transform: translate(30px, -50%) scale(0.9); opacity: 0; }
+}
+
 /* The thumbnail in a round seal, pressed in like a rubber stamp. */
 .shim-toast-seal {
   flex: none;
