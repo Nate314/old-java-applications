@@ -83,13 +83,28 @@ Mo, Val and Nell hold one stock at a time, buy nothing new after 3:30 PM and sel
 - **Start over** starts the rivals over with you. A desk saved before the rivals existed gives them $10,000 each on the day it is on.
 - The window's content is 720 x 476 px and it is not resizable. No command-line arguments.
 
-## On a phone held upright
+## On a phone
 
-On a screen narrower than 600 px (a phone held upright, in the browser) the desk is laid out in one column, 360 px wide, at full size instead of shrunk to half:
+In the browser, a phone gets a desk the size of its own screen (the screen under the ticker bar), so nothing is shrunk to fit and no bars are left beside it. The size is chosen when the app starts (`DeskPanel.sizeFor`).
+
+- **By touch**: slide a finger along the chart to read it, the same tag a mouse gets by pointing (the time, the price and the change, or the headline at a news arrow). An order line is put, or cancelled, only by a tap: a press lifted within 6 px of where it landed. A slide puts none, so reading the chart cannot trade by accident. This holds for a mouse too: a click still puts a line, a drag only reads. A tap on a rival's name in the Race tab shows their rule, and a tap on a candle in the Days tab its prices. While a press slides, no order line is previewed. On a phone the hint on an empty chart says "Slide to read, tap to set a buy or sell line", and the tags and notes say Tap where the wide desk says Click.
+
+### On its side
+
+On a screen 600 px or wider with less than 440 px under the ticker bar (a phone on its side) the desk keeps its two columns at the screen's width (720 to 960 px) and height (300 px at least), where it used to be the 720 x 440 desk shrunk to about three quarters with bars beside it:
+
+- The six trade buttons form a column down the right edge, buys over sells, under the right thumb, each 84 px wide.
+- The chart card fills the room between the watch list and the buttons; the two lines about your position sit under it in the small font.
+- The latest headline shares its line with the note "Simulated prices, not real quotes."; the ticker tape runs along the bottom edge.
+- At the closing bell the results card is short and wide: the figures in its left half, the bars of every close and the day's best trade in hindsight in its right. The standings give each trader one line. The Race tab's order leaves out each trader's style.
+
+### Held upright
+
+On a screen narrower than 600 px (a phone held upright) the desk is laid out in one column as wide as the screen (360 px at least) and as tall (680 px at least); a taller screen gives the chart the extra height:
 
 - The header takes two rows: the day, the clock and OPEN/PAUSED/CLOSED with your net worth on the first; Pause, Play and Fast with your place, today's change and your cash on the second.
 - The chart card goes across the whole width, with its Chart, Days and Race tabs. Hear and Hindsight sit on a row of their own under the chart's time labels, and the title shows just the percent change when the whole line does not fit.
-- The two lines about your position, then the trade buttons in two rows of three, buys over sells, each 112 x 40 px.
+- The two lines about your position, then the trade buttons in two rows of three, buys over sells, each a third of the width (112 x 40 px on a 360 px screen).
 - The watch list comes under the buttons, each row as wide as the screen with a longer sparkline; then the news, the ticker tape and a shorter note that the prices are simulated.
 - At the closing bell the results card covers the chart and the buttons: "Since day 1" and the day's best trade in hindsight get lines of their own.
 - The ticker box at the top is shorter. The layout is chosen when the app starts, so turning the phone does not switch it.
@@ -124,7 +139,7 @@ The working directory must be `StockChecker/`, since `myStocks.txt` and `stockCh
 
 ## Self-check
 
-`test/stockchecker/StockCheckerCheck.java` checks CSV parsing, symbol lookup and the quote URL. `test/stockchecker/DeskCheck.java` checks the market (replays the same, stays positive, news in time order and only about the stocks shown, each headline pushing for 15 to 45 minutes, or 30 to 60 for the market, and moving its stock its way on average), buying and selling, since when a stake has been held (from its first buy, through a part sale, from the buy after selling out, from the open for shares held overnight), the desk file across a reload and a close, Start over, the rivals (the same trades on two desks, never on credit, day traders out by the close, Hal holding the list and selling what left it, the same day's end after a mid-day reload, an old desk without them), the Days candles (kept at each close and across a reload, the wick spanning the body, the last 19 kept, cleared by Start over), the money text, what a trade would buy or sell matching what it then does (and nothing after the close), how far the day's charts reach (past now, never back, the whole day at the close) and their time labels, Hindsight's best trade (the low before the high, only up to now, none on a day that only fell, and the same as trying every buy and sell pair over 50 days) and the notes Hear plays (the chart's bottom and top, clamping, the playhead running from the open to now). `test/stockchecker/LayoutCheck.java` checks both layouts, wide and upright phone: the desk's size, and that every button showing lies inside the desk with no two overlapping, with the market open and at the close, and that each paints, and that a trade flies to its row and lands while the shown cash rolls to the real figure. From `StockChecker/`:
+`test/stockchecker/StockCheckerCheck.java` checks CSV parsing, symbol lookup and the quote URL. `test/stockchecker/DeskCheck.java` checks the market (replays the same, stays positive, news in time order and only about the stocks shown, each headline pushing for 15 to 45 minutes, or 30 to 60 for the market, and moving its stock its way on average), buying and selling, since when a stake has been held (from its first buy, through a part sale, from the buy after selling out, from the open for shares held overnight), the desk file across a reload and a close, Start over, the rivals (the same trades on two desks, never on credit, day traders out by the close, Hal holding the list and selling what left it, the same day's end after a mid-day reload, an old desk without them), the Days candles (kept at each close and across a reload, the wick spanning the body, the last 19 kept, cleared by Start over), the money text, what a trade would buy or sell matching what it then does (and nothing after the close), how far the day's charts reach (past now, never back, the whole day at the close) and their time labels, Hindsight's best trade (the low before the high, only up to now, none on a day that only fell, and the same as trying every buy and sell pair over 50 days) and the notes Hear plays (the chart's bottom and top, clamping, the playhead running from the open to now). `test/stockchecker/LayoutCheck.java` checks the layouts (wide, upright phone at 360 x 680, 390 x 740 and 430 x 860, a phone on its side at 800 x 330, 720 x 300 and 932 x 394): the size chosen for a screen, the desk's size, and that every button showing lies inside the desk with no two overlapping, with the market open, on the Race tab, in the standings and at the close, and that each paints, that a trade flies to its row and lands while the shown cash rolls to the real figure, and that a slide along the chart puts no order line where a tap puts one. With a folder as its argument it saves a picture of each desk there. From `StockChecker/`:
 
 ```
 javac -d ../out/check/StockChecker src/stockchecker/*.java test/stockchecker/*.java
