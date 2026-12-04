@@ -11,8 +11,9 @@ final class Portfolio {
    static final double START = 10000;
 
    static final class Holding {
+      /** Shares held, or below 0 for shares sold short (owed). */
       int shares;
-      /** What the shares held cost in all. */
+      /** What the shares held cost in all; for a short, minus what selling them brought. */
       double cost;
    }
 
@@ -67,20 +68,27 @@ final class Portfolio {
       return 0;
    }
 
-   /** Buys up to {@code want} shares, as many as the cash covers. Returns how many were bought. */
+   /**
+    * Buys up to {@code want} shares, as many as the cash covers; while {@code symbol} is sold short, only buys back
+    * (covers) up to the shares owed. Returns how many were bought.
+    */
    int buy(String symbol, int want, double price, int minute) {
       int count = Math.min(want, affordable(price));
+      int held = shares(symbol);
+      if (held < 0) {
+         count = Math.min(count, -held);
+      }
       if (count <= 0) {
          return 0;
       }
-      Holding holding = holdings.get(symbol);
-      if (holding == null) {
-         holding = new Holding();
-         holdings.put(symbol, holding);
-      }
+      Holding holding = holdings.computeIfAbsent(symbol, k -> new Holding());
       cash = cents(cash - count * price);
-      holding.shares += count;
-      holding.cost += count * price;
+      if (held < 0) {
+         reduce(symbol, holding, count);
+      } else {
+         holding.shares += count;
+         holding.cost += count * price;
+      }
       trades.add(new Trade(minute, symbol, count, price));
       return count;
    }
@@ -93,13 +101,44 @@ final class Portfolio {
          return 0;
       }
       cash = cents(cash + count * price);
-      holding.cost -= holding.cost * count / holding.shares;
+      reduce(symbol, holding, -count);
+      trades.add(new Trade(minute, symbol, -count, price));
+      return count;
+   }
+
+   /**
+    * Sells short up to {@code want} shares of a stock not held (or already short): the money comes in now and the
+    * shares are owed until bought back. Returns how many were sold.
+    */
+   int sellShort(String symbol, int want, double price, int minute) {
+      int count = shares(symbol) > 0 ? 0 : want;
+      if (count <= 0) {
+         return 0;
+      }
+      Holding holding = holdings.computeIfAbsent(symbol, k -> new Holding());
+      cash = cents(cash + count * price);
       holding.shares -= count;
+      holding.cost -= count * price;
+      trades.add(new Trade(minute, symbol, -count, price));
+      return count;
+   }
+
+   /** Moves {@code holding} {@code count} shares toward none, taking its cost down in step; drops it at none. */
+   private void reduce(String symbol, Holding holding, int count) {
+      holding.cost -= holding.cost * Math.abs(count) / Math.abs(holding.shares);
+      holding.shares += count;
       if (holding.shares == 0) {
          holdings.remove(symbol);
       }
-      trades.add(new Trade(minute, symbol, -count, price));
-      return count;
+   }
+
+   /** What the shares owed on every short add up to at the market's price now. */
+   double owed(Market market) {
+      double total = 0;
+      for (Map.Entry<String, Holding> entry : holdings.entrySet()) {
+         total += Math.max(0, -entry.getValue().shares) * market.price(entry.getKey());
+      }
+      return total;
    }
 
    /** Cash plus every holding at the market's price now. */
