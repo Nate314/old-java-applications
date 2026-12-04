@@ -81,7 +81,7 @@ export function centerWindows(desktop: HTMLElement) {
   var full = document.documentElement.hasAttribute('data-full'), one = false;
   zoomListeners.push(function (on: boolean) { fit = on; size = ''; });
   screenFloor(desktop);   // now, so the app's first look at the screen sees it
-  setInterval(function () {
+  function look() {
     var floor = screenFloor(desktop);   // ?embed&full's pretend screen in a small frame (screen-floor.ts), before anything is measured
     var now = full ? fullBox(desktop) : windowsBox(desktop), k = now.key;
     var z = desktop.clientWidth + 'x' + desktop.clientHeight + ',' + (window.devicePixelRatio || 1) + ',' + floor.fit;
@@ -109,7 +109,14 @@ export function centerWindows(desktop: HTMLElement) {
       window.__shimRender = render;
       document.dispatchEvent(new Event('shimrender'));
     }
-  }, 250);
+  }
+  // A window opening or closing, and the desk changing size, are fitted before the next frame is drawn: the first
+  // window used to be drawn where the app put it, unzoomed and framed, for up to 250 ms, and an installed app's
+  // launch screen (title-launch.ts) waited that long to lift. The 250 ms look stays for what neither observer
+  // reports (a window resized or hidden by the app, the zoom button, the desk moved into the pop-out window).
+  new MutationObserver(look).observe(desktop, { childList: true });
+  if (window.ResizeObserver) new ResizeObserver(look).observe(desktop);
+  setInterval(look, 250);
 }
 
 export function init() {
