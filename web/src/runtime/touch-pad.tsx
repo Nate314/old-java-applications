@@ -182,6 +182,7 @@ function showPad(on: boolean) {
   redrawBar();
   // From its top edge to the bottom of the page, so the gap under it is kept off the stage too.
   document.documentElement.style.setProperty('--pad-h', on ? Math.ceil(innerHeight - onPage!.el.getBoundingClientRect().top) + 'px' : '0px');
+  dispatchEvent(new Event('shimpad'));   // the screen is fitted to the room that leaves, before the app next reads it
 }
 /** Controls in the toolbar: shows or hides the app page's controller, and remembers which. */
 export function togglePad() {

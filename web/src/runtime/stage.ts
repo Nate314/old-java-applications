@@ -118,6 +118,10 @@ export function centerWindows(desktop: HTMLElement) {
   // reports (a window resized or hidden by the app, the zoom button, the desk moved into the pop-out window).
   new MutationObserver(look).observe(desktop, { childList: true });
   if (window.ResizeObserver) new ResizeObserver(look).observe(desktop);
+  // The frame's own controller took or gave back room (touch-pad.tsx): fitted now. It comes up right after this
+  // starts, and on a cold first visit the app could read the screen before the next look, as the frame less the
+  // controller, not the pretend screen it was then drawn on.
+  addEventListener('shimpad', look);
   setInterval(look, 250);
 }
 
