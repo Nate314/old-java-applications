@@ -49,6 +49,10 @@ await tabCheck('launch', opt, async ({ send, js, apps, base, report }) => {
     const app = apps.find(a => a.id === id), problems = [], what = id + '/index.html?embed&full at ' + width + 'x' + height + ' in ' + skin;
     try {
       await setSkin(skin);
+      // Off the last app's page before the window changes size: an untouched app restarts itself 400 ms after its width
+      // crosses 600 px (followFrame), and that reload could win over the navigation below, so the last app's screen was read.
+      await send('Page.navigate', { url: base + 'shim.css' });
+      await sleep(500);
       await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
       await send('Network.clearBrowserCache');
       await slow(true);
