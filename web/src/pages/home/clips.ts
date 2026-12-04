@@ -82,3 +82,6 @@ export function initClips(): void {
     if (clip.current && (e.target as Element).id === 'gallery-filter' && !shown(clip.current)) stop(clip.current);
   });
 }
+
+/** Stops the card's clip (Quick look plays the app's clip itself, over the gallery). */
+export function clipsQuiet() { clearTimeout(wait); if (clip.current) stop(clip.current); }
