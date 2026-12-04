@@ -9,6 +9,7 @@ import { H } from './model';
 import * as P from './player';
 import { stampCount } from './tabs';
 import { passportPicture } from './passport-picture';
+import { useKept } from './later';
 import './passport.css';
 
 export const played = (a: App) => window.oldjavaPassport.has(a.id);
@@ -128,7 +129,9 @@ function Stamps() {
   );
 }
 
-export function Passport({ off }: { off: string }) {
+/** `full`: the page of stamps is wanted (the tab is on and near the window); until then only its head is built. */
+export function Passport({ off, full }: { off: string; full: boolean }) {
+  const stamps = useKept(full);
   const count = stampCount(), left = APPS.length - count;
   return (
     <section className={'passport' + off} id="passport" role="tabpanel" aria-labelledby="tab-passport">
@@ -152,7 +155,7 @@ export function Passport({ off }: { off: string }) {
           <button className="btn" type="button" id="passport-reset" onClick={P.resetClick}>{H.resetAsk ? 'Clear all stamps?' : 'Reset'}</button>
         </div>
       </div>
-      <Stamps />
+      {stamps && <Stamps />}
       <Mrz count={count} />
     </section>
   );

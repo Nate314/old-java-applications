@@ -25,6 +25,7 @@ import { bannerText } from './takeaway';
 import { TakeItWithYou } from './TakeItWithYou';
 import { cardBlur, cardEnter, cardFocus, cardLeave, clipBroken, clipPlaying, clipsQuiet } from './clips';
 import { QuickLook } from './QuickLook';
+import { useNear } from './later';
 import { FILTERS, inFilter, matches, onView, playedRank, useRecordLines } from './yours';
 
 const page = (id: string) => id + '/index.html';
@@ -269,10 +270,13 @@ function Gallery() {
 }
 
 /** Your arcade: one panel, four tabs (tabs.ts); a tab click draws only this (drawPart). */
-function Arcade() {
+function Arcade({ below }: { below: boolean }) {
   usePart('arcade');
+  // Under the gallery (a first visit) the stamps and the cartridge case wait until the panel is a screen away.
+  const box = useRef<HTMLElement>(null), near = useNear(box, !below);
+  const full = (id: string) => near && H.tab === id;
   return (
-    <section className="arcade" id="arcade" aria-label="Your arcade">
+    <section className="arcade" id="arcade" aria-label="Your arcade" ref={box}>
       <div className="arcade-tabs" role="tablist" aria-label="Your arcade">
         <Tab id="news" label="What’s new" />
         {' '}
@@ -283,11 +287,11 @@ function Arcade() {
         <Tab id="takeaway" label="Take it with you" />
       </div>
       <WhatsNew off={off('news')} />
-      <Passport off={off('passport')} />
+      <Passport off={off('passport')} full={full('passport')} />
       <section className={'records' + off('records')} id="records" role="tabpanel" aria-labelledby="tab-records">
         <Records onCount={n => { if (H.recordsCount !== n) { H.recordsCount = n; draw(false); } }} />
       </section>
-      <TakeItWithYou off={off('takeaway')} />
+      <TakeItWithYou off={off('takeaway')} full={full('takeaway')} />
     </section>
   );
 }
@@ -356,10 +360,10 @@ export function Home() {
       </div>
       <p className="offline-banner" id="offline-banner" role="status" hidden={!(t.checked && t.offline)}>{t.checked ? bannerText() : null}</p>
       <Player />
-      {!newcomer && <Arcade />}
+      {!newcomer && <Arcade below={false} />}
       <h2>Play in the browser</h2>
       <Apps />
-      {newcomer && <Arcade />}
+      {newcomer && <Arcade below />}
     </>
   );
 }
