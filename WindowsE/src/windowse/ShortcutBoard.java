@@ -500,6 +500,29 @@ final class ShortcutBoard extends JPanel {
       }
    }
 
+   /** A frame's - or + (or Down or Up on it): its step's count turned by one, 1 to 999, the keyboard and the monitor staying on it. */
+   void recount(int index, int by) {
+      if (this.running || index < 0 || index >= this.shown.size()) {
+         return;
+      }
+      List<Step> turned = recounted(this.shown, index, by);
+      if (!turned.equals(this.shown)) {
+         this.onReady.accept(turned);
+      }
+      this.focusStep(index);
+      this.peek(index);
+   }
+
+   /** The list with step i's count turned by one way or the other, kept from 1 to 999 (the same steps when it can go no further). */
+   static List<Step> recounted(List<Step> steps, int i, int by) {
+      List<Step> turned = new ArrayList<>(steps);
+      int times = Math.max(1, Math.min(Step.MOST_TIMES, steps.get(i).times + by));
+      if (times != steps.get(i).times) {
+         turned.set(i, new Step(steps.get(i).shortcut, times));
+      }
+      return turned;
+   }
+
    /** The keyboard to step i's pill; false when there is no such pill. */
    boolean focusStep(int i) {
       if (i < 0 || i >= this.pills.size()) {
@@ -507,6 +530,11 @@ final class ShortcutBoard extends JPanel {
       }
       this.pills.get(i).requestFocusInWindow();
       return true;
+   }
+
+   /** The step whose screen the little monitor shows (-1: the whole plan). */
+   int peekedStep() {
+      return this.peek;
    }
 
    /** Show on the little monitor the screen after step i (from 0), or the whole plan again (-1). */
