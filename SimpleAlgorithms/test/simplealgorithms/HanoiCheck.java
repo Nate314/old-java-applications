@@ -44,6 +44,7 @@ public class HanoiCheck {
 		check(tower.move(2, 0) == -1, "an empty peg has nothing to move");
 		checkBack();
 		checkCarry();
+		checkMap();
 		System.out.println("HanoiCheck passed");
 	}
 
@@ -109,6 +110,73 @@ public class HanoiCheck {
 		for (int i = 0; i < 10; i++) {
 			page.tick();
 		}
+	}
+
+	/**
+	 * The map: positions one move apart are always one edge (1 / (2^n - 1)) apart and no two positions share a point,
+	 * the start and goal are the top and bottom right corners, and the printed solution runs down the right side.
+	 * On the page, a click by a ring makes that move, a click far from the red dot makes none, and the small pegs still
+	 * take a click.
+	 */
+	private static void checkMap() {
+		double h = Math.sqrt(3) / 2;
+		for (int disks = 1; disks <= 8; disks++) {
+			double edge = 1.0 / ((1 << disks) - 1);
+			int states = (int) Math.pow(3, disks);
+			java.util.Set<String> seen = new java.util.HashSet<>();
+			HanoiTower at = new HanoiTower(disks);
+			for (int state = 0; state < states; state++) {
+				at.setState(state);
+				check(at.state() == state, disks + " disks: setState and state agree");
+				double[] p = HanoiTower.mapPoint(state, disks);
+				check(seen.add(Math.round(p[0] / edge * 4) + "," + Math.round(p[1] / edge * 4)), disks + " disks: one point per position");
+				for (int from = 0; from < 3; from++) {
+					for (int to = 0; to < 3; to++) {
+						if (at.canMove(from, to)) {
+							double[] q = HanoiTower.mapPoint(at.stateAfter(from, to), disks);
+							check(Math.abs(Math.hypot(q[0] - p[0], q[1] - p[1]) - edge) < 1e-9, disks + " disks: a move is one edge long");
+						}
+					}
+				}
+			}
+			HanoiTower tower = new HanoiTower(disks);
+			double[] start = HanoiTower.mapPoint(tower.state(), disks);
+			check(Math.abs(start[0] - 0.5) < 1e-9 && Math.abs(start[1]) < 1e-9, disks + " disks: the start is the top corner");
+			for (Hanoi.Move move : Hanoi.moves(disks)) {
+				tower.move(tower.pegOf(move.disk), tower.target(move));
+				double[] p = HanoiTower.mapPoint(tower.state(), disks);
+				check(Math.abs(p[0] - 0.5 - 0.5 * p[1] / h) < 1e-9, disks + " disks: " + move + " stays on the right side");
+			}
+			double[] goal = HanoiTower.mapPoint(tower.state(), disks);
+			check(Math.abs(goal[0] - 1) < 1e-9 && Math.abs(goal[1] - h) < 1e-9, disks + " disks: the goal is the bottom right corner");
+		}
+
+		HanoiPage page = new HanoiPage();
+		page.click(10, 300); // stops the opening play
+		page.release();
+		page.back();
+		page.buttons.get(page.buttons.size() - 1).action.run();
+		check(page.map, "Map opens the map");
+		int state = page.tower.state();
+		int[] move = page.tower.nextMove();
+		int expected = page.tower.stateAfter(move[0], move[1]);
+		double[] ring = page.mapXY(expected);
+		page.click((int) ring[0] + 3, (int) ring[1] - 2);
+		for (int i = 0; i < 40; i++) {
+			page.tick();
+		}
+		check(page.tower.state() == expected && page.onPath == 1, "a click by a ring makes that move, the printed one");
+		int moved = page.tower.state();
+		double[] here = page.mapXY(moved);
+		page.click((int) here[0] + 120, (int) here[1] + 120);
+		for (int i = 0; i < 40; i++) {
+			page.tick();
+		}
+		check(page.tower.state() == moved, "a click far from the red dot makes no move");
+		page.back();
+		check(page.tower.state() == state, "Back takes a map move back");
+		page.buttons.get(page.buttons.size() - 1).action.run();
+		check(!page.map, "Pegs goes back to the pegs");
 	}
 
 	private static int[] pegs(HanoiTower tower) {
