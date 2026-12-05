@@ -127,11 +127,12 @@ final class WindowsKey extends JButton {
                   WindowsKey.this.slid.run();
                }
                WindowsKey.this.slide = 0;
-               boolean wasLocked = WindowsKey.this.locked;
-               WindowsKey.this.setDown(false);
-               // The second click of a double-click closes the Start menu the first opened, then the key goes down and stays.
-               if (!wasLocked && arrow == 0 && e.getClickCount() == 2) {
+               // The second click of a double-click keeps the key down: letting go of it would toggle Start once more,
+               // leaving Start open (with its search taking the keys) whenever it was open before the first click.
+               if (!WindowsKey.this.locked && arrow == 0 && e.getClickCount() == 2) {
                   WindowsKey.this.lock();
+               } else {
+                  WindowsKey.this.setDown(false);
                }
             }
          }

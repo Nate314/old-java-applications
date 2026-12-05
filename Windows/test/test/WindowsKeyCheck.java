@@ -157,8 +157,8 @@ public class WindowsKeyCheck {
          mouse(locking, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1);
          locking.dispatchEvent(new MouseEvent(locking, MouseEvent.MOUSE_PRESSED, 0, 0, 50, 50, 2, false, MouseEvent.BUTTON1));
          locking.dispatchEvent(new MouseEvent(locking, MouseEvent.MOUSE_RELEASED, 0, 0, 50, 50, 2, false, MouseEvent.BUTTON1));
-         check(locking.locked() && locking.isDown() && beside.keyHeld() && log.equals(List.of("+" + win, "-" + win, "+" + win, "-" + win, "+" + win)),
-            "a double-click opens and closes Start, then the key stays down: " + log);
+         check(locking.locked() && locking.isDown() && beside.keyHeld() && log.equals(List.of("+" + win, "-" + win, "+" + win)),
+            "a double-click's first click is Start, its second puts the key down and it stays: " + log);
          check(WindowsKey.LOCKED_NAME.equals(locking.getAccessibleContext().getAccessibleName()), "and says it is locked");
          paint(locking);
          if (System.getProperty("lockshot") != null) {
