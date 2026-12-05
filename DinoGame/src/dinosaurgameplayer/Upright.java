@@ -45,14 +45,12 @@ final class Upright {
       return Runner.WIDTH / (NEAR + FAR * t);
    }
 
-   /** Button i of n as { x, y, width, height }: three to a row, a seventh (the last) across the whole third row. */
+   /** Button i of n as { x, y, width, height }: three to a row; fewer on the third row share it (Whole run, Send run). */
    static int[] chip(int i, int n) {
-      int w = (Runner.WIDTH - GAP) / COLUMNS - GAP;
-      int y = BAND + GAP + i / COLUMNS * (CHIP_H + GAP);
-      if (i == n - 1 && i % COLUMNS == 0) {
-         return new int[] { GAP, y, Runner.WIDTH - 2 * GAP, CHIP_H };
-      }
-      return new int[] { GAP + i % COLUMNS * (w + GAP), y, w, CHIP_H };
+      int row = i / COLUMNS;
+      int across = row == ROWS - 1 ? Math.min(COLUMNS, n - row * COLUMNS) : COLUMNS;
+      int w = (Runner.WIDTH - GAP) / across - GAP;
+      return new int[] { GAP + i % COLUMNS * (w + GAP), BAND + GAP + row * (CHIP_H + GAP), w, CHIP_H };
    }
 
    /** A button's words on a phone: without the key in brackets at the end. */

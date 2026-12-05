@@ -4,6 +4,7 @@
 // with (value, matched right after 'name=') and the line its title screen shows for one (src/runtime/share.tsx).
 // The runtime (boot.js) imports this file too, so vite.config.ts keeps it in a chunk of its own.
 const LINKS: Record<string, { name: string; value: RegExp; invite: string }> = {
+  DinoGame: { name: 'race', value: /-?\d+\.\d+(?:\.\d+)*(?:&|$)/, invite: 'A friend sent you their run. Press Play and race their ghost on the same course.' },
   CircleSpawner: { name: 'shape', value: /[CRHSWKD][RBS]/, invite: 'A friend sent you a shape. Press Play to see it built; your own shape stays saved.' },
   GroupCreator: { name: 'groups', value: /\d+[rn]-[a-z0-9.]/i, invite: 'Someone sent you their groups. Press Play to find your name; your own class stays saved.' },
   NumberGuess: { name: 'challenge', value: /[0-4][0-9a-z-]+(?:&|$)/i, invite: 'A friend sent you a number to find. Press Play and try to beat their guesses.' },
