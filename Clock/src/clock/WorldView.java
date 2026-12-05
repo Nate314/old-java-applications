@@ -6,6 +6,8 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
+import java.awt.Toolkit;
+import java.awt.datatransfer.StringSelection;
 import java.awt.event.KeyEvent;
 import java.util.ArrayList;
 import java.util.List;
@@ -49,6 +51,11 @@ final class WorldView implements Tab {
    private Rectangle done;
    private Rectangle picture;
    private final WorldMap map = new WorldMap();
+   /** A friend's call opened from a link: its time and cities show (never saved) until Mine. */
+   private Call call;
+   /** What Send said, and when. */
+   private String sent;
+   private long sentAt;
 
    WorldView(Main clock) {
       this.clock = clock;
@@ -58,12 +65,46 @@ final class WorldView implements Tab {
       return this.clock.state.cities;
    }
 
-   /** Here first, then the picked cities. */
+   /** Here first, then the friend and their cities while a friend's call shows, else the picked cities. */
    private List<Zone> zones() {
       List<Zone> zones = new ArrayList<>();
       zones.add(Zone.HERE);
-      zones.addAll(this.cities());
+      if (this.call != null) {
+         zones.add(this.call.friend);
+      }
+      zones.addAll(this.call != null ? this.call.cities : this.cities());
       return zones;
+   }
+
+   /** Shows a friend's call: their time, beside them and their cities. */
+   void open(Call call) {
+      this.call = call;
+      this.shown = call.at;
+      this.picking = false;
+   }
+
+   /** Back to your own cities and the time now. */
+   private void leaveCall() {
+      this.call = null;
+      this.shown = -1;
+   }
+
+   /**
+    * Copies the time shown, here and in each city, with a link that shows it in the friend's own time (the words alone
+    * on the desktop). Sent from a friend's call, it goes back to them with their cities.
+    */
+   private void send(long now) {
+      long t = this.shown(now);
+      List<Zone> cities = this.call != null ? this.call.cities : this.cities();
+      String text = Call.message(this.clock.page, t, cities, this.twentyFour());
+      String kind = this.clock.page == null ? "Time" : "Link";
+      try {
+         Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text), null);
+         this.sent = kind + " copied: paste it to " + (this.call != null ? "your friend" : "the people on the call");
+      } catch (RuntimeException e) {
+         this.sent = "Could not copy the " + kind.toLowerCase();   // headless, or the clipboard is busy
+      }
+      this.sentAt = now;
    }
 
    private long shown(long now) {
@@ -82,7 +123,8 @@ final class WorldView implements Tab {
    @Override
    public String hint() {
       return this.picking ? "Click a city to add or remove it   Enter: done"
-            : "Drag the strips or Left/Right: plan   Space: now   M: map   A: cities";
+            : this.call != null ? "Drag or Left/Right: another time   L: send it back   A: your cities"
+            : "Drag or Left/Right: plan   Space: now   M: map   A: cities   L: send";
    }
 
    // ---- Painting ----
@@ -127,15 +169,20 @@ final class WorldView implements Tab {
       boolean[] together = together(zones, Zone.HERE.midnight(t), WORK_FROM, WORK_TO);
       this.paintRows(g, rows, zones, t, together);
 
-      g.setColor(Ui.INK);
-      Ui.line(g, this.plan(zones, t, together), Ui.LABELS, status);
+      // What Send just did, for four seconds; at a friend's call, when it is here; else the hours that suit everyone.
+      boolean justSent = this.sent != null && now - this.sentAt < 4000;
+      boolean atCall = this.call != null && t == this.call.at;
+      g.setColor(justSent || atCall ? Ui.HAND : Ui.INK);
+      Ui.line(g, justSent ? this.sent : atCall ? "Your friend's call: " + Zone.HERE.time(t, this.twentyFour()) + " here, "
+            + date(Zone.HERE.day(t)) : this.plan(zones, t, together), Ui.LABELS, status);
 
-      this.buttons = Ui.row(buttonRow, 5, gap);
+      this.buttons = Ui.row(buttonRow, 6, gap);
       Ui.button(g, this.buttons[0], "Earlier", false);
       Ui.button(g, this.buttons[1], "Now", this.shown >= 0);
       Ui.button(g, this.buttons[2], "Later", false);
       Ui.button(g, this.buttons[3], this.clock.state.worldMap ? "Dial" : "Map", false);
-      Ui.button(g, this.buttons[4], "Cities", false);
+      Ui.button(g, this.buttons[4], this.call != null ? "Mine" : "Cities", false);
+      Ui.button(g, this.buttons[5], "Send", this.shown >= 0);
    }
 
    /** The 24-hour dial: the hours as a colored ring, and a hand per zone at its local time. */
@@ -450,9 +497,15 @@ final class WorldView implements Tab {
          case 3:
             this.toggleMap();
             break;
+         case 4:
+            if (this.call != null) {
+               this.leaveCall();
+            } else {
+               this.openPicker();
+            }
+            break;
          default:
-            this.picking = true;
-            this.message = null;
+            this.send(now);
       }
    }
 
@@ -473,6 +526,11 @@ final class WorldView implements Tab {
       } else {
          this.message = "Up to " + MAX_CITIES + " cities: take one off first";
       }
+   }
+
+   private void openPicker() {
+      this.picking = true;
+      this.message = null;
    }
 
    private void closePicker() {
@@ -521,8 +579,11 @@ final class WorldView implements Tab {
             this.toggleMap();
             return true;
          case KeyEvent.VK_A:
-            this.picking = true;
-            this.message = null;
+            this.leaveCall();
+            this.openPicker();
+            return true;
+         case KeyEvent.VK_L:
+            this.send(now);
             return true;
          default:
             return false;

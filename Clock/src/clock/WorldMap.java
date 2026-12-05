@@ -160,17 +160,24 @@ final class WorldMap {
       }
       g.fillOval(sx - radius, sy - radius, 2 * radius, 2 * radius);
 
-      // A dot per city in its hand's color, named beside it where the name has room. Here has no place on the map.
+      // A dot per city in its hand's color, named beside it where the name has room. Here (and a friend who sent a
+      // call) has no place on the map.
       Font font = new Font(Ui.LABELS, Font.BOLD, Math.max(8, box.height / 13));
       FontMetrics metrics = g.getFontMetrics(font);
       int dot = Math.max(3, box.height / 40);
       List<Rectangle> taken = new ArrayList<>();
       for (int i = 1; i < zones.size(); i++) {
          Zone zone = zones.get(i);
+         if (Double.isNaN(zone.latitude)) {
+            continue;
+         }
          taken.add(new Rectangle(x(box, zone.longitude) - dot, y(box, zone.latitude) - dot, 2 * dot, 2 * dot));
       }
       for (int i = 1; i < zones.size(); i++) {
          Zone zone = zones.get(i);
+         if (Double.isNaN(zone.latitude)) {
+            continue;
+         }
          Color color = colors[i % colors.length];
          int cx = x(box, zone.longitude);
          int cy = y(box, zone.latitude);
