@@ -94,6 +94,9 @@ final class RunnerPanel extends JPanel {
    private static final int REPLAY_LEAD = 20;
    private static final int REPLAY_AFTER = 24;
    private static final int REPLAY_HOLD = 30;
+   /** R after a crash: how far back a rewind goes (about 3 s, to a moment on the ground), and the count-in before it runs on. */
+   private static final int REWIND_BACK = 180;
+   private static final int REWIND_HOLD = 90;
 
    private final Runner runner;
    private final PixelBot bot = new PixelBot();
@@ -114,6 +117,10 @@ final class RunnerPanel extends JPanel {
    private Ghost replayYou;
    private Ghost replayFix;
    private int replayAt = -1;
+   /** Rewinds this run (a rewound run is practice and counts for no record), steps left of the count-in, and the button as last drawn. */
+   private int rewinds;
+   private int holdSteps;
+   private int[] rewindBox;
    private boolean dragging;
    /** Non-null while bots are evolving instead of the game being played. */
    private Evolution evolution;
@@ -179,6 +186,8 @@ final class RunnerPanel extends JPanel {
                RunnerPanel.this.togglePicture();
             } else if (k == KeyEvent.VK_C) {
                RunnerPanel.this.sendRun();
+            } else if (k == KeyEvent.VK_R) {
+               RunnerPanel.this.rewind();
             } else if (RunnerPanel.this.duel != null) {
                RunnerPanel.this.duelKey(k, true);
             } else if (k == KeyEvent.VK_SPACE || k == KeyEvent.VK_UP || k == KeyEvent.VK_W) {
@@ -226,6 +235,8 @@ final class RunnerPanel extends JPanel {
                Duel d = RunnerPanel.this.duel;
                RunnerPanel.this.tapped = e.getX() < Runner.WIDTH / 2 ? d.p1 : d.p2;
                RunnerPanel.this.duelJump(RunnerPanel.this.tapped, true);
+            } else if (RunnerPanel.this.overRewind(e.getX(), e.getY())) {
+               RunnerPanel.this.rewind();
             } else if (RunnerPanel.this.overMarker(e)) {
                RunnerPanel.this.dragging = true;
             } else {
@@ -311,6 +322,9 @@ final class RunnerPanel extends JPanel {
       if (!down) {
          this.runner.release();
          return;
+      }
+      if (this.holdSteps > 0) {
+         return;   // the count-in after a rewind: the run has not gone on yet
       }
       if (this.runner.state() == Runner.State.CRASHED) {
          if (this.runner.idleSteps() >= RESTART_LOCK) {
@@ -465,7 +479,7 @@ final class RunnerPanel extends JPanel {
 
    /** Whether C can send the run just ended: in the browser, after a crash of a run of your own. */
    private boolean canSend() {
-      return this.page != null && this.canPicture() && !this.botEver;
+      return this.page != null && this.canPicture() && !this.botEver && this.rewinds == 0;
    }
 
    /** The link that races the run just ended, or null when it cannot be sent. */
@@ -490,8 +504,51 @@ final class RunnerPanel extends JPanel {
       this.repaint();
    }
 
+   /** Whether R can rewind the run just ended: after a crash of a run of your own. */
+   private boolean canRewind() {
+      return this.canPicture() && !this.botEver;
+   }
+
+   private boolean overRewind(int x, int y) {
+      int[] b = this.rewindBox;
+      return b != null && this.canRewind() && x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3];
+   }
+
+   /**
+    * R: the run just ended goes back about 3 s (to a moment on the ground), its ghost with it, and after a count-in runs on
+    * from there, so the stretch that stopped you can be tried again without the whole run before it. It is practice from
+    * then on: no best, no ghost, no Send run.
+    */
+   void rewind() {
+      if (!this.canRewind()) {
+         return;
+      }
+      this.rewinds++;
+      this.sky.reset();
+      this.runner.rewind(REWIND_BACK, () -> this.sky.step(this.runner.score()));
+      if (this.ghost != null) {
+         this.ghost.start();
+         while (this.ghost.runner().state() == Runner.State.RUNNING && this.ghost.runner().steps() < this.runner.steps()) {
+            this.ghost.step();
+         }
+      }
+      this.seen = Runner.State.RUNNING;   // the same run going on, not a new one
+      this.holdSteps = REWIND_HOLD;
+      this.crashLines = new String[0];
+      this.coach = null;
+      this.replayAt = -1;
+      this.picture = null;
+      this.shakeSteps = 0;
+      this.flashSteps = 0;
+      this.bestSteps = 0;
+      this.hundreds = this.runner.score() / 100;
+      this.dust.clear();
+      this.repaint();
+   }
+
    /** A run under way when the mode changes is dropped, and counts for nobody. */
    private void toReady() {
+      this.holdSteps = 0;
       this.runner.duck(false);
       this.runner.ready();
       this.seen = Runner.State.READY;
@@ -624,6 +681,10 @@ final class RunnerPanel extends JPanel {
          this.duelStep();
          return;
       }
+      if (this.holdSteps > 0) {
+         this.holdSteps--;
+         return;
+      }
       if (this.bot.isOn()) {
          if (this.frame == null) {
             this.frame = new BufferedImage(Runner.WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
@@ -637,6 +698,7 @@ final class RunnerPanel extends JPanel {
          this.botWholeRun = this.bot.isOn();
          this.botEver = this.bot.isOn();
          this.humanHelped = false;
+         this.rewinds = 0;
          this.crashLines = new String[0];
          this.bot.newRun();
          this.sky.reset();
@@ -722,7 +784,7 @@ final class RunnerPanel extends JPanel {
       if (this.runner.isJumping() && !wasJumping) {
          this.sounds.jump();
       }
-      if (!this.passedBest && !this.botEver && this.records.best > 0 && score > this.records.best) {
+      if (!this.passedBest && !this.botEver && this.rewinds == 0 && this.records.best > 0 && score > this.records.best) {
          this.passedBest = true;
          this.bestSteps = BEST_STEPS;
          this.flashSteps = 0;
@@ -789,6 +851,11 @@ final class RunnerPanel extends JPanel {
       } else if (this.botEver) {
          this.crashLines = new String[] { "You and the bot scored " + score + " together.",
             "Team runs do not count. Space starts a run of your own." };
+      } else if (this.rewinds > 0) {
+         this.coach = Coach.of(this.runner, this.pads);
+         String you = "You scored " + score + ".";
+         this.crashLines = new String[] { this.coach == null ? you : you + " " + this.coach.line,
+            "Rewound " + (this.rewinds == 1 ? "once" : this.rewinds + " times") + ": practice, so it counts for no record." };
       } else {
          boolean best = score > this.records.best;
          if (best) {
@@ -923,11 +990,7 @@ final class RunnerPanel extends JPanel {
          }
       }
       if (this.canRestart()) {
-         AffineTransform at = g.getTransform();
-         g.translate(Runner.WIDTH / 2, y + 48);
-         g.scale(2, 2);
-         paintRestart(g, ink, 0, 0);
-         g.setTransform(at);
+         this.paintAgain(g, ink, Sky.tint(PAPER, dark), y + 48, 2);
       }
    }
 
@@ -1550,7 +1613,7 @@ final class RunnerPanel extends JPanel {
          centered(g, message[i], 86 + i * 18);
       }
       if (this.canRestart()) {
-         paintRestart(g, ink, Runner.WIDTH / 2, 147);
+         this.paintAgain(g, ink, Sky.tint(PAPER, dark), 147, 1);
       }
    }
 
@@ -1563,6 +1626,10 @@ final class RunnerPanel extends JPanel {
    /** The words over the game between runs, the title first and then its lines; null during a run. */
    private String[] message() {
       Runner.State state = this.runner.state();
+      if (this.holdSteps > 0) {
+         return new String[] { "Rewound: runs on in " + (this.holdSteps + 29) / 30,
+            "From " + this.runner.score() + ". Try the stretch that stopped you again." };
+      }
       if (state == Runner.State.RUNNING || this.duel != null && this.duel.running()) {
          return null;
       }
@@ -1595,6 +1662,36 @@ orBot }
       message[0] = title;
       System.arraycopy(lines, 0, message, 1, lines.length);
       return message;
+   }
+
+   /**
+    * Under GAME OVER, at cy and scale times its size: the round arrow, and beside it the Rewind button when the run can
+    * be rewound (where it is drawn is kept for a click or a tap).
+    */
+   private void paintAgain(Graphics2D g, Color ink, Color paper, int cy, double scale) {
+      this.rewindBox = null;
+      AffineTransform at = g.getTransform();
+      g.translate(Runner.WIDTH / 2, cy);
+      g.scale(scale, scale);
+      if (!this.canRewind()) {
+         paintRestart(g, ink, 0, 0);
+         g.setTransform(at);
+         return;
+      }
+      g.setFont(TEXT);
+      String label = this.pads ? "Rewind 3 s" : "Rewind 3 s (R)";
+      int w = 36 + g.getFontMetrics().stringWidth(label);
+      int x = -(w + 32) / 2 + 32;
+      paintRestart(g, ink, x - 23, 0);
+      g.setColor(ink);
+      g.fillRoundRect(x, -11, w, 22, 22, 22);
+      g.setColor(paper);
+      for (int tx = x + 8; tx <= x + 15; tx += 7) {   // two triangles pointing back
+         g.fillPolygon(new int[] { tx, tx + 8, tx + 8 }, new int[] { 0, -6, 6 }, 3);
+      }
+      g.drawString(label, x + 28, 5);
+      g.setTransform(at);
+      this.rewindBox = new int[] { (int) (Runner.WIDTH / 2 + x * scale), (int) (cy - 11 * scale), (int) Math.ceil(w * scale), (int) (22 * scale) };
    }
 
    /** A round arrow under GAME OVER: Space, a click or a tap runs again. */
