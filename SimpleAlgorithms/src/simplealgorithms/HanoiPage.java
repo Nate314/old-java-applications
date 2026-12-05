@@ -19,7 +19,7 @@ class HanoiPage extends Page {
 	private static final String[] PEG_NAMES = { "left", "middle", "right" };
 	private static final double[] SPEEDS = { 0.035, 0.07, 0.16, 0.5 };
 	private static final String[] SPEED_NAMES = { "Slow", "Normal", "Fast", "Turbo" };
-	private static final int BASE = NARROW ? 540 : 350;
+	private static final int BASE = NARROW ? 540 + LabPanel.TALLER : 350;
 	/** The explanation box: narrow, it is taller, as its lines wrap. */
 	private static final int BOX_TOP = NARROW ? 84 : 68;
 	private static final int BOX_H = NARROW ? 124 : 76;
@@ -418,7 +418,7 @@ class HanoiPage extends Page {
 
 	private int diskHeight() {
 		// Narrow, the pegs have more height to fill.
-		return NARROW ? Math.min(32, 260 / (disks + 1)) : Math.min(24, 170 / (disks + 1));
+		return NARROW ? Math.min(32, (260 + LabPanel.TALLER) / (disks + 1)) : Math.min(24, 170 / (disks + 1));
 	}
 
 	private int diskWidth(int disk) {

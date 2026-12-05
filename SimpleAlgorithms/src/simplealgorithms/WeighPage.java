@@ -22,13 +22,13 @@ class WeighPage extends Page {
 	private static final int DIAGRAM_W = 440;
 	/** Narrow, the picture takes the width and the balance and the side go under it, side by side. */
 	private static final int DIAGRAM_TOP = NARROW ? 110 : 78;
-	private static final int DIAGRAM_BOTTOM = NARROW ? 420 : 384;
+	private static final int DIAGRAM_BOTTOM = NARROW ? 420 + LabPanel.TALLER : 384;
 	private static final int SIDE_X = NARROW ? 248 : 472;
 	private static final int SIDE_W = NARROW ? 220 : 232;
 	private static final int SCALE_X = NARROW ? 124 : SIDE_X + SIDE_W / 2;
-	private static final int PIVOT_Y = NARROW ? 462 : 92;
+	private static final int PIVOT_Y = NARROW ? 462 + LabPanel.TALLER : 92;
 	/** How far down the side's lines sit from where they sit when wide. */
-	private static final int SIDE_DY = NARROW ? 226 : 0;
+	private static final int SIDE_DY = NARROW ? 226 + LabPanel.TALLER : 0;
 	private static final int ARM = 80;
 	private static final Color CARD = new Color(222, 192, 142);
 	private static final Color CARD_EDGE = new Color(150, 112, 66);
