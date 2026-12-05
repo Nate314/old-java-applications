@@ -133,15 +133,21 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
    /** The strip's round Replay button at its right end (a solved level), as last drawn {x, y, w, h}, or null. */
    private boolean stripReplay = false;
    private int[] replayButton = null;
+   /** The Send button beside Replay (only where there is a page to link to), as last drawn, or null. */
+   private int[] sendButton = null;
    /** Next pressed on the strip. */
    Runnable onNext = () -> { };
    Runnable onReplay = () -> { };
+   /** Send pressed on the strip; null hides the button (the desktop has no page for a link). */
+   Runnable onSend = null;
    /** The turn arrow's ink, white unless Replay marks a turn that went round a loop. */
    private Color arcInk = ARROW;
    private static final Color INK = new Color(30, 40, 70);
    private static final Color OVER = new Color(196, 110, 0);
    private static final Color FAR_OVER = new Color(190, 40, 40);
    private static final Color NEXT = new Color(36, 92, 200);
+   /** The strip's Send button: green, apart from Next and Replay's blue. */
+   private static final Color SEND = new Color(24, 132, 76);
    /**
     * The turn arrow: a curved arrow round the layer that is turning, its head riding with the layer, which stays a
     * moment after the turn and fades, so a mix or a Solve can be followed turn by turn.
@@ -343,6 +349,10 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
 
    int[] replayButton() {
       return this.replayButton;
+   }
+
+   int[] sendButton() {
+      return this.sendButton;
    }
 
    /** Shows or hides the mirrors of the hidden sides. */
@@ -565,6 +575,8 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
          this.onNext.run();
       } else if (!this.dragged && this.stripReplay && within(this.replayButton, this.pressX, this.pressY)) {
          this.onReplay.run();
+      } else if (!this.dragged && this.onSend != null && within(this.sendButton, this.pressX, this.pressY)) {
+         this.onSend.run();
       } else if (!this.dragged) {
          // A click on a mirror turns its side round to the front.
          for (int[] mirror : this.mirrorHits) {
@@ -782,6 +794,7 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
       this.stripButton = null;
       this.stripBox = null;
       this.replayButton = null;
+      this.sendButton = null;
       if (this.stripLabel == null) {
          return;
       }
@@ -793,7 +806,8 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
       String extra = over > 0 ? "+" + over : "";
       int extraW = over > 0 ? metrics.stringWidth(extra) + 6 : 0;
       int starsW = this.stripStars >= 0 ? 52 : 0;
-      int replayW = this.stripReplay ? h - 4 : 0;
+      boolean send = this.stripReplay && this.onSend != null;
+      int replayW = this.stripReplay ? (send ? 2 : 1) * (h - 4) : 0;
       int par = Math.max(1, this.stripPar);
       int room = this.getWidth() - 24 - 24 - labelW - 10 - extraW - starsW - replayW;
       // Pips as small as 3 px apart, so a long par still fits a phone beside Next and Replay.
@@ -857,6 +871,18 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
          // Replay: a round button at the strip's right end, a white arrow going back round in it (drawn, not a glyph).
          int d = h - 6;
          int bx = x + w - 3 - d;
+         if (send) {
+            // Send: a paper dart at the very end, Replay just before it.
+            this.sendButton = new int[]{bx, y + 3, d, d};
+            g.setColor(SEND);
+            g.fillOval(bx, y + 3, d, d);
+            g.setColor(Color.WHITE);
+            int sx = bx + d / 2;
+            g.fillPolygon(new int[]{sx - 7, sx + 6, sx + 1}, new int[]{cy, cy - 6, cy + 7}, 3);
+            g.setColor(SEND);
+            g.drawLine(sx - 1, cy + 1, sx + 6, cy - 6);
+            bx -= d + 2;
+         }
          this.replayButton = new int[]{bx, y + 3, d, d};
          g.setColor(NEXT);
          g.fillOval(bx, y + 3, d, d);
