@@ -78,8 +78,8 @@ final class Market {
       // Most days have one market-wide swing of half a percent to a percent and a half.
       if (random.nextDouble() < 0.6) {
          boolean up = random.nextBoolean();
-         int start = 30 + random.nextInt(270);
-         int length = 30 + random.nextInt(31);
+         int start = 30 + below(random, 270);
+         int length = 30 + below(random, 31);
          double size = 0.005 + random.nextDouble() * 0.01;
          for (int m = start; m < start + length && m <= CLOSE; m++) {
             marketDrift[m] = (up ? size : -size) / length;
@@ -114,7 +114,7 @@ final class Market {
       Random reporting = new Random(seed(day, symbol + "/report"));
       double jump = 0;
       if (reporting.nextDouble() < 0.25) {
-         stock.report = 60 + 15 * reporting.nextInt(17);
+         stock.report = 60 + 15 * below(reporting, 17);
          boolean up = reporting.nextBoolean();
          jump = (up ? 1 : -1) * (0.03 + reporting.nextDouble() * 0.04);
          addHeadline(new Headline(stock.report, symbol + (up ? " jumps on its report" : " sinks on its report"), up, symbol, 1));
@@ -234,6 +234,20 @@ final class Market {
 
    private static long seed(int day, String symbol) {
       return day * 0x9E3779B97F4A7C15L + symbol.hashCode() * 1000003L + 2016;
+   }
+
+   /**
+    * The JDK's {@code random.nextInt(bound)} for a bound that is not a power of two, spelled out: TeaVM's own takes
+    * other draws, so the browser would get another day than the desktop.
+    */
+   static int below(Random random, int bound) {
+      int bits;
+      int value;
+      do {
+         bits = random.nextInt() >>> 1;
+         value = bits % bound;
+      } while (bits - value + (bound - 1) < 0);
+      return value;
    }
 
    private static double round(double price) {

@@ -72,6 +72,13 @@ public class DeskCheck {
       for (Market.Headline headline : quiet.news(Arrays.asList("CRM"))) {
          check(headline.symbol == null || headline.symbol.equals("CRM"), "news only about the stocks shown");
       }
+      // The browser's Random.nextInt(bound) differs, so the market draws through below(), the JDK's way on both.
+      java.util.Random jdk = new java.util.Random(7);
+      java.util.Random ours = new java.util.Random(7);
+      for (int i = 0; i < 3000; i++) {
+         int bound = 3 + 2 * (i % 150);
+         check(Market.below(ours, bound) == jdk.nextInt(bound), "below() is the JDK's nextInt(" + bound + ")");
+      }
       check(Market.clock(0).equals("9:30 AM") && Market.clock(150).equals("12:00 PM") && Market.clock(390).equals("4:00 PM"), "clock");
 
       // Buying spends cash, selling returns it, and nobody spends more than they have.
