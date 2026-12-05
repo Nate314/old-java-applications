@@ -130,6 +130,8 @@ final class RunnerPanel extends JPanel {
    private final List<int[]> chips = new ArrayList<>();
    private final Sky sky = new Sky();
    private final Dust dust = new Dust();
+   /** The words that say how well each jump and duck of your own was timed. */
+   private final Timing timing = new Timing();
    private final Sounds sounds;
    private int hundreds;
    private int flashSteps;
@@ -567,6 +569,7 @@ final class RunnerPanel extends JPanel {
       this.bestSteps = 0;
       this.hundreds = this.runner.score() / 100;
       this.dust.clear();
+      this.timing.clear();
       this.repaint();
    }
 
@@ -729,6 +732,7 @@ final class RunnerPanel extends JPanel {
          this.bot.newRun();
          this.sky.reset();
          this.dust.clear();
+         this.timing.clear();
          this.hundreds = 0;
          this.flashSteps = 0;
          this.passedBest = false;
@@ -807,6 +811,9 @@ final class RunnerPanel extends JPanel {
       int score = this.runner.score();
       this.sky.step(score);
       this.dust.step(this.runner);
+      if (!this.botEver) {
+         this.timing.step(this.runner);
+      }
       if (this.runner.isJumping() && !wasJumping) {
          this.sounds.jump();
       }
@@ -1198,6 +1205,9 @@ final class RunnerPanel extends JPanel {
       }
       if (replay == null) {
          paintDino(g, this.runner, Sky.tint(DINO, dark), Sky.tint(PAPER, dark));
+      }
+      if (this.runner.state() == Runner.State.RUNNING && !this.bot.isOn()) {
+         this.timing.paint(g, Sky.tint(DINO, dark), Sky.tint(INK, dark), Sky.tint(MUTED, dark));
       }
       if (words) {
          this.paintScore(g, dark);
@@ -1776,6 +1786,10 @@ orBot }
 
    Runner runner() {
       return this.runner;
+   }
+
+   Timing timing() {
+      return this.timing;
    }
 
    PixelBot bot() {
