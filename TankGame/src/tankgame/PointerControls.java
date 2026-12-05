@@ -65,6 +65,14 @@ public class PointerControls implements Controls
         }
     }
 
+    /** Drops a hold or a tap still under way, so it neither turns nor fires later (the loser's pick reads the keys). */
+    public void forget()
+    {
+        held = false;
+        target = null;
+        aim = null;
+    }
+
     /** A tap that starts a match: fire() reads it once. */
     public void tapToStart()
     {

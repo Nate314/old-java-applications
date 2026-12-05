@@ -13,7 +13,9 @@ import java.util.Random;
  * about Swing, so the self-check can play whole matches.
  * <p>
  * With supply drops on, a crate floats down by parachute a few seconds into each round and again a while after each one
- * is taken or shot: the first tank to drive over it gets its power (see {@link Supply.Power}).
+ * is taken or shot: the first tank to drive over it gets its power (see {@link Supply.Power}). And between rounds the
+ * tank that was destroyed picks one of two powers to start the next round with (the loser's pick), so a match that
+ * goes one way can still turn.
  */
 public class Battle
 {
@@ -26,6 +28,8 @@ public class Battle
         FIGHT,
         /** A tank was destroyed; the result is shown before the next round. */
         ROUND_OVER,
+        /** With crates on, the destroyed tank's player picks one of two powers for the next round (turn keys, fire). */
+        PICK,
         /** Someone won three rounds; a fire key starts the next match. */
         MATCH_OVER,
         /** The player lays walls on the grid for a battlefield of their own (B); a fire key fights on it. */
@@ -48,6 +52,9 @@ public class Battle
     /** After a pause the match counts down this long (3, 2, 1) before anything moves again. */
     public static final int  RESUME_TICKS       = 90;
     /** Crates land at least this far below the top, clear of the score bar. */
+    /** The loser's pick: ticks before the card it has chosen is taken for it, and the computer's time to choose. */
+    public static final int  PICK_TICKS         = 360;
+    public static final int  COMPUTER_PICK_TICKS = 70;
     private static final int DROP_TOP           = 80;
     private final Tank       red;
     private final Tank       green;
@@ -102,6 +109,11 @@ public class Battle
     private Supply.Power     noticePower;
     private Tank             noticeTank;
     private int              noticeTicks;
+    /** The loser's pick: the two powers offered, which one is chosen, and the one taken, for the next round. */
+    private final Supply.Power[] offer          = new Supply.Power[2];
+    private int              choice;
+    private Supply.Power     picked;
+    private Tank             pickedBy;
     /** A match on hold (P, the pause button, or the window losing the keyboard), and why. */
     private boolean          paused;
     private boolean          pausedAway;
@@ -141,6 +153,15 @@ public class Battle
         supplyClock = 0;
         nextDrop = FIRST_DROP_TICKS;
         noticePower = null;
+        if (picked != null)
+        {
+            // The loser's pick starts the round on the tank, said over it like a crate's power.
+            pickedBy.give(picked);
+            noticePower = picked;
+            noticeTank = pickedBy;
+            noticeTicks = 0;
+            picked = null;
+        }
         enter(Phase.ROUND_START);
     }
 
@@ -323,6 +344,9 @@ public class Battle
             case ROUND_OVER:
                 shells.removeIf(shell -> !fly(shell, width, height));
                 if (phaseTicks >= ROUND_OVER_TICKS) finishRound();
+                break;
+            case PICK:
+                pick();
                 break;
         }
         boolean fighting = phase == Phase.FIGHT;
@@ -540,13 +564,79 @@ public class Battle
     {
         if (redWins < ROUNDS_TO_WIN && greenWins < ROUNDS_TO_WIN)
         {
-            nextRound();
+            if (supplies && winner != null) makeOffer();
+            else nextRound();
             return;
         }
         winner = redWins > greenWins ? red : green;
         if (vsComputer && !watchedMatch && record != null) record.add(winner == red);
         sounds.matchOver(vsComputer && !watching && winner != red);
         enter(Phase.MATCH_OVER);
+    }
+
+    /** Two different powers for the loser to pick from; a repair is left out, as the round starts at full health. */
+    private void makeOffer()
+    {
+        List<Supply.Power> powers = new ArrayList<>(java.util.Arrays.asList(Supply.Power.values()));
+        powers.remove(Supply.Power.REPAIR);
+        offer[0] = powers.remove(dropRandom.nextInt(powers.size()));
+        offer[1] = powers.get(dropRandom.nextInt(powers.size()));
+        choice = 0;
+        if (red.controls() instanceof PointerControls) ((PointerControls) red.controls()).forget();
+        enter(Phase.PICK);
+    }
+
+    /**
+     * The loser's pick, one tick: its turn keys (or a tap on a card, see {@link #choose}) choose the left or the right
+     * card and its fire key takes it; the computer chooses in about a second. When time runs out the chosen card is
+     * taken, so a match nobody is playing goes on. The winner's fire presses are dropped.
+     */
+    private void pick()
+    {
+        Controls keys = loser().controls();
+        winner.controls().fire();
+        boolean fire = keys.fire();
+        if (keys instanceof ComputerControls)
+        {
+            // It shows its choice first, then takes it: the earlier power in the crate list (a shield above all).
+            if (phaseTicks == COMPUTER_PICK_TICKS / 2) choice = offer[0].ordinal() < offer[1].ordinal() ? 0 : 1;
+            fire = phaseTicks >= COMPUTER_PICK_TICKS;
+        }
+        else if (keys.left() != keys.right()) choice = keys.left() ? 0 : 1;
+        if (fire || phaseTicks >= PICK_TICKS) take(choice);
+    }
+
+    /** A tap on one of the loser's cards (0 left, 1 right) takes it; the computer's are its own to pick. */
+    public void choose(int card)
+    {
+        if (phase != Phase.PICK || loser().controls() instanceof ComputerControls) return;
+        take(card);
+    }
+
+    private void take(int card)
+    {
+        picked = offer[card];
+        pickedBy = loser();
+        sounds.take();
+        nextRound();
+    }
+
+    /** The tank destroyed in the last round, which picks (only meaningful once a round has a winner). */
+    public Tank loser()
+    {
+        return winner == red ? green : red;
+    }
+
+    /** The two powers offered to the loser. */
+    public Supply.Power[] offer()
+    {
+        return offer.clone();
+    }
+
+    /** The card the loser has chosen so far: 0 the left one, 1 the right one. */
+    public int choice()
+    {
+        return choice;
     }
 
     /**
@@ -573,7 +663,8 @@ public class Battle
      */
     public void pause(boolean away)
     {
-        if (paused || (phase != Phase.ROUND_START && phase != Phase.FIGHT && phase != Phase.ROUND_OVER)) return;
+        if (paused || (phase != Phase.ROUND_START && phase != Phase.FIGHT && phase != Phase.ROUND_OVER && phase != Phase.PICK))
+            return;
         paused = true;
         pausedAway = away;
         resumeTicks = 0;
