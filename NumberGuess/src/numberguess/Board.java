@@ -11,6 +11,7 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Shape;
+import java.awt.Stroke;
 import java.awt.Toolkit;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -69,6 +70,14 @@ public final class Board extends JPanel {
 	private static final int CHIPS_Y = 264;
 	/** The tabs after the five ranges. */
 	private static final int DUEL_TAB = Level.values().length, PICK_TAB = DUEL_TAB + 1, MAGIC_TAB = DUEL_TAB + 2, WARM_TAB = DUEL_TAB + 3, CODE_TAB = DUEL_TAB + 4, LIAR_TAB = DUEL_TAB + 5;
+	/** The six other games' names in the saved records (in tab order), and what each one is, for the subline while the pointer is on its tab. */
+	private static final String[] GAMES = { "duel", "pick", "magic", "warm", "code", "liar" };
+	private static final String[] GAME_PITCHES = { "Duel: you and I each hide a number from 1 to 100. Fewer guesses wins.",
+			"You pick: think of a number from 1 to 100 and I find it. You may even lie once.",
+			"Magic: say which of six cards hold your number, and I read your mind.",
+			"Hot & cold: no higher or lower, only warmer or colder than your last guess.",
+			"Codes: crack four digits from how many are in the right place.",
+			"Liar: higher and lower, but one of my answers is a lie." };
 
 	private final Records records;
 	private final Random random = new Random();
@@ -918,6 +927,9 @@ public final class Board extends JPanel {
 	// ---- mouse ----
 
 	private void openTab(int index) {
+		if (index >= DUEL_TAB) {
+			records.tried(GAMES[index - DUEL_TAB]);
+		}
 		if (index == LIAR_TAB) {
 			startLiar();
 			return;
@@ -946,9 +958,37 @@ public final class Board extends JPanel {
 		if (records.isOpen(target)) {
 			start(target);
 		} else {
-			notice("Win " + Level.values()[index - 1].label() + " with " + Records.STARS_TO_OPEN + " stars (par + 2 or better) to open "
-					+ target.label() + ".");
+			notice(lockText(index));
 		}
+	}
+
+	private static String lockText(int index) {
+		return "Win " + Level.values()[index - 1].label() + " with " + Records.STARS_TO_OPEN + " stars (par + 2 or better) to open "
+				+ Level.values()[index].label() + ".";
+	}
+
+	/** What the tab at {@code index} holds, said in the subline while the pointer is on it. */
+	private String pitch(int index) {
+		if (index >= DUEL_TAB) {
+			return GAME_PITCHES[index - DUEL_TAB];
+		}
+		Level target = Level.values()[index];
+		if (!records.isOpen(target)) {
+			return lockText(index);
+		}
+		int best = records.best(target);
+		return "Find a number from 1 to " + Level.commas(target.max()) + ". Par " + target.par()
+				+ (best > 0 ? ", your best " + best + "." : ", not won yet.");
+	}
+
+	/** The first of the six other games not opened yet, or -1. */
+	private int nextUntried() {
+		for (int i = DUEL_TAB; i <= LIAR_TAB; i++) {
+			if (!records.isTried(GAMES[i - DUEL_TAB])) {
+				return i;
+			}
+		}
+		return -1;
 	}
 
 	private void click(int x, int y) {
@@ -1161,9 +1201,11 @@ public final class Board extends JPanel {
 		g.setColor(flipping ? GOLD : headlineColor);
 		g.setFont(new Font("SansSerif", Font.BOLD, 22));
 		drawFitted(g, flipping ? "Let me see..." : headline, MARGIN, 86 + rows, getWidth() - 2 * MARGIN);
-		g.setColor(SOFT);
+		// The pointer on another tab says what that tab holds, in place of the subline.
+		boolean pitching = hoverTab >= 0 && hoverTab != tab();
+		g.setColor(pitching ? GOLD : SOFT);
 		g.setFont(new Font("SansSerif", Font.PLAIN, 13));
-		paintSubline(g, flipping ? "" : subline, 108 + rows);
+		paintSubline(g, pitching ? pitch(hoverTab) : flipping ? "" : subline, 108 + rows);
 		// Everything below is laid out for the wide board; on a narrow one it moves down as a whole.
 		g.translate(0, shift());
 		int bottom = getHeight() - shift();
@@ -1198,6 +1240,8 @@ public final class Board extends JPanel {
 	}
 
 	private void paintTabs(Graphics2D g) {
+		// When a game ends, the first game not yet opened is ringed in gold, an invitation to try it next.
+		int glow = isOver() ? nextUntried() : -1;
 		for (int i = 0; i < tabs.size(); i++) {
 			Rectangle tab = tabs.get(i);
 			boolean duelTab = i == DUEL_TAB;
@@ -1214,6 +1258,21 @@ public final class Board extends JPanel {
 			if (selected) {
 				g.setColor(POSSIBLE);
 				g.fillRoundRect(tab.x + 8, tab.y + tab.height - 3, tab.width - 16, 3, 3, 3);
+			}
+			if (i >= DUEL_TAB && !records.isTried(GAMES[i - DUEL_TAB])) {
+				// Still new: a gold ring round the tab when it is the one to try next, and a gold badge on its corner,
+				// edged in the background so it stays clear of the tab's name.
+				g.setColor(GOLD);
+				if (i == glow) {
+					Stroke stroke = g.getStroke();
+					g.setStroke(new BasicStroke(2f));
+					g.drawRoundRect(tab.x + 1, tab.y + 1, tab.width - 2, tab.height - 2, 10, 10);
+					g.setStroke(stroke);
+				}
+				g.setColor(BACKGROUND);
+				g.fillOval(tab.x + tab.width - 8, tab.y - 3, 11, 11);
+				g.setColor(GOLD);
+				g.fillOval(tab.x + tab.width - 6, tab.y - 1, 7, 7);
 			}
 			g.setFont(new Font("SansSerif", Font.BOLD, 13));
 			g.setColor(open ? TEXT : DIM);

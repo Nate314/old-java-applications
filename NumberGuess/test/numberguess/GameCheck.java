@@ -266,6 +266,13 @@ public class GameCheck {
 		}
 		back = Records.load(file);
 		check(back.duels(Duel.Result.LOST) == 0 && back.best(Level.TEN) == 3, "a bad duel line is skipped");
+		check(!back.isTried("code"), "no game tried yet");
+		back.tried("code");
+		back.tried("liar");
+		back.tried("code");
+		Records tried = Records.load(file);
+		check(tried.isTried("code") && tried.isTried("liar") && !tried.isTried("duel") && tried.best(Level.TEN) == 3,
+				"the games tried are saved beside the ranges");
 
 		// Challenge: a won game survives its code, in every range, and the code does not show the number.
 		Random seeded = new Random(9);
