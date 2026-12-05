@@ -26,6 +26,8 @@ class Settings {
    final BitSet out = new BitSet();
    /** The away note (A), as a number into Note.NOTES; 0 is none. */
    int note = 0;
+   /** How bright the savers are drawn, from Swipe.MIN_LIGHT to 1 (a slide up or down on the left half). */
+   double light = 1;
 
    Settings(File file) {
       this.file = file;
@@ -54,6 +56,10 @@ class Settings {
                   this.cycle = parts[1].equals("on");
                } else if (parts[0].equals("speed")) {
                   this.speed = Math.max(Main.MIN_SPEED, Math.min(Main.MAX_SPEED, Double.parseDouble(parts[1])));
+               } else if (parts[0].equals("light")) {
+                  double light = Double.parseDouble(parts[1]);
+                  // NaN would make a color no painter takes.
+                  this.light = Double.isNaN(light) ? 1 : Swipe.light(light, 0);
                } else if (parts[0].equals("mirror")) {
                   this.mirror = parts[1].equals("on");
                } else if (parts[0].equals("note")) {
@@ -100,7 +106,7 @@ class Settings {
    void save() {
       try (Writer out = new FileWriter(this.file)) {
          out.write("saver " + this.saver + "\ncycle " + (this.cycle ? "on" : "off") + "\nspeed " + this.speed
-            + "\ntiles " + this.tileSize + "\nmirror " + (this.mirror ? "on" : "off") + "\nnote " + this.note + "\n" + this.skipLines() + this.tank.lines());
+            + "\ntiles " + this.tileSize + "\nmirror " + (this.mirror ? "on" : "off") + "\nnote " + this.note + "\nlight " + this.light + "\n" + this.skipLines() + this.tank.lines());
       } catch (IOException e) {
          System.out.println("Could not save " + this.file + ": " + e.getMessage());
       }
