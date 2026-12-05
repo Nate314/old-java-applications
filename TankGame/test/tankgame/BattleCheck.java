@@ -440,7 +440,7 @@ public final class BattleCheck
         Random random = new Random(3);
         int redWins = 0;
         int greenWins = 0;
-        for (int match = 0; match < 6; match++)
+        for (int match = 0; match < 20; match++)
         {
             ComputerControls left = new ComputerControls(random);
             ComputerControls right = new ComputerControls(random);
@@ -455,12 +455,13 @@ public final class BattleCheck
                 battle.tick(W, H);
             }
             assert battle.phase() == Battle.Phase.MATCH_OVER : "a computer-vs-computer match did not end in 10 minutes";
-            redWins += battle.redWins();
-            greenWins += battle.greenWins();
+            if (battle.winner() == red) redWins++;
+            else greenWins++;
             System.out.println("  match " + (match + 1) + ": " + battle.redWins() + "-" + battle.greenWins() + " in " + ticks / 60 + " s");
         }
-        // Rounds, not matches: six matches between equal computers are too few to expect red to take one every time.
-        assert redWins > 0 && greenWins > 0 : "one side won every round: " + redWins + "-" + greenWins;
+        // Twenty matches, not six: six were too few (this seed gives green the first six), and fewer than 4 of 20 is about 1 in 400
+        // for evenly matched sides (either one), while a side that never or seldom wins still fails.
+        assert redWins >= 4 && greenWins >= 4 : "one side seldom won: " + redWins + "-" + greenWins;
     }
 
     /** Each crate's power: repair, shield, triple shot, ricochet and turbo; and a crate is taken or shot only once landed. */
