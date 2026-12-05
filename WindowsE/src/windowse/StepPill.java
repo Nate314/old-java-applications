@@ -82,6 +82,7 @@ final class StepPill extends JButton {
             StepPill.this.onTurn = !low ? 0 : event.getX() < CROSS_W ? -1 : event.getX() >= StepPill.this.getWidth() - CROSS_W ? 1 : 0;
             StepPill.this.dragged = false;
             StepPill.this.downAt = event.getPoint();
+            board.edit(index);   // pocket pads: the step bar turns to this step
          }
 
          @Override
@@ -108,6 +109,15 @@ final class StepPill extends JButton {
                StepPill.this.dragged = true;
                board.drag(StepPill.this, new java.awt.Point(StepPill.this.getX() + event.getX(), StepPill.this.getY() + event.getY()),
                   StepPill.this.downAt);
+            }
+         }
+      });
+      this.addFocusListener(new java.awt.event.FocusAdapter() {
+         @Override
+         public void focusLost(java.awt.event.FocusEvent event) {
+            java.awt.Component to = event.getOppositeComponent();
+            if (!event.isTemporary() && to != null && !(to instanceof StepPill) && !(to instanceof ShortcutBoard.BarButton)) {
+               board.edit(-1);   // the keyboard went to a key or a button: the head is the picked key's again
             }
          }
       });
