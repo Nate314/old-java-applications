@@ -572,11 +572,27 @@ public final class Board extends JPanel {
 				say("Out of guesses. It was " + code.code(), HIGH, "Press Enter or click the board for a new code.");
 			} else {
 				say(number + ": " + answer / 10 + " right, " + answer % 10 + " in the wrong place", answer / 10 > 0 ? RIGHT : answer % 10 > 0 ? GOLD : TEXT,
-						Level.commas(left) + (left == 1 ? " code fits" : " codes fit") + ". " + guessesLeft(code.guessesLeft()) + ".");
+						coachText(code) + " " + guessesLeft(code.guessesLeft()) + ".");
 			}
 			break;
 		}
 		repaint();
+	}
+
+	/** The latest guess read against the best one, with how many codes fit after it. */
+	private static String coachText(Codebreak code) {
+		int i = code.guesses().size() - 1, left = code.left();
+		int[] best = code.bestBefore(i);
+		String fit = Level.commas(left) + (left == 1 ? " code fits" : " codes fit");
+		String bestText = best[0] + (best[1] == 0 ? " would have cracked it." : " risked only " + Level.commas(best[1]) + ".");
+		switch (code.coach(i)) {
+		case SHARP:
+			return "Sharp: " + fit + ", and no guess could promise fewer.";
+		case LUCKY:
+			return "Lucky: " + fit + ", but it risked " + Level.commas(Codebreak.worst(code.guesses().get(i), code.before(i), Integer.MAX_VALUE)) + "; " + bestText;
+		default:
+			return "Costly: " + fit + "; " + bestText;
+		}
 	}
 
 	/** Half of {@code twice}, as "49" or "49.5". */

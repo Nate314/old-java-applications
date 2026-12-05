@@ -300,6 +300,66 @@ public class GameCheck {
 		checkCodes();
 	}
 
+	/** Codes' coach: the quick answer agrees with counting by hand, the best guess is the best, reads and the best play. */
+	private static void checkCoach() {
+		Random random = new Random(9);
+		for (int k = 0; k < 20000; k++) {
+			int a = Codebreak.ALL.get(random.nextInt(Codebreak.ALL.size())), b = Codebreak.ALL.get(random.nextInt(Codebreak.ALL.size()));
+			int right = 0, common = 0;
+			for (int i = 0; i < 4; i++) {
+				right += Codebreak.digit(a, i) == Codebreak.digit(b, i) ? 1 : 0;
+				for (int j = 0; j < 4; j++) {
+					common += Codebreak.digit(a, i) == Codebreak.digit(b, j) ? 1 : 0;
+				}
+			}
+			check(Codebreak.answer(a, b) == right * 10 + common - right, "quick answer " + a + " " + b);
+		}
+		// After 1234 answers 1 right, 2 in the wrong place, no guess risks fewer than the best one, and it could be the code if one of those does as well.
+		Codebreak code = new Codebreak(4271);
+		code.guess(1234);
+		java.util.List<Integer> before = code.fitting();
+		int[] best = Codebreak.best(before);
+		boolean fitterAsGood = false;
+		for (int guess : Codebreak.ALL) {
+			int worst = Codebreak.worst(guess, before, Integer.MAX_VALUE);
+			check(worst >= best[1], "best guess is best");
+			fitterAsGood |= worst == best[1] && before.contains(guess);
+		}
+		check(Codebreak.worst(best[0], before, Integer.MAX_VALUE) == best[1] && before.contains(best[0]) == fitterAsGood, "best guess " + best[0]);
+		check(code.coach(0) == Codebreak.Coach.SHARP, "any first guess is sharp");
+		code.guess(best[0]);
+		check(code.coach(1) == Codebreak.Coach.SHARP, "the best guess is sharp");
+		// 1235 after 1234 adds next to nothing: costly unless the answer happens to rule out as many.
+		Codebreak slow = new Codebreak(4271);
+		slow.guess(1234);
+		slow.guess(1235);
+		int risked = Codebreak.worst(1235, slow.before(1), Integer.MAX_VALUE), left = slow.left();
+		check(risked > slow.bestBefore(1)[1] && slow.coach(1) == (left <= slow.bestBefore(1)[1] ? Codebreak.Coach.LUCKY : Codebreak.Coach.COSTLY), "reads");
+		// With one code left, any other guess is costly: guessing that one cracks it.
+		Codebreak last = new Codebreak(4271);
+		while (last.left() > 1) {
+			last.guess(last.fitting().get(last.fitting().get(0) == 4271 ? 1 : 0));
+		}
+		int other = Codebreak.ALL.stream().filter(c -> c != 4271 && !last.guesses().contains(c)).findFirst().get();
+		check(last.guess(other) == Codebreak.Read.SCORED, "another guess");
+		check(last.coach(last.guesses().size() - 1) == Codebreak.Coach.COSTLY && last.bestBefore(last.guesses().size() - 1)[0] == 4271, "a wasted last guess is costly");
+		java.util.List<Integer> path = code.path();
+		check(path.get(0) == 3024 && path.size() == 3 && path.get(2) == code.left(), "path while playing");
+		// The best guesses crack a spread of codes (every 24th, to keep the check quick) within 7, the most any code needs (tried once for all 3,024).
+		int most = 0;
+		for (int i = 0; i < Codebreak.ALL.size(); i += 24) {
+			Codebreak play = new Codebreak(Codebreak.ALL.get(i)).bestPlay();
+			java.util.List<Integer> played = play.path();
+			check(play.isFound() && played.get(played.size() - 1) == 0, "best play cracks " + Codebreak.ALL.get(i));
+			for (int g = 0; g < play.guesses().size(); g++) {
+				check(play.coach(g) == Codebreak.Coach.SHARP, "best play is sharp");
+			}
+			most = Math.max(most, play.guesses().size());
+		}
+		check(most <= 7, "best play needs at most 7, not " + most);
+		check(CodebreakView.summary(slow, 5).equals("Best guesses crack 4271 in 5."), "summary");
+	}
+
 	/** Codes: the answers count right and wrong places, bad guesses are not counted, the code always fits, and it fits the boards. */
 	private static void checkCodes() {
 		check(Codebreak.ALL.size() == 3024 && Codebreak.valid(1234) && Codebreak.valid(9876) && !Codebreak.valid(1123) && !Codebreak.valid(1230)
@@ -339,6 +399,7 @@ public class GameCheck {
 			check(grid.x + grid.width <= areas[i].x + areas[i].width && (wide ? grid.x + grid.width < list.x : grid.y + grid.height < list.y)
 					&& CodebreakView.capacity(list, wide ? list.width : list.width / 2) >= room[i], "codes fit " + areas[i].width + "x" + areas[i].height);
 		}
+		checkCoach();
 		check(CodebreakView.note(code, 0) == null && CodebreakView.note(code, 12).equals("Type 2 more digits") && CodebreakView.warns(code, 1203)
 				&& !CodebreakView.warns(code, 123) && CodebreakView.warns(code, 1123), "typed notes");
 	}

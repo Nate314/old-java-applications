@@ -1,6 +1,7 @@
 package numberguess;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
@@ -15,6 +16,16 @@ final class Codebreak {
 	static final int LENGTH = 4, LIMIT = 10;
 	/** Every code: four different digits from 1 to 9 (3,024 of them). */
 	private static final int[] PLACES = { 1000, 100, 10, 1 };
+	/** Each number's digits, a nibble per place, and a bit per digit it holds: what {@link #answer} compares. */
+	private static final int[] PACKED = new int[10000], DIGITS = new int[10000];
+	static {
+		for (int n = 0; n < 10000; n++) {
+			for (int place = 0; place < LENGTH; place++) {
+				PACKED[n] |= digit(n, place) << 4 * place;
+				DIGITS[n] |= 1 << digit(n, place);
+			}
+		}
+	}
 	static final List<Integer> ALL = all();
 
 	enum Read {
@@ -24,6 +35,11 @@ final class Codebreak {
 		REPEAT, SCORED, FOUND
 	}
 
+	/** A guess read against the best one. SHARP: no guess could promise fewer codes left. LUCKY: it could have left more, but left no more than the best would promise. COSTLY: it left more. */
+	enum Coach {
+		SHARP, LUCKY, COSTLY
+	}
+
 	private final int code;
 	private final List<Integer> guesses = new ArrayList<>();
 	/** Each guess's answer as right * 10 + wrong place. */
@@ -31,6 +47,10 @@ final class Codebreak {
 	/** How many codes still fitted after each guess. */
 	private final List<Integer> lefts = new ArrayList<>();
 	private List<Integer> left = ALL;
+	/** The codes that fitted before each guess, and the best guess for them once worked out. */
+	private final List<List<Integer>> befores = new ArrayList<>();
+	private final List<int[]> bests = new ArrayList<>();
+	private Codebreak bestPlay;
 
 	Codebreak(Random random) {
 		this(ALL.get(random.nextInt(ALL.size())));
@@ -73,19 +93,95 @@ final class Codebreak {
 
 	/** The answer {@code code} gives to {@code guess}: right place * 10 + wrong place. */
 	static int answer(int code, int guess) {
-		int right = 0, common = 0;
-		for (int i = 0; i < LENGTH; i++) {
-			int d = digit(guess, i);
-			if (digit(code, i) == d) {
+		int same = PACKED[code] ^ PACKED[guess], right = 0;
+		for (int shift = 0; shift < 4 * LENGTH; shift += 4) {
+			if ((same >> shift & 15) == 0) {
 				right++;
 			}
-			for (int j = 0; j < LENGTH; j++) {
-				if (digit(code, j) == d) {
-					common++;
+		}
+		return right * 10 + Integer.bitCount(DIGITS[code] & DIGITS[guess]) - right;
+	}
+
+	/** The most of {@code codes} that {@code guess} can leave to find (cracking it leaves none), over every answer it could get; it stops counting once that passes {@code cap}. */
+	static int worst(int guess, List<Integer> codes, int cap) {
+		int[] counts = new int[41];
+		int worst = 0;
+		for (int each : codes) {
+			if (each == guess) {
+				continue;
+			}
+			int count = ++counts[answer(each, guess)];
+			if (count > worst) {
+				worst = count;
+				if (worst > cap) {
+					break;
 				}
 			}
 		}
-		return right * 10 + common - right;
+		return worst;
+	}
+
+	/** The guess whose worst answer leaves the fewest of {@code codes}, preferring one of them (it could be the code): {guess, that worst}. */
+	static int[] best(List<Integer> codes) {
+		if (codes.size() == ALL.size()) {
+			// Any first guess is 1234 with its digits renamed and places swapped, so all are as good.
+			return new int[] { 1234, worst(1234, ALL, Integer.MAX_VALUE) };
+		}
+		int[] best = { 0, Integer.MAX_VALUE };
+		for (List<Integer> from : Arrays.asList(codes, ALL)) {
+			for (int guess : from) {
+				int worst = worst(guess, codes, best[1] - 1);
+				if (worst < best[1]) {
+					best = new int[] { guess, worst };
+				}
+			}
+		}
+		return best;
+	}
+
+	/** The best guess before guess {@code i} (from 0) and the most codes it could leave. */
+	int[] bestBefore(int i) {
+		while (bests.size() <= i) {
+			bests.add(best(befores.get(bests.size())));
+		}
+		return bests.get(i);
+	}
+
+	/** The codes that fitted before guess {@code i} (from 0). */
+	List<Integer> before(int i) {
+		return befores.get(i);
+	}
+
+	/** Guess {@code i} (from 0) read against the best guess. */
+	Coach coach(int i) {
+		int best = bestBefore(i)[1];
+		if (worst(guesses.get(i), befores.get(i), best) == best) {
+			return Coach.SHARP;
+		}
+		return path().get(i + 1) <= best ? Coach.LUCKY : Coach.COSTLY;
+	}
+
+	/** This code cracked by taking the best guess every time. */
+	Codebreak bestPlay() {
+		if (bestPlay == null) {
+			bestPlay = new Codebreak(code);
+			while (!bestPlay.isFound()) {
+				int[] best = best(bestPlay.left);
+				bestPlay.guess(best[0]);
+				bestPlay.bests.add(best);
+			}
+		}
+		return bestPlay;
+	}
+
+	/** How many codes fitted before the first guess and after each one, with 0 once it is cracked. */
+	List<Integer> path() {
+		List<Integer> path = new ArrayList<>(lefts);
+		path.add(0, ALL.size());
+		if (isFound()) {
+			path.set(path.size() - 1, 0);
+		}
+		return path;
 	}
 
 	Read guess(int guess) {
@@ -98,6 +194,7 @@ final class Codebreak {
 		int answer = answer(code, guess);
 		guesses.add(guess);
 		answers.add(answer);
+		befores.add(left);
 		List<Integer> fit = new ArrayList<>();
 		for (int each : left) {
 			if (answer(each, guess) == answer) {
