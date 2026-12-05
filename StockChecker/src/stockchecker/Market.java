@@ -40,6 +40,8 @@ final class Market {
       /** Daily volatility, 0.8% to 2%. */
       final double sigma;
       final double[] path = new double[CLOSE + 1];
+      /** The minute it reports today (on a quarter hour, 10:30 AM to 2:30 PM), when its price jumps 3% to 7%; or -1. */
+      int report = -1;
 
       Stock(String symbol, double sigma) {
          this.symbol = symbol;
@@ -108,6 +110,15 @@ final class Market {
          start = first != null && first > 0 ? first : madeUpPrice(symbol);
       }
       stock.path[0] = round(start);
+      // About one stock in four reports on a given day. Its own seed, so the walk below is the same with or without it.
+      Random reporting = new Random(seed(day, symbol + "/report"));
+      double jump = 0;
+      if (reporting.nextDouble() < 0.25) {
+         stock.report = 60 + 15 * reporting.nextInt(17);
+         boolean up = reporting.nextBoolean();
+         jump = (up ? 1 : -1) * (0.03 + reporting.nextDouble() * 0.04);
+         addHeadline(new Headline(stock.report, symbol + (up ? " jumps on its report" : " sinks on its report"), up, symbol, 1));
+      }
       double perMinute = stock.sigma / Math.sqrt(CLOSE);
       double drift = 0;
       int driftLeft = 0;
@@ -126,7 +137,7 @@ final class Market {
             String[] lines = up ? UP : DOWN;
             addHeadline(new Headline(m, lines[(int) (b * lines.length) % lines.length].replace("%", symbol), up, symbol, driftLeft));
          }
-         double move = perMinute * (0.55 * market[m] + 0.835 * own) + marketDrift[m] + (driftLeft > 0 ? drift : 0);
+         double move = perMinute * (0.55 * market[m] + 0.835 * own) + marketDrift[m] + (driftLeft > 0 ? drift : 0) + (m == stock.report ? jump : 0);
          if (driftLeft > 0) {
             driftLeft--;
          }

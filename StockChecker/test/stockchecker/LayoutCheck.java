@@ -43,6 +43,10 @@ public class LayoutCheck {
          int height = panel.getPreferredSize().height;
          check(width == size[0] && height == size[1], name + " desk size");
          desk.buy("CRM", 10);
+         // Day 1's CRM reports at noon: before then its chart and row say when, and the chart draws the minute.
+         desk.market.minute = 125;
+         check(desk.market.stock("CRM").report == 150, name + ": CRM reports at noon on day 1");
+         paintAndCheck(panel, name + ", report due", width, height, 15);
          desk.market.minute = 200;
          paintAndCheck(panel, name + ", open", width, height, 15);
          // Compare: every stock from the same open, all of them kept on the chart's scale.

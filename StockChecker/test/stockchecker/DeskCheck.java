@@ -24,6 +24,7 @@ public class DeskCheck {
       check(!Arrays.equals(a.stock("CRM").path, new Market(2, symbols, none, first).stock("CRM").path), "each day differs");
       double pushed = 0;
       int pushes = 0;
+      int reports = 0;
       for (int day = 1; day <= 200; day++) {
          Market market = new Market(day, symbols, none, first);
          for (Market.Stock stock : market.stocks()) {
@@ -40,6 +41,16 @@ public class DeskCheck {
          for (Market.Headline headline : market.news(symbols)) {
             check(headline.minute >= last, "headlines in time order");
             last = headline.minute;
+            Market.Stock about = headline.symbol == null ? null : market.stock(headline.symbol);
+            if (about != null && about.report == headline.minute) {
+               // A report: 10:30 AM to 2:30 PM on a quarter hour, and the price jumps 3% to 7% its way that minute.
+               reports++;
+               double jump = Math.log(about.path[headline.minute] / about.path[headline.minute - 1]) * (headline.up ? 1 : -1);
+               check(headline.length == 1 && headline.minute >= 60 && headline.minute <= 300 && headline.minute % 15 == 0,
+                  "a report at " + Market.clock(headline.minute));
+               check(jump > 0.025 && jump < 0.075, "a report jumps its way, 3% to 7%: " + jump);
+               continue;
+            }
             // The chart shades each headline's push over its length: 15 to 45 minutes for a stock, 30 to 60 for the market.
             check(headline.symbol == null ? headline.length >= 30 && headline.length <= 60 : headline.length >= 15 && headline.length <= 45,
                "a headline's push length: " + headline.length);
@@ -49,6 +60,11 @@ public class DeskCheck {
                pushes++;
             }
          }
+      }
+      check(reports > 100 && reports < 200, "about one stock in four reports on a day: " + reports + " of 600");
+      Market reporting = new Market(1, symbols, none, first);
+      for (Market.Stock stock : reporting.stocks()) {
+         check(stock.report == -1 || stock.path[stock.report - 1] == a.stock(stock.symbol).path[stock.report - 1], "a report replays the same");
       }
       check(pushes > 100 && pushed / pushes > 0.004, "news moves its stock its way over the shaded minutes, on average: " + pushed / pushes);
       Market quiet = new Market(3, symbols, none, first);

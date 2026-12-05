@@ -340,6 +340,12 @@ final class DeskPanel extends JPanel {
          boolean closing = desk.tick();
          minuteTick = ticks;
          announceFills();
+         for (Market.Headline news : desk.market.news(desk.symbols())) {
+            Market.Stock reported = news.symbol == null ? null : desk.market.stock(news.symbol);
+            if (reported != null && reported.report == news.minute && news.minute == desk.market.minute) {
+               say(Market.clock(news.minute) + ": " + news.text + ", " + Money.percent(reported.path[news.minute - 1], reported.path[news.minute]) + ".", news.up ? UP : DOWN);
+            }
+         }
          if (closing) {
             bell.ring(3);
             startOverArmed = false;
@@ -470,6 +476,9 @@ final class DeskPanel extends JPanel {
          int held = desk.portfolio.shares(symbol);
          out.append(held > 0 ? ", you hold " + held + ", " + Money.change(held * (price - paid(symbol))) + " on what you paid. "
             : held < 0 ? ", you are short " + -held + ", " + Money.change(held * (price - paid(symbol))) + " on what you shorted at. " : ". ");
+         if (stock.report > market.minute) {
+            out.append(reportNote(stock)).append(": a 3% to 7% jump, up or down. ");
+         }
          if (tab == DAYS) {
             out.append("Days tab: ").append(daysChange(bars(symbol))).append(". ");
          } else if (tab == CHART && hindsight && !market.closed()) {
@@ -922,6 +931,17 @@ final class DeskPanel extends JPanel {
          text(g, symbol, TITLE, TEXT, row.x + 12, top);
          String price1 = Money.dollars(price);
          int priceW = width(g, price1, BOLD);
+         if (stock.report > desk.market.minute) {
+            // A pill after the symbol with the time it reports, when it fits before the price.
+            String at = Market.clock(stock.report).replace(":00", "").replace(" ", "");
+            int x = row.x + 18 + width(g, symbol, TITLE);
+            int w = width(g, at, SMALL) + 8;
+            if (x + w < row.x + 152 - priceW) {
+               g.setColor(WARN);
+               g.drawRoundRect(x, top - 12, w, 14, 7, 7);
+               text(g, at, SMALL, WARN, x + 4, top - 1);
+            }
+         }
          // A price that moved this minute lights up green or red for a moment, like a live board.
          int fade = FLASH - (ticks - minuteTick);
          int minute = desk.market.minute;
@@ -1136,6 +1156,22 @@ final class DeskPanel extends JPanel {
             text(g, tag, font, color, left + 5, top + 13);
          }
          paintOrders(g, stock.symbol, box);
+         if (stock.report > now) {
+            // A report still to come today: a dotted line at its minute once the chart reaches it, and a tag at the top.
+            int x = stock.report <= end ? xOf.applyAsInt(stock.report) : -1;
+            g.setColor(WARN);
+            for (int y = box.y; x >= 0 && y < box.y + box.height; y += 6) {
+               g.drawLine(x, y, x, Math.min(y + 2, box.y + box.height));
+            }
+            String tag = fit(g, reportNote(stock), SMALL, box.width - 12);
+            int w = width(g, tag, SMALL) + 10;
+            int left = x >= 0 ? Math.max(box.x + 2, Math.min(x + 4, box.x + box.width - 2 - w)) : box.x + box.width - 2 - w;
+            g.setColor(new Color(10, 16, 40, 230));
+            g.fillRoundRect(left, box.y + 2, w, 15, 8, 8);
+            g.setColor(WARN);
+            g.drawRoundRect(left, box.y + 2, w, 15, 8, 8);
+            text(g, tag, SMALL, WARN, left + 5, box.y + 13);
+         }
          if (compare) {
             paintComparedTags(g, stock, now, xOf, yOf, box);
          }
@@ -1155,6 +1191,12 @@ final class DeskPanel extends JPanel {
             }
          }
       }
+   }
+
+   /** "Reports at 1:00 PM, in 1 h 20 min" for a stock that reports later today. */
+   private String reportNote(Market.Stock stock) {
+      int left = stock.report - desk.market.minute;
+      return "Reports at " + Market.clock(stock.report) + ", in " + (left >= 60 ? left / 60 + " h " : "") + left % 60 + " min";
    }
 
    /** What a share of {@code symbol} cost you on average (or brought, for a short), or 0 when you hold none. */
@@ -1966,7 +2008,15 @@ final class DeskPanel extends JPanel {
       Market market = desk.market;
       List<Market.Headline> news = market.news(desk.symbols());
       if (news.isEmpty()) {
-         text(g, "No news yet today.", PLAIN, MUTED, 14, newsY);
+         String due = "";
+         for (String symbol : desk.symbols()) {
+            Market.Stock stock = market.stock(symbol);
+            if (stock != null && stock.report > market.minute) {
+               due += (due.isEmpty() ? " Reporting today: " : ", ") + symbol + " at " + Market.clock(stock.report);
+            }
+         }
+         text(g, fit(g, due.isEmpty() ? "No news yet today." : "No news yet." + due + ".", PLAIN, width - 24
+            - (low ? width(g, LOW_NOTE, SMALL) + 16 : 0)), PLAIN, MUTED, 14, newsY);
       } else {
          Market.Headline last = news.get(news.size() - 1);
          int x = 14;
