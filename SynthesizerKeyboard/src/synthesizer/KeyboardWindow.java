@@ -412,6 +412,7 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
          this.setSize(this.getWidth(), this.getHeight() - LoopView.HEIGHT + PianoPanel.FALL);
       }
       this.looping = false;
+      this.piano.setFits(0);
       this.piano.setRising(true);
       this.bar.setLooper(null);
       this.loopView.setLooper(null);
@@ -420,6 +421,8 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
    }
 
    private void loopChanged() {
+      int step = this.looper.step();
+      this.piano.setFits(this.looping && step >= 0 ? this.looper.loop().fits(step) : 0);
       this.bar.repaint();
       this.loopView.repaint();
    }

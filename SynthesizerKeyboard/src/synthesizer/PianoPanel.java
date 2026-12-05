@@ -46,6 +46,9 @@ public final class PianoPanel extends JPanel {
    private static final Color HINT_BLACK = new Color(226, 152, 24);
    private static final Color HEARD = new Color(160, 200, 255);
    private static final Color HEARD_BLACK = new Color(56, 104, 196);
+   /** Keys whose note the looper's band plays in these two beats: they fit with it. */
+   private static final Color FITS = new Color(196, 238, 210);
+   private static final Color FITS_BLACK = new Color(36, 110, 76);
    private static final Color LABEL = new Color(60, 60, 70);
    private static final Color LABEL_SOFT = new Color(140, 140, 150);
    private static final Color LANE_LINE = new Color(44, 48, 62);
@@ -76,6 +79,8 @@ public final class PianoPanel extends JPanel {
    private final boolean[] pressed = new boolean[KEYS];
    private int hint = -1;
    private int heard = -1;
+   /** The pitch classes that fit the loop playing now, a bit each (bit 0 for C), or 0. */
+   private int fits;
    /** Whether the keys are labelled with their chords (chord keys on) rather than their notes. */
    private boolean chords;
    /** The octave number of the low C (4 for middle C), shown in the note names. */
@@ -180,6 +185,14 @@ public final class PianoPanel extends JPanel {
    public void setHeard(int pitchClass) {
       if (this.heard != pitchClass) {
          this.heard = pitchClass;
+         this.repaint();
+      }
+   }
+
+   /** Tints the keys of the pitch classes in {@code mask} (bit 0 for C) as fitting the loop playing; 0 for none. */
+   public void setFits(int mask) {
+      if (this.fits != mask) {
+         this.fits = mask;
          this.repaint();
       }
    }
@@ -317,6 +330,10 @@ public final class PianoPanel extends JPanel {
       this.repaint();
    }
 
+   boolean fitsAt(int key) {
+      return (this.fits >> key % 12 & 1) != 0;
+   }
+
    private boolean heardAt(int key) {
       return this.heard >= 0 && key % 12 == this.heard;
    }
@@ -451,7 +468,7 @@ public final class PianoPanel extends JPanel {
          int key = WHITE_KEYS[white];
          int x = 2 + white * whiteWidth;
          boolean down = this.pressed[key];
-         Color face = down ? WHITE_PRESSED : this.heardAt(key) ? HEARD : key == this.hint ? HINT : WHITE;
+         Color face = down ? WHITE_PRESSED : this.heardAt(key) ? HEARD : key == this.hint ? HINT : this.fitsAt(key) ? FITS : WHITE;
          int front = down ? lip / 3 : lip;
          g.setColor(shade(face, 0.72));
          g.fillRoundRect(x + 1, 0, whiteWidth - 2, height - 2, 10, 10);
@@ -477,7 +494,7 @@ public final class PianoPanel extends JPanel {
          int key = BLACK_KEYS[black];
          int x = this.blackX(black);
          boolean down = this.pressed[key];
-         Color face = down ? BLACK_PRESSED : this.heardAt(key) ? HEARD_BLACK : key == this.hint ? HINT_BLACK : BLACK_FACE;
+         Color face = down ? BLACK_PRESSED : this.heardAt(key) ? HEARD_BLACK : key == this.hint ? HINT_BLACK : this.fitsAt(key) ? FITS_BLACK : BLACK_FACE;
          // The body shows as a darker rim and, below the face, the sloped front; a press shrinks the front.
          int front = down ? blackLip / 3 : blackLip;
          g.setColor(shade(face, 0.45));

@@ -94,6 +94,26 @@ public final class Loop {
       return this.layers.size() >= MAX_LAYERS;
    }
 
+   /**
+    * The pitch classes (bit 0 for C to bit 11 for B) the unmuted layers sound in the two beats round {@code step}
+    * (0 to 31): a band's chord there, its bass and any tune over it, the notes a key fits with.
+    */
+   public int fits(int step) {
+      int start = step / (2 * STEPS_PER_BEAT) * (2 * STEPS_PER_BEAT);
+      int end = start + 2 * STEPS_PER_BEAT;
+      int mask = 0;
+      for (Layer layer : this.layers) {
+         for (Note note : layer.notes) {
+            // A note can ring on past the loop's end into its start.
+            boolean sounds = note.step < end && note.step + note.length > start || note.step + note.length > start + STEPS;
+            if (!layer.muted && sounds) {
+               mask |= 1 << Math.floorMod(note.midi, 12);
+            }
+         }
+      }
+      return mask;
+   }
+
    public int tempo() {
       return this.tempo;
    }

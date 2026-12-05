@@ -18,7 +18,36 @@ public final class LoopCheck {
       checkSaving();
       checkGrooves();
       checkLink();
+      checkFits();
       System.out.println("LoopCheck: all checks passed");
+   }
+
+   /** The keys that fit are the notes the unmuted layers sound in the two beats round a step, a note ringing past the end included. */
+   private static void checkFits() {
+      int c = 1 | 1 << 4 | 1 << 7;
+      int g = 1 << 7 | 1 << 11 | 1 << 2;
+      assert new Loop().fits(0) == 0 : "an empty loop fits nothing";
+      for (int groove = 0; groove < Groove.COUNT; groove++) {
+         Loop band = new Loop();
+         for (Loop.Layer layer : Groove.layers(groove)) {
+            band.add(layer);
+         }
+         for (int step = 0; step < Loop.STEPS; step++) {
+            assert Integer.bitCount(band.fits(step)) == 3 : groove + " at " + step + ": a triad, " + Integer.toBinaryString(band.fits(step));
+         }
+         if (groove == 0) {
+            assert band.fits(0) == c && band.fits(7) == c && band.fits(8) == g && band.fits(31) == (1 << 5 | 1 << 9 | 1) : "Pop: C, G, F";
+         }
+         band.toggleMute(0);
+         band.toggleMute(1);
+         assert band.fits(0) == 0 : "muted layers fit nothing";
+      }
+      Loop.Take take = new Loop.Take(16);
+      take.press(62, 14);             // D from step 30, held into the next pass
+      take.release(62, 18);
+      Loop loop = new Loop();
+      loop.add(take.finish(0));
+      assert loop.fits(0) == 1 << 2 && loop.fits(24) == 1 << 2 && loop.fits(8) == 0 : Integer.toBinaryString(loop.fits(8));
    }
 
    /** A loop sent as a link comes back the same (layers, sounds, mutes, tempo, click), reads as no tune, and broken links are refused. */

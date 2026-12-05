@@ -317,6 +317,12 @@ public final class LessonCheck {
       assert brightness(down, 10, edge) > upFront + 40 : "a pressed key's face covers its front edge";
       assert brightness(down, 10, 2) < brightness(down, 10, 40) : "a pressed key is shaded where it dips under the panel";
       piano.setPressed(0, false);
+      // The looper's band lights the keys that fit its chord (C E G here): both Cs, not D.
+      piano.setFits(1 | 1 << 4 | 1 << 7);
+      java.awt.image.BufferedImage fits = paint(piano);
+      assert (fits.getRGB(50, 250) & 0xffffff) == 0xc4eed2 && (fits.getRGB(750, 250) & 0xffffff) == 0xc4eed2 : "the Cs fit";
+      assert (fits.getRGB(150, 250) & 0xffffff) == 0xfafaf6 : "D does not";
+      piano.setFits(0);
    }
 
    /** Every song has its words, a syllable per note in lines, and the falling notes show the line being sung, the next syllable gold. */
