@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.Timer;
@@ -163,6 +164,34 @@ final class ShortcutBoard extends JPanel {
    private int goal = -1;
    private ReadyList goalCard;
    private boolean matched;
+   /**
+    * Tidy: when fewer presses leave the same screen as the plan, an offer on the storyboard's line puts that shorter list
+    * in its place; after it, the line says what it saved until the plan changes again.
+    */
+   static final int TIDY_BUDGET = 8000;
+   private List<Step> tidy;
+   private String tidied;
+   private final JButton tidyButton = new JButton() {
+      @Override
+      protected void paintComponent(Graphics graphics) {
+         Graphics2D g = (Graphics2D) graphics;
+         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+         boolean on = ShortcutBoard.this.tidyHover || this.isFocusOwner();
+         g.setColor(on ? TIDY_EDGE : TIDY_BACK);
+         g.fillRoundRect(0, 0, this.getWidth(), this.getHeight(), this.getHeight(), this.getHeight());
+         g.setColor(on ? Color.WHITE : TIDY_EDGE);
+         g.drawRoundRect(0, 0, this.getWidth() - 1, this.getHeight() - 1, this.getHeight(), this.getHeight());
+         g.setFont(TIDY_FONT);
+         g.drawString(ShortcutBoard.this.tidyText, 9, this.getHeight() / 2 + 4);
+      }
+   };
+   private boolean tidyHover;
+   /** What the offer says; drawn by it, not its text, which the browser would draw over it. */
+   private String tidyText = "";
+   private static final Font TIDY_FONT = new Font("SansSerif", Font.BOLD, 11);
+   private static final Color TIDY_BACK = new Color(222, 245, 226);
+   private static final Color TIDY_EDGE = new Color(40, 140, 70);
 
    /**
     * onPick runs when a key is clicked; onPress when one is double-clicked (pick it and press it). count: the field
@@ -224,6 +253,25 @@ final class ShortcutBoard extends JPanel {
       ScreenTouch touch = new ScreenTouch(this);
       touch.setBounds(this.monitorX + BEZEL, this.head + BEZEL, this.screenW, this.screenH);
       this.add(touch);
+      this.tidyButton.setFocusPainted(false);
+      this.tidyButton.setBorderPainted(false);
+      this.tidyButton.setContentAreaFilled(false);
+      this.tidyButton.addMouseListener(new java.awt.event.MouseAdapter() {
+         @Override
+         public void mouseEntered(java.awt.event.MouseEvent event) {
+            ShortcutBoard.this.tidyHover = true;
+            ShortcutBoard.this.tidyButton.repaint();
+         }
+
+         @Override
+         public void mouseExited(java.awt.event.MouseEvent event) {
+            ShortcutBoard.this.tidyHover = false;
+            ShortcutBoard.this.tidyButton.repaint();
+         }
+      });
+      this.tidyButton.setVisible(false);
+      this.tidyButton.addActionListener(event -> this.tidyUp());
+      this.add(this.tidyButton);
    }
 
    /** A key's x, y, width and height, from its row and where it starts and how wide it is, in tenths of a key. */
@@ -286,7 +334,9 @@ final class ShortcutBoard extends JPanel {
    void match(boolean on) {
       this.endShow();
       this.goal = on ? 0 : -1;
+      this.tidied = null;
       this.steps(this.shown);
+      this.offer();
    }
 
    /** The goal card clicked: on to the next goal (after the last, the first), the keyboard staying on its card. */
@@ -324,6 +374,41 @@ final class ShortcutBoard extends JPanel {
    /** Record turned on or off: the storyboard's line says what a tap does. */
    void recording(boolean on) {
       this.recording = on;
+      this.offer();
+      this.repaint();
+   }
+
+   /** Tidy's offer shows while a shorter list leaves the same screen and nothing else speaks on the storyboard's line. */
+   private void offer() {
+      boolean on = this.tidy != null && this.goal < 0 && !this.recording && !this.showing && !this.running;
+      if (on) {
+         int to = presses(this.tidy), from = presses(this.planned);
+         String says = this.pocket ? "Tidy: same screen in " + to + ", not " + from
+            : "Tidy: the same screen in " + to + (to == 1 ? " press" : " presses") + ", not " + from;
+         this.tidyText = says;
+         this.tidyButton.setToolTipText("Puts " + WindowsEWindow.labels(this.tidy) + " on the list in place of " + WindowsEWindow.labels(this.planned));
+         this.tidyButton.getAccessibleContext().setAccessibleName("Tidy the list: " + WindowsEWindow.labels(this.tidy)
+            + " leaves the same screen in " + to + " presses instead of " + from);
+         this.tidyButton.setBounds(this.stripX + 48, this.stepsY + 1, this.getFontMetrics(TIDY_FONT).stringWidth(says) + 18, 18);
+      }
+      if (on != this.tidyButton.isVisible()) {
+         this.tidyButton.setVisible(on);
+      }
+      this.tidyButton.repaint();
+   }
+
+   /** Tidy clicked: the shorter list in place of the plan, the keyboard on its first frame, and the line says what it saved. */
+   private void tidyUp() {
+      List<Step> to = this.tidy;
+      int from = presses(this.planned);
+      if (to == null || this.running) {
+         return;
+      }
+      this.onReady.accept(to);
+      int n = presses(to);
+      this.tidied = this.pocket ? "Tidied: " + n + " presses, not " + from + ", same screen"
+         : "Tidied: the same screen in " + n + (n == 1 ? " press" : " presses") + " instead of " + from + ". DO IT!!! presses the shorter list.";
+      this.focusStep(0);
       this.repaint();
    }
 
@@ -437,7 +522,10 @@ final class ShortcutBoard extends JPanel {
       this.swiping = null;
       this.after = Screen.after(plan);
       this.live = null;
+      this.tidy = Screen.fewest(plan, TIDY_BUDGET);
+      this.tidied = null;
       this.judge();
+      this.offer();
       this.repaint();
    }
 
@@ -457,6 +545,7 @@ final class ShortcutBoard extends JPanel {
       this.show.setInitialDelay(700);
       this.show.restart();
       this.light();
+      this.offer();
       this.repaint();
    }
 
@@ -496,6 +585,7 @@ final class ShortcutBoard extends JPanel {
          this.release.stop();
          this.letGo();
          this.light();
+         this.offer();
          this.repaint();
       }
    }
@@ -563,6 +653,7 @@ final class ShortcutBoard extends JPanel {
          pill.setEnabled(false);
          pill.repaint();   // its x goes
       }
+      this.offer();
       this.light();
       this.repaint();
    }
@@ -604,6 +695,7 @@ final class ShortcutBoard extends JPanel {
          pill.setEnabled(true);
          pill.repaint();
       }
+      this.offer();
       this.light();
       this.repaint();
    }
@@ -739,9 +831,11 @@ final class ShortcutBoard extends JPanel {
          : this.recording ? (this.pocket ? "Recording: tap keys, Done when done" : "Recording: each key you tap goes on the list (tap it again to count it twice). Done stops.")
          : this.goal >= 0 ? (this.matched ? (this.pocket ? "Matched! Tap the goal for the next" : "Matched: the little monitor shows the goal's screen. Click the goal for the next one.")
             : this.pocket ? "Match: make the goal's screen" : "Match: list keys until the little monitor shows the goal's screen (point at the goal to see it big).")
+         : this.tidyButton.isVisible() ? ""
+         : this.tidied != null ? this.tidied
          : n == 0 ? (this.pocket ? "Add step, or start from a ready list:" : "Add step lists the picked key, or start from a ready list; DO IT!!! presses it in order.")
          : n + " of " + WindowsEWindow.MAX_STEPS + (this.pocket ? ", each the screen after it; drag to reorder" : ", each frame the screen after it: point at one to see it bigger, drag one to reorder");
-      g.setColor(this.recording ? WindowsEWindow.RECORDING : this.goal >= 0 && this.matched ? new Color(40, 140, 70) : this.showing && this.friend ? KeyCap.ACCENT : MUTED);
+      g.setColor(this.recording ? WindowsEWindow.RECORDING : this.goal >= 0 && this.matched || this.tidied != null ? TIDY_EDGE : this.showing && this.friend ? KeyCap.ACCENT : MUTED);
       g.drawString(says, x + 48, y + 14);
       for (int i = 0; i < WindowsEWindow.MAX_STEPS; i++) {
          java.awt.Rectangle r = this.frame(i);
