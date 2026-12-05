@@ -46,7 +46,15 @@ final class Desk {
       final String symbol;
       final boolean buy;
       final boolean above;
-      final double price;
+      /** Where the line is; a trailing stop's moves its way as the price runs the other way. */
+      double price;
+      /** A trailing stop's distance from the price, as a fraction (0.01 for 1%), or 0 for a line that stays put. */
+      double trail;
+      /**
+       * A trailing stop's levels as {minute, price}, the first when it began to trail, for the chart's staircase.
+       * shortcut: not saved, so a reload starts the staircase over; save them if players miss it.
+       */
+      final List<double[]> steps = new ArrayList<>();
 
       Order(String symbol, boolean buy, boolean above, double price) {
          this.symbol = symbol;
@@ -139,7 +147,9 @@ final class Desk {
                      break;
                   case "rclose": desk.rival(parts[0]).closes.add(Double.parseDouble(parts[1])); break;
                   case "order":
-                     desk.orders.add(new Order(parts[0], parts[1].equals("buy"), parts[2].equals("above"), Double.parseDouble(parts[3])));
+                     Order order = new Order(parts[0], parts[1].equals("buy"), parts[2].equals("above"), Double.parseDouble(parts[3]));
+                     order.trail = parts.length > 4 ? Double.parseDouble(parts[4]) : 0;
+                     desk.orders.add(order);
                      break;
                   case "ocash": opening(desk.portfolio).cash = Double.parseDouble(value); break;
                   case "ohold": opening(desk.portfolio).holdings.put(parts[0], holding(parts[1], parts[2])); break;
@@ -307,6 +317,7 @@ final class Desk {
       }
       market.minute++;
       fill();
+      follow();
       for (Rival rival : rivals) {
          rival.act(market, watch);
       }
@@ -336,6 +347,41 @@ final class Desk {
       if (!fills.isEmpty()) {
          save();
       }
+   }
+
+   /** Moves each trailing stop up behind a rising price (down over a falling one for a short), never back. */
+   private void follow() {
+      for (Order order : orders) {
+         if (order.trail > 0) {
+            double level = Math.round(market.price(order.symbol) * (order.above ? 1 + order.trail : 1 - order.trail) * 100) / 100.0;
+            if (order.above ? level < order.price : level > order.price) {
+               order.price = level;
+               order.steps.add(new double[] {market.minute, level});
+            }
+         }
+      }
+   }
+
+   /** The stop guarding what you hold of {@code symbol}: the sell line below a holding, the cover line above a short, or null. */
+   Order stop(String symbol) {
+      int held = portfolio.shares(symbol);
+      Order order = held == 0 ? null : order(symbol, held < 0);
+      return order != null && order.buy == (held < 0) ? order : null;
+   }
+
+   /**
+    * Puts a trailing stop {@code distance} (0.01 for 1%) from {@code symbol}'s price, behind what you hold of it, in place
+    * of its stop: it follows the price its way and never back. Null when nothing is held or the market is closed.
+    */
+   Order setTrail(String symbol, double distance) {
+      int held = portfolio.shares(symbol);
+      Order order = held == 0 ? null : setOrder(symbol, market.price(symbol) * (held > 0 ? 1 - distance : 1 + distance));
+      if (order != null) {
+         order.trail = distance;
+         order.steps.add(new double[] {market.minute, order.price});
+         save();
+      }
+      return order;
    }
 
    /** The order on {@code symbol} above or below its price, or null. */
@@ -521,7 +567,8 @@ final class Desk {
       }
       for (Order order : orders) {
          out.append("order=").append(order.symbol).append(':').append(order.buy ? "buy" : "sell").append(':')
-            .append(order.above ? "above" : "below").append(':').append(order.price).append('\n');
+            .append(order.above ? "above" : "below").append(':').append(order.price)
+            .append(order.trail > 0 ? ":" + order.trail : "").append('\n');
       }
       for (Rival rival : rivals) {
          out.append("rival=").append(rival.name).append(':').append(rival.portfolio.cash).append('\n');
