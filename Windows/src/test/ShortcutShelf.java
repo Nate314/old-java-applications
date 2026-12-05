@@ -80,7 +80,7 @@ final class ShortcutShelf extends JButton {
    private int hover = -1;
    private int held = -1;
    private int picked;
-   /** On a phone (Test.dock): every shortcut a keycap a finger wide, two rows of two over the four arrows, no hover row. */
+   /** On a phone (Test.dock): every row a keycap a finger wide, two rows of two, the four arrows, Practice beside Scan to press; no hover row. */
    private boolean dock;
    private static final int DOCK_GAP = 6;
    /** Practice: the shortcuts still to ask, the one asked first (null when not practicing); those missed once; how many were right first time. */
@@ -390,14 +390,17 @@ final class ShortcutShelf extends JButton {
     */
    Rectangle rect(int i) {
       if (this.dock) {
-         if (i >= HOVER_ROW) {
+         if (i == HOVER_ROW) {
             return new Rectangle();
          }
+         // Two rows of two, the four arrows, then Practice beside Scan to press.
+         boolean pair = i < ROWS || i > HOVER_ROW;
          int w = this.getWidth() - 2 * DOCK_GAP;
-         int row = (this.getHeight() - 4 * DOCK_GAP) / 3;
-         int cell = i < ROWS ? (w - DOCK_GAP) / 2 : (w - 3 * DOCK_GAP) / 4;
-         int column = i < ROWS ? i % 2 : i - ROWS;
-         return new Rectangle(DOCK_GAP + column * (cell + DOCK_GAP), DOCK_GAP + (i < ROWS ? i / 2 : 2) * (row + DOCK_GAP), cell, row);
+         int row = (this.getHeight() - 5 * DOCK_GAP) / 4;
+         int cell = pair ? (w - DOCK_GAP) / 2 : (w - 3 * DOCK_GAP) / 4;
+         int column = i < ROWS ? i % 2 : i > HOVER_ROW ? i - PRACTICE_ROW : i - ROWS;
+         int line = i < ROWS ? i / 2 : i < HOVER_ROW ? 2 : 3;
+         return new Rectangle(DOCK_GAP + column * (cell + DOCK_GAP), DOCK_GAP + line * (row + DOCK_GAP), cell, row);
       }
       int w = (int) Math.round(this.getWidth() / this.scale()) - 2 * PAD;
       if (i < ROWS || i >= HOVER_ROW) {
@@ -438,8 +441,12 @@ final class ShortcutShelf extends JButton {
    }
 
    private void pick(int step) {
-      int rows = this.dock ? HOVER_ROW : SCAN_ROW + 1;
+      int rows = SCAN_ROW + 1;
       this.picked = (this.picked + step + rows) % rows;
+      if (this.dock && this.picked == HOVER_ROW) {
+         // The dock has no hover to press row.
+         this.picked = (this.picked + step + rows) % rows;
+      }
       this.name();
       this.repaint();
    }
@@ -486,23 +493,58 @@ final class ShortcutShelf extends JButton {
       int base = r.y + (r.height + g.getFontMetrics().getAscent()) / 2 - 2;
       g.setColor(lit || on ? Color.WHITE : WindowsKey.ACCENT_TEXT);
       g.drawString("?", r.x + 3 + (capW - g.getFontMetrics().stringWidth("?")) / 2, base - 2);
-      int q = this.asked();
-      String text = !on ? PRACTICE_NAME : this.said != null ? this.said : NAMES[q] + "?";
-      g.setColor(this.said != null && this.saidRight ? RIGHT : lit ? Color.WHITE : TEXT);
-      // A long name ("Restore or minimize") shrinks to fit beside the cap.
       int room = r.width - capW - 12;
-      Font f = this.said == null && on ? capFont : nameFont;
+      this.paintPracticeText(g, r.x + capW + 8, base, room, r.y + r.height - 2, lit, capFont, nameFont);
+   }
+
+   /** Practice's words at (x, y), shrunk to fit room, and practicing, a bar at barY of how many are done. */
+   private void paintPracticeText(Graphics2D g, int x, int y, int room, int barY, boolean lit, Font capFont, Font nameFont) {
+      boolean on = this.quiz != null;
+      String text = !on ? PRACTICE_NAME : this.said != null ? this.said : NAMES[this.asked()] + "?";
+      g.setColor(this.said != null && this.saidRight ? RIGHT : lit ? Color.WHITE : TEXT);
+      fit(g, text, room, this.said == null && on ? capFont : nameFont);
+      g.drawString(text, x, y);
+      if (on) {
+         int done = CODES.length - this.quiz.size();
+         g.setColor(CAP);
+         g.fillRect(x, barY, room * done / CODES.length, 2);
+      }
+   }
+
+   /** Sets a font for text, shrunk until it fits room: a long name ("Restore or minimize") on a narrow row. */
+   private static void fit(Graphics2D g, String text, int room, Font f) {
       g.setFont(f);
       while (g.getFontMetrics().stringWidth(text) > room && f.getSize() > 7) {
          f = f.deriveFont((float) f.getSize() - 1);
          g.setFont(f);
       }
-      g.drawString(text, r.x + capW + 8, base);
-      if (on) {
-         int done = CODES.length - this.quiz.size();
-         g.setColor(CAP);
-         g.fillRect(r.x + capW + 8, r.y + r.height - 2, room * done / CODES.length, 2);
+   }
+
+   /**
+    * The dock's Practice and Scan to press keys, drawn like its other keys: a ? or a switch where a key has its
+    * letter, the words under it.
+    */
+   private void paintDockRow(Graphics2D g, Rectangle r, int i, boolean lit, int sink, Font capFont, Font nameFont) {
+      int x = r.x + 10;
+      int y = r.y + r.height - 11 + sink;
+      if (i == PRACTICE_ROW) {
+         g.setFont(capFont);
+         g.setColor(lit || this.quiz != null ? Color.WHITE : WindowsKey.ACCENT_TEXT);
+         g.drawString("?", x, r.y + 20 + sink);
+         // The question in bold at the names' size, so it stays clear of the ? above it.
+         this.paintPracticeText(g, x, y, r.width - 20, r.y + r.height - 6, lit, nameFont.deriveFont(Font.BOLD), nameFont);
+         return;
       }
+      int sh = 14;
+      int sw = 28;
+      int sy = r.y + 7 + sink;
+      g.setColor(this.scanning ? CAP : WindowsKey.BACK);
+      g.fillRoundRect(x, sy, sw, sh, sh, sh);
+      g.setColor(this.scanning || lit ? Color.WHITE : DIM);
+      g.fillOval(this.scanning ? x + sw - sh + 2 : x + 2, sy + 2, sh - 4, sh - 4);
+      g.setColor(lit ? Color.WHITE : TEXT);
+      fit(g, SCAN_NAME, r.width - 20, nameFont);
+      g.drawString(SCAN_NAME, x, y);
    }
 
    @Override
@@ -525,7 +567,7 @@ final class ShortcutShelf extends JButton {
          boolean lit = i == this.held || i == this.saidCap && this.said != null;
          boolean arrow = i >= ROWS && i < HOVER_ROW;
          // An arrow is a key of its own, a keycap like the big key's; the other rows hold a keycap and a name.
-         boolean cap = arrow || this.dock && i < ROWS;
+         boolean cap = arrow || this.dock;
          int sink = cap && lit ? 2 : 0;
          if (r.isEmpty()) {
             continue;
@@ -555,6 +597,10 @@ final class ShortcutShelf extends JButton {
             g.drawRoundRect(r.x + 1, r.y + 1, r.width - 3, r.height - 3, 8, 8);
          }
          g.setFont(capFont);
+         if (this.dock && i > HOVER_ROW) {
+            this.paintDockRow(g, r, i, lit, sink, capFont, nameFont);
+            continue;
+         }
          if (i == HOVER_ROW || i == SCAN_ROW) {
             this.paintSwitchRow(g, r, lit, nameFont, i == HOVER_ROW ? this.dwellOn.getAsBoolean() : this.scanning, i == HOVER_ROW ? HOVER_NAME : SCAN_NAME);
             continue;
