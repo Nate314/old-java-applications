@@ -10,13 +10,14 @@ import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.event.MouseMotionAdapter;
 import java.util.function.IntConsumer;
 import javax.swing.JButton;
 
 /**
  * One step of the list, as a frame of a storyboard: a tiny screen as it is after this step, the step's keys under it,
  * and an x in its corner. Pointing at it (or Space on it) shows that screen on the little monitor too, its x (or
- * Delete on it) takes it off the list.
+ * Delete on it) takes it off the list. Dragged (or Ctrl+Left and Ctrl+Right on it), it moves along the list.
  */
 final class StepPill extends JButton {
    static final Font FONT = new Font("SansSerif", Font.BOLD, 11);
@@ -28,18 +29,23 @@ final class StepPill extends JButton {
    private static final Color INK = new Color(28, 32, 40);
    private static final Color CROSS = new Color(120, 126, 140);
    private static final Color PEEK = new Color(222, 236, 252);
+   /** How far the pointer goes before a press on a frame is a drag, not a click. */
+   private static final int SLOP = 6;
 
    final int index;
    private final String text;
    /** The screen after this step, from a clear desktop. */
-   private final Screen after;
+   private Screen after;
    private boolean lit;
    private boolean peeked;
    /** The press began on the x: the click takes the step off instead of showing it. */
    private boolean onCross;
+   /** This press became a drag: the click it ends with neither shows the step nor takes it off. */
+   private boolean dragged;
+   private java.awt.Point downAt = new java.awt.Point();
 
    /** onPeek: the screen after this step is wanted (-1: no longer); onRemove: take it off. */
-   StepPill(int index, int of, Step step, Screen after, IntConsumer onPeek, IntConsumer onRemove) {
+   StepPill(int index, int of, Step step, Screen after, IntConsumer onPeek, IntConsumer onRemove, ShortcutBoard board) {
       this.index = index;
       this.text = text(step);
       this.after = after;
@@ -47,10 +53,13 @@ final class StepPill extends JButton {
       this.setFocusPainted(false);
       this.setBorderPainted(false);
       this.setContentAreaFilled(false);
-      this.setToolTipText("Step " + (index + 1) + " of " + of + ": point at it to see the screen after it; its x takes it off");
+      this.setToolTipText("Step " + (index + 1) + " of " + of + ": point at it to see the screen after it, drag it to move it; its x takes it off");
       this.getAccessibleContext().setAccessibleName("Step " + (index + 1) + " of " + of + ", " + step.label()
-         + ". Space shows the screen after it, Delete takes it off the list");
+         + ". Space shows the screen after it, Ctrl+Left and Ctrl+Right move it, Delete takes it off the list");
       this.addActionListener(event -> {
+         if (this.dragged) {
+            return;   // the drop already moved it
+         }
          if (this.onCross) {
             onRemove.accept(index);
          } else {
@@ -62,6 +71,15 @@ final class StepPill extends JButton {
          @Override
          public void mousePressed(MouseEvent event) {
             StepPill.this.onCross = event.getX() >= StepPill.this.getWidth() - CROSS_W && event.getY() < CROSS_W;
+            StepPill.this.dragged = false;
+            StepPill.this.downAt = event.getPoint();
+         }
+
+         @Override
+         public void mouseReleased(MouseEvent event) {
+            if (StepPill.this.dragged) {
+               board.drop(StepPill.this);
+            }
          }
 
          @Override
@@ -74,10 +92,23 @@ final class StepPill extends JButton {
             onPeek.accept(-1);
          }
       });
+      this.addMouseMotionListener(new MouseMotionAdapter() {
+         @Override
+         public void mouseDragged(MouseEvent event) {
+            if (StepPill.this.dragged || event.getPoint().distance(StepPill.this.downAt) >= SLOP) {
+               StepPill.this.dragged = true;
+               board.drag(StepPill.this, new java.awt.Point(StepPill.this.getX() + event.getX(), StepPill.this.getY() + event.getY()),
+                  StepPill.this.downAt);
+            }
+         }
+      });
       this.addKeyListener(new KeyAdapter() {
          @Override
          public void keyPressed(KeyEvent event) {
-            if (event.getKeyCode() == KeyEvent.VK_DELETE || event.getKeyCode() == KeyEvent.VK_BACK_SPACE) {
+            int code = event.getKeyCode();
+            if (event.isControlDown() && (code == KeyEvent.VK_LEFT || code == KeyEvent.VK_RIGHT)) {
+               board.nudge(index, code == KeyEvent.VK_LEFT ? -1 : 1);
+            } else if (event.getKeyCode() == KeyEvent.VK_DELETE || event.getKeyCode() == KeyEvent.VK_BACK_SPACE) {
                onRemove.accept(index);
             }
          }
@@ -87,6 +118,14 @@ final class StepPill extends JButton {
    /** What the frame says under its screen: "E x3", "Left" ("Win" alone stays), so every label fits a frame. */
    static String text(Step step) {
       return step.label().replace("Win+", "");
+   }
+
+   /** The screen after this step where it would land while a frame is dragged. */
+   void showAfter(Screen after) {
+      if (this.after != after) {
+         this.after = after;
+         this.repaint();
+      }
    }
 
    /** Lit: being pressed; peeked: its screen is on the little monitor. */
