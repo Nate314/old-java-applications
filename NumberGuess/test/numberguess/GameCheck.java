@@ -372,6 +372,12 @@ public class GameCheck {
 			Liar plan = liar.bestPlay();
 			check(plan.isFound() && plan.number() == liar.number() && plan.guesses().get(0).equals(liar.guesses().get(0)), "liar plan finds it from the same first guess");
 		}
+		Liar atOnce = new Liar(42, 0);
+		atOnce.guess(42);
+		check(LiarView.planLine(atOnce.bestPlay()).equals("Your first guess was it, nothing to plan."), "liar plan line when the first guess is the number");
+		Liar later = new Liar(30, 1);
+		later.guess(50);
+		check(LiarView.planLine(later.bestPlay()).startsWith("My plan from 50: "), "liar plan line lists the plan's guesses");
 	}
 
 	/** Codes' coach: the quick answer agrees with counting by hand, the best guess is the best, reads and the best play. */

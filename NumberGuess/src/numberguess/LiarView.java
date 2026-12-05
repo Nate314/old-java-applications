@@ -154,12 +154,21 @@ final class LiarView {
 		for (int i = 0; i < liar.guesses().size(); i++) {
 			coach.add(liar.coach(i));
 		}
-		StringBuilder detail = new StringBuilder(PathChart.counts(coach)).append(". My plan from ").append(plan.guesses().get(0)).append(':');
-		for (int guess : plan.guesses().subList(1, plan.guesses().size())) {
-			detail.append(' ').append(guess);
+		PathChart.paint(g, box, summary(liar, plan.guesses().size()), PathChart.counts(coach) + ". " + planLine(plan), coach, liar.isFound(), liar.path(),
+				plan.path(), null, 2 * Liar.MAX, "My plan", liar.lie() + 1);
+	}
+
+	/** My plan's guesses after your first one, or that it was found at once. */
+	static String planLine(Liar plan) {
+		List<Integer> guesses = plan.guesses();
+		if (guesses.size() == 1) {
+			return "Your first guess was it, nothing to plan.";
 		}
-		PathChart.paint(g, box, summary(liar, plan.guesses().size()), detail.toString(), coach, liar.isFound(), liar.path(), plan.path(), null, 2 * Liar.MAX,
-				"My plan", liar.lie() + 1);
+		StringBuilder line = new StringBuilder("My plan from ").append(guesses.get(0)).append(':');
+		for (int guess : guesses.subList(1, guesses.size())) {
+			line.append(' ').append(guess);
+		}
+		return line.toString();
 	}
 
 	/** Words in their colours, centred on the line at {@code y}. */
