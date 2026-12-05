@@ -12,6 +12,8 @@ import java.util.Random;
  * on a balance; a picture lays out what the weighings prove (a line from a lighter box to a heavier one) and the
  * side counts the orders still possible, which one weighing can at best halve. Once only one order is left, the
  * boxes open and the count is set against the fewest weighings that always suffice and the lab's sorts.
+ * Against the devil's balance the boxes have no weights until the end: it tips each weighing the way that leaves more
+ * orders, so luck never helps and the fewest weighings that always suffice is the best anyone can do.
  */
 class WeighPage extends Page {
 	private static final int MIN = 3;
@@ -33,6 +35,7 @@ class WeighPage extends Page {
 	private static final Color CARD = new Color(222, 192, 142);
 	private static final Color CARD_EDGE = new Color(150, 112, 66);
 	private static final Color HINT = new Color(232, 146, 40);
+	private static final Color DEVIL = new Color(170, 40, 40);
 
 	private final Random random = new Random();
 	private Weighing weighing;
@@ -44,6 +47,9 @@ class WeighPage extends Page {
 	private boolean weighed;
 	private boolean showWeights;
 	private boolean peeked;
+	/** True while the devil's balance decides how each weighing tips. */
+	private boolean devil;
+	private Button devilButton;
 	private int[] hint;
 	private String status;
 	private double[] boxX;
@@ -54,19 +60,28 @@ class WeighPage extends Page {
 		super("Weigh");
 		button("Hint", '?', this::showHint);
 		button("Weigh for me", ' ', this::weighHint);
-		button("Show weights", 'w', () -> {
+		button("Peek", 'w', () -> {
+			if (devil && !weighing.sorted()) {
+				status = "Not yet: the devil fills the boxes at the end.";
+				return;
+			}
 			showWeights = !showWeights;
 			peeked |= showWeights && !weighing.sorted();
 		});
 		button("New boxes", 'n', () -> deal(count));
 		button("Fewer", '-', () -> deal(count - 1));
 		button("More", '+', () -> deal(count + 1));
+		devilButton = button("Devil", 'v', () -> {
+			devil = !devil;
+			devilButton.label = devil ? "Fair" : "Devil";
+			deal(count);
+		});
 		deal(count);
 	}
 
 	private void deal(int n) {
 		count = Math.max(MIN, Math.min(MAX, n));
-		weighing = Weighing.random(count, random);
+		weighing = devil ? Weighing.devil(count, random) : Weighing.random(count, random);
 		left = -1;
 		right = -1;
 		weighed = false;
@@ -74,7 +89,8 @@ class WeighPage extends Page {
 		peeked = false;
 		hint = null;
 		tilt = 0;
-		status = NARROW ? "Tap two boxes to weigh them." : "Click two boxes, or press their letters.";
+		status = (NARROW ? "Tap two boxes to weigh them." : "Click two boxes, or press their letters.")
+				+ (devil ? " The devil decides how they tip." : "");
 		boxX = null;
 		place(true);
 	}
@@ -114,11 +130,18 @@ class WeighPage extends Page {
 		weighed = true;
 		hint = null;
 		String what = name(result.lighter) + " is lighter than " + name(result.heavier) + ".";
-		if (weighing.sorted()) {
-			status = "Sorted in " + weighing.log.size() + (weighing.log.size() == 1 ? " weighing." : " weighings.")
+		int done = weighing.log.size();
+		int sure = Weighing.fewestSure(count);
+		if (weighing.sorted() && devil) {
+			status = "Sorted in " + done + " against the devil" + (done == sure ? ": as few as it allows." : "; " + sure + " always do.");
+		} else if (weighing.sorted()) {
+			status = "Sorted in " + done + (done == 1 ? " weighing." : " weighings.")
 					+ (peeked ? " (You peeked.)" : "") + (NARROW ? "" : " N: new boxes.");
 		} else if (result.after == result.before) {
 			status = "Nothing new: you knew " + name(result.lighter) + " < " + name(result.heavier) + ".";
+		} else if (devil) {
+			status = what + (result.after == result.otherWay ? " Either way left " + String.format("%,d", result.after) + "."
+					: " Kept " + String.format("%,d", result.after) + " orders, not " + String.format("%,d", result.otherWay) + ".");
 		} else {
 			status = what;
 		}
@@ -180,7 +203,8 @@ class WeighPage extends Page {
 		if (!weighed) {
 			return 0;
 		}
-		return weighing.weight(left) > weighing.weight(right) ? -0.22 : 0.22;
+		// From the answer, not the weights: the devil's boxes have none until the end.
+		return weighing.log.get(weighing.log.size() - 1).heavier == left ? -0.22 : 0.22;
 	}
 
 	@Override
@@ -245,9 +269,10 @@ class WeighPage extends Page {
 
 	@Override
 	void paint(Graphics2D g, int w, int h) {
-		text(g, "Sort by weighing", TITLE, INK, 20, 30);
-		int y = paragraph(g, "The boxes look alike. Weigh two at a time to find their order, lightest first, in few weighings.", TEXT, PENCIL,
-				20, 50, w - 40, 0, 16, 2);
+		text(g, devil ? "Sort against the devil" : "Sort by weighing", TITLE, devil ? DEVIL : INK, 20, 30);
+		String lead = devil ? "This balance has no weights inside: it tips each weighing the way that leaves more orders. Luck cannot help."
+				: "The boxes look alike. Weigh two at a time to find their order, lightest first, in few weighings.";
+		int y = paragraph(g, lead, TEXT, PENCIL, 20, 50, w - 40, 0, 16, 2);
 		paragraph(g, "A line runs from a box proven lighter to one proven heavier. One straight row is sorted.", SMALL, PENCIL, 20,
 				NARROW ? y + 2 : 68, w - 40, 0, 14, 2);
 		paintDiagram(g);
@@ -303,7 +328,7 @@ class WeighPage extends Page {
 		g.setColor(CARD_EDGE);
 		g.fillRect(cx - 3, PIVOT_Y, 6, 92);
 		g.fillRoundRect(cx - 34, PIVOT_Y + 88, 68, 8, 6, 6);
-		g.setColor(INK);
+		g.setColor(devil ? DEVIL : INK);
 		g.setStroke(new BasicStroke(4f));
 		int dx = (int) Math.round(ARM * Math.cos(tilt));
 		int dy = (int) Math.round(ARM * Math.sin(tilt));
@@ -376,8 +401,10 @@ class WeighPage extends Page {
 	}
 
 	private void paintResults(Graphics2D g, int x) {
-		String[] labels = { "You", "Merge sort, same boxes", "Insertion sort", "Bubble sort" };
-		int[] values = { weighing.log.size(), weighing.compares(3), weighing.compares(2), weighing.compares(0) };
+		// Against the devil only "always enough" compares: the sorts would run on weights it picked after the fact.
+		String[] labels = devil ? new String[] { "You", "Always enough" } : new String[] { "You", "Merge sort, same boxes", "Insertion sort", "Bubble sort" };
+		int[] values = devil ? new int[] { weighing.log.size(), Weighing.fewestSure(count) }
+				: new int[] { weighing.log.size(), weighing.compares(3), weighing.compares(2), weighing.compares(0) };
 		for (int i = 0; i < labels.length; i++) {
 			int y = 326 + SIDE_DY + i * 14;
 			Font font = i == 0 ? BOLD : TEXT;
