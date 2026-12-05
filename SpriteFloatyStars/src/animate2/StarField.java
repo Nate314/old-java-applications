@@ -21,6 +21,8 @@ public final class StarField extends Component {
    private static final double STEPS_PER_SECOND = 200.0;
    /** The five original modes, by the names Star Catcher gives the nights flown over them, then Orbits and Sky writing. */
    static final String[] MODE_NAMES = {"Drift", "Burst", "Compass", "Confetti", "Flock", "Orbits", "Sky writing"};
+   /** Mode 5: the stars flock as a murmuration (see {@link Flock}). */
+   static final int FLOCK = 4;
    /** Mode 6: the stars circle suns the visitor places (see {@link Orbits}). */
    static final int ORBITS = 5;
    /** Mode 7: the stars spell a message the visitor types (see {@link SkyWriting}). */
@@ -67,6 +69,7 @@ public final class StarField extends Component {
    private double pressX;
    private double pressY;
    private boolean pointerOn;
+   private double pointerMovedAt = Double.NEGATIVE_INFINITY;
    private double pointerX;
    private double pointerY;
    private boolean hintShown;
@@ -80,6 +83,7 @@ public final class StarField extends Component {
    private boolean trails;
    private BufferedImage trailImage;
    private final Orbits orbits = new Orbits(this);
+   private final Flock flock = new Flock(this);
    private final SkyWriting skyWriting;
    private final StarMusic music = new StarMusic();
    /** Moves the stars while the window is open; null for Star Catcher's sky. */
@@ -146,6 +150,8 @@ public final class StarField extends Component {
          if (this.mode == 3) {
             this.velocityX[star] = 2.0 * (Math.random() - 0.5);
             this.velocityY[star] = 2.0 * (Math.random() - 0.5);
+         } else if (this.mode == FLOCK) {
+            this.flock.launch(star);
          } else {
             this.velocityX[star] = Math.random();
             this.velocityY[star] = Math.random();
@@ -195,6 +201,7 @@ public final class StarField extends Component {
       this.mode = Math.floorMod(mode, MODE_NAMES.length);
       this.startSize = new Dimension(this.fieldWidth, this.fieldHeight);
       this.startOrbits();
+      this.flock.reset();
       for (int star = 0; star < this.starCount; star++) {
          this.initStar(star);
       }
@@ -298,6 +305,29 @@ public final class StarField extends Component {
       this.kickY[star] = 0.0;
    }
 
+   /** Flock turns a star by setting its velocity, keeping its place and kick. */
+   final void setVelocity(int star, double velocityX, double velocityY) {
+      this.velocityX[star] = velocityX;
+      this.velocityY[star] = velocityY;
+   }
+
+   final Flock flock() {
+      return this.flock;
+   }
+
+   final double pointerX() {
+      return this.pointerX;
+   }
+
+   final double pointerY() {
+      return this.pointerY;
+   }
+
+   /** The pointer is over the field, not pulling, and moved within the last {@code seconds}. */
+   final boolean pointerMoving(double seconds) {
+      return this.pointerOn && !this.pulling && this.clock - this.pointerMovedAt < seconds;
+   }
+
    final double velocityX(int star) {
       return this.velocityX[star];
    }
@@ -327,6 +357,7 @@ public final class StarField extends Component {
       this.pointerOn = on;
       if (on) {
          this.dockShownAt = this.clock;
+         this.pointerMovedAt = this.clock;
       }
    }
 
@@ -360,7 +391,7 @@ public final class StarField extends Component {
    /**
     * A key pressed in a stars' window, or the button named by it: 1 to 7 (and the number pad), N, Left and Right
     * change the mode, Up and Down add or take away a star, Space bursts, T, S and H turn trails, music and help on or
-    * off, and in Sky writing Enter starts and keeps a message (while writing, only Enter and Esc are keys here), D
+    * off, in Flock K sends a hawk or calls it off, and in Sky writing Enter starts and keeps a message (while writing, only Enter and Esc are keys here), D
     * turns Draw on or off, Z takes the last line drawn away and O turns Show on or off.
     */
    final void key(int key) {
@@ -379,6 +410,8 @@ public final class StarField extends Component {
          this.skyWriting.undo();
       } else if (key == KeyEvent.VK_O && this.mode == SKY_WRITING) {
          this.skyWriting.toggleShow();
+      } else if (key == KeyEvent.VK_K && this.mode == FLOCK) {
+         this.flock.toggleHawk();
       } else if (key == KeyEvent.VK_UP) {
          this.addStar();
       } else if (key == KeyEvent.VK_DOWN) {
@@ -509,8 +542,8 @@ public final class StarField extends Component {
    private void move(double steps) {
       this.clock += steps / STEPS_PER_SECOND;
       this.music.update(this.clock);
-      if (this.mode == 4) {
-         this.flock();
+      if (this.mode == FLOCK) {
+         this.flock.steer(steps);
       }
 
       this.pushByPointer(steps);
@@ -599,7 +632,8 @@ public final class StarField extends Component {
                   this.kickX[star] += dx / distance * PULL * steps;
                   this.kickY[star] += dy / distance * PULL * steps;
                }
-            } else if (distance < WAKE_RADIUS && distance > 0.5 && !(this.mode == SKY_WRITING && this.skyWriting.drawing())) { // a pen leaves no wake, or the line's end would stay open
+            } else if (distance < WAKE_RADIUS && distance > 0.5 && this.mode != FLOCK // Flock's birds swerve from a moving pointer themselves
+               && !(this.mode == SKY_WRITING && this.skyWriting.drawing())) { // a pen leaves no wake, or the line's end would stay open
                double push = WAKE_PUSH * (1.0 - distance / WAKE_RADIUS) * steps;
                this.kickX[star] -= dx / distance * push;
                this.kickY[star] -= dy / distance * push;
@@ -616,25 +650,6 @@ public final class StarField extends Component {
          this.kickY[star] *= kept;
          this.x[star] += this.kickX[star] * steps;
          this.y[star] += this.kickY[star] * steps;
-      }
-   }
-
-   /** Mode 5: overlapping stars average their velocities so they drift together. */
-   private void flock() {
-      for (int star = 0; star < this.starCount; star++) {
-         for (int other = 0; other < this.starCount; other++) {
-            if (this.x[star] < this.x[other]
-               && this.x[star] + (double)this.starSize > this.x[other]
-               && this.y[star] < this.y[other]
-               && this.y[star] + (double)this.starSize > this.y[other]) {
-               double averageVelocityX = (this.velocityX[star] + this.velocityX[other]) / 2.0;
-               double averageVelocityY = (this.velocityY[star] + this.velocityY[other]) / 2.0;
-               this.velocityX[star] = averageVelocityX;
-               this.velocityX[other] = averageVelocityX;
-               this.velocityY[star] = averageVelocityY;
-               this.velocityY[other] = averageVelocityY;
-            }
-         }
       }
    }
 
@@ -672,6 +687,9 @@ public final class StarField extends Component {
       if (this.mode == SKY_WRITING) {
          this.skyWriting.drawCaret(g2);
       }
+      if (this.mode == FLOCK) {
+         this.flock.drawHawk(g2);
+      }
       this.music.draw(g2, this.clock);
       this.drawHand(g2);
    }
@@ -684,6 +702,10 @@ public final class StarField extends Component {
       }
       if (this.mode == SKY_WRITING) {
          this.skyWriting.drawStars(g2);
+         return;
+      }
+      if (this.mode == FLOCK) {
+         this.flock.drawStars(g2);
          return;
       }
       for (int star = 0; star < this.starCount; star++) {
@@ -720,7 +742,7 @@ public final class StarField extends Component {
       if (this.docked) {
          g2.setFont(SkyDock.font(this.getWidth()));
          this.dockChips = SkyDock.layout(g2.getFontMetrics(), this.getWidth(), this.getHeight(), this.mode, this.trails, this.music.on(), writing, this.mode == SKY_WRITING && this.skyWriting.drawing(),
-            this.mode == SKY_WRITING && this.skyWriting.hasDrawing(), this.mode == SKY_WRITING && this.skyWriting.showing(), this.hintVisible());
+            this.mode == SKY_WRITING && this.skyWriting.hasDrawing(), this.mode == SKY_WRITING && this.skyWriting.showing(), this.mode == FLOCK && this.flock.hawk(), this.hintVisible());
          SkyDock.draw(g2, this.dockChips, this.dockAlpha(), this.pointerX, this.pointerY, this.pointerOn);
          bottom = SkyDock.top(this.dockChips, bottom);
       }
@@ -741,6 +763,9 @@ public final class StarField extends Component {
             : this.mode == SKY_WRITING
             ? new String[]{"Write: your own message in the stars. Draw: your own picture.",
                            "Hold to pull the stars, let go to fling them: they find their letters again."}
+            : this.mode == FLOCK
+            ? new String[]{"Move the pointer through the flock and the birds swerve round it.",
+                           "Hawk: a hawk hunts them. Hold to pull them in, let go to fling them."}
             : this.mode == ORBITS
             ? new String[]{"Click to place a sun (up to " + Orbits.MAX_SUNS + "). Drag a sun to move it.",
                            "Drag it off the edge to take it away. Hold to pull the stars."}
@@ -795,7 +820,7 @@ public final class StarField extends Component {
    }
 
    private void setStarColor(Graphics g, int star) {
-      if (this.mode == 0 || this.mode == 4) {
+      if (this.mode == 0) {
          g.setColor(Color.white);
       } else if (this.mode == 1) {
          int red = clampColor(this.x[star] / (double)this.fieldWidth * 250.0);

@@ -16,6 +16,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -48,6 +49,8 @@ public final class CubeFrame extends JFrame implements ActionListener {
    private final JLabel movesLabel = new JLabel();
    private final JLabel bestLabel = new JLabel();
    private final JLabel totalLabel = new JLabel();
+   /** Shapes: a mark on every square by its color, for players who cannot tell red, orange and green apart. */
+   private final JCheckBox shapesBox = new JCheckBox("Shapes");
    private final JLabel messageLabel = new JLabel();
    private final JLabel helpLabel = new JLabel(
          // Lines are broken by hand: the browser build's labels do not wrap.
@@ -299,6 +302,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
       // Last, so it lies under every other control.
       this.panel.add(this.view);
       this.view.setMirrors(this.records.mirrors());
+      this.showShapes(this.records.shapes());
       this.showView(this.records.netView());
       this.startLevel(this.records.lastLevel());
    }
@@ -321,7 +325,16 @@ public final class CubeFrame extends JFrame implements ActionListener {
          buttons[index].addActionListener(this);
          this.panel.add(buttons[index]);
       }
-      this.totalLabel.setBounds(x, y + 196, width, 18);
+      // Shapes at the right of the stars' line: "Stars: 60 of 60" needs about 90 px.
+      this.totalLabel.setBounds(x, y + 196, width - 74, 18);
+      this.shapesBox.setFont(new Font("Dialog", Font.BOLD, 11));
+      this.shapesBox.setToolTipText("A shape on each color, for color-blind eyes" + (this.phone ? "" : " (L)"));
+      this.shapesBox.setOpaque(false);
+      // Black like the stars' line beside it: the browser's skins otherwise draw a box's words pale.
+      this.shapesBox.setForeground(Color.BLACK);
+      this.shapesBox.setBounds(x + width - 72, y + 195, 72, 20);
+      this.shapesBox.addActionListener(this);
+      this.panel.add(this.shapesBox);
       int left = this.compact ? this.controlsLeft + 6 : (int)(0.3 * this.cellWidth);
       int leftWidth = this.compact ? x - 20 - this.controlsLeft : (int)(3.5 * this.cellWidth);
       this.messageLabel.setFont(new Font("Dialog", Font.BOLD, 14));
@@ -427,6 +440,22 @@ public final class CubeFrame extends JFrame implements ActionListener {
          this.view.setMirrors(!this.view.mirrors());
          this.records.setMirrors(this.view.mirrors());
       }
+   }
+
+   /** L: Shapes off or on (saved). */
+   final void toggleShapes() {
+      this.showShapes(!this.shapesBox.isSelected());
+   }
+
+   /** Marks every square by its color (or not) in both views, the mirrors and My cube's swatches, and saves it. */
+   private void showShapes(boolean on) {
+      this.shapesBox.setSelected(on);
+      this.view.setShapes(on);
+      this.cube.shapes = on;
+      this.cube.refresh();
+      this.paintPanel.shapes = on;
+      this.paintPanel.repaint();
+      this.records.setShapes(on);
    }
 
    /** The arrow keys: turn the 3D cube to look at another side. */
@@ -1536,6 +1565,9 @@ public final class CubeFrame extends JFrame implements ActionListener {
       }
       if (source == this.viewButton) {
          this.toggleView();
+      } else if (source == this.shapesBox) {
+         // The box has already flipped itself.
+         this.showShapes(this.shapesBox.isSelected());
       } else if (source == this.teachButton) {
          this.toggleCoach();
       } else if (source == this.patternButton) {

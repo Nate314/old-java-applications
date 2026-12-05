@@ -16,7 +16,35 @@ public final class LoopCheck {
       checkLayers();
       checkTempo();
       checkSaving();
+      checkGrooves();
       System.out.println("LoopCheck: all checks passed");
+   }
+
+   /** Each band is two layers inside the loop's limits, known again after saving, and not once a layer of your own joins. */
+   private static void checkGrooves() {
+      assert Groove.of(new Loop()) == -1;
+      assert Groove.chords(0).equals("C G Am F") : Groove.chords(0);
+      for (int groove = 0; groove < Groove.COUNT; groove++) {
+         Loop loop = new Loop();
+         for (Loop.Layer layer : Groove.layers(groove)) {
+            assert loop.add(layer);
+            assert !layer.notes().isEmpty() && layer.notes().size() <= Loop.MAX_NOTES : layer.notes().size();
+            for (Loop.Note note : layer.notes()) {
+               assert note.step >= 0 && note.step < Loop.STEPS && note.length >= 1 && note.step + note.length <= Loop.STEPS : note.step + "+" + note.length;
+            }
+         }
+         // The bass sits under the keys as they start (C4 = 60), the chords from an octave under them to their A.
+         assert loop.layers().get(0).lowest() >= 36 && loop.layers().get(0).highest() < 60 : groove;
+         assert loop.layers().get(1).lowest() >= 48 && loop.layers().get(1).highest() <= 69 : groove;
+         assert Groove.of(loop) == groove : groove;
+         loop.toggleMute(0);
+         assert Groove.of(Loop.decode(loop.encode())) == groove : "muted and saved " + groove;
+         Loop.Take take = new Loop.Take(0);
+         take.press(72, 0);
+         take.release(72, 4);
+         loop.add(take.finish(0));
+         assert Groove.of(loop) == -1 : "own layer " + groove;
+      }
    }
 
    private static void checkTake() {

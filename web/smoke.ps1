@@ -433,4 +433,4 @@ try {
     Stop-Headless $session
 }
 Write-Host ('{0} of {1} pages passed in {2:0} s' -f ($pages.Count - $failed), $pages.Count, $total.Elapsed.TotalSeconds)
-if ($failed) { exit 1 }
+exit [int][bool]$failed   # always set: taskkill in Stop-Headless leaves its own exit code behind

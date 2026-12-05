@@ -46,6 +46,12 @@ public final class Shelf {
    private final BitSet planRead = new BitSet(Books.TOTAL);
    /** Verses being learned by heart, each on its own {@code learn.JHN.3.16=} line. */
    public final Memory memory = new Memory();
+   /** The book's three ribbons, each keeping a place of its own, as a study Bible's do. */
+   public static final String[] RIBBONS = {"Red", "Gold", "Green"};
+   /** The ribbon in the open pages: its place is book, chapter and verse above. */
+   public int ribbon;
+   /** Each ribbon's place as {book, chapter, verse}; the open ribbon's slot is filled in when it is left. */
+   private final int[][] ribbons = {{Books.find("LUK"), 1, 1}, {Books.find("PSA"), 1, 1}, {Books.find("GEN"), 1, 1}};
 
    public Shelf(File file) {
       this.file = file;
@@ -86,12 +92,24 @@ public final class Shelf {
             }
             break;
          case "at": {
-            String[] p = value.split("\\.");
-            int b = Books.find(p[0]);
-            if (b >= 0 && p.length == 3) {
-               this.book = b;
-               this.chapter = clamp(Integer.parseInt(p[1]), 1, Books.CHAPTERS[b]);
-               this.verse = Math.max(1, Integer.parseInt(p[2]));
+            int[] at = parsePlace(value);
+            if (at != null) {
+               this.book = at[0];
+               this.chapter = at[1];
+               this.verse = at[2];
+            }
+            break;
+         }
+         case "ribbon":
+            this.ribbon = clamp(Integer.parseInt(value), 0, RIBBONS.length - 1);
+            break;
+         case "ribbons": {
+            String[] places = value.split(",");
+            for (int r = 0; r < Math.min(places.length, RIBBONS.length); r++) {
+               int[] at = parsePlace(places[r]);
+               if (at != null) {
+                  this.ribbons[r] = at;
+               }
             }
             break;
          }
@@ -138,6 +156,16 @@ public final class Shelf {
       }
    }
 
+   /** "LUK.3.16" to {book, chapter, verse}, the chapter kept within the book; null when it names no book. */
+   private static int[] parsePlace(String ref) {
+      String[] p = ref.trim().split("\\.");
+      int b = Books.find(p[0]);
+      if (b < 0 || p.length != 3) {
+         return null;
+      }
+      return new int[]{b, clamp(Integer.parseInt(p[1]), 1, Books.CHAPTERS[b]), Math.max(1, Integer.parseInt(p[2]))};
+   }
+
    /** "LUK.3" to its ordinal, or -1. */
    private static int parseChapter(String ref) {
       String[] p = ref.trim().split("\\.");
@@ -167,6 +195,8 @@ public final class Shelf {
          + "place=" + Books.NAMES[this.book] + " " + this.chapter + ":" + this.verse + "\n"
          + "at=" + Books.IDS[this.book] + "." + this.chapter + "." + this.verse + "\n"
          + "size=" + this.size + "\n"
+         + "ribbon=" + this.ribbon + "\n"
+         + "ribbons=" + this.ribbonRef(0) + "," + this.ribbonRef(1) + "," + this.ribbonRef(2) + "\n"
          + (this.night ? "night=1\n" : "")
          + "read=" + refs(this.read) + "\n"
          + "marks=" + String.join(",", this.marks) + "\n"
@@ -192,6 +222,25 @@ public final class Shelf {
          i++;
       } while (i < BibleApi.TRANSLATIONS.length && BibleApi.TRANSLATIONS[i].equals(open));
       return i < BibleApi.TRANSLATIONS.length ? BibleApi.TRANSLATIONS[i] : "";
+   }
+
+   /** Where ribbon r lies, as {book, chapter, verse}: the open place for the ribbon in the open pages. */
+   public int[] ribbonPlace(int r) {
+      return r == this.ribbon ? new int[]{this.book, this.chapter, this.verse} : this.ribbons[r].clone();
+   }
+
+   private String ribbonRef(int r) {
+      int[] at = this.ribbonPlace(r);
+      return verseRef(at[0], at[1], at[2]);
+   }
+
+   /** Leaves the open ribbon at the open place and opens ribbon r's place instead. */
+   public void takeRibbon(int r) {
+      this.ribbons[this.ribbon] = this.ribbonPlace(this.ribbon);
+      this.ribbon = r;
+      this.book = this.ribbons[r][0];
+      this.chapter = this.ribbons[r][1];
+      this.verse = this.ribbons[r][2];
    }
 
    public boolean isRead(int book, int chapter) {

@@ -233,8 +233,48 @@ public class WindowsKeyCheck {
             l.keyPressed(new KeyEvent(shelf, KeyEvent.KEY_PRESSED, 0, 0, KeyEvent.VK_UP, KeyEvent.CHAR_UNDEFINED));
             l.keyPressed(new KeyEvent(shelf, KeyEvent.KEY_PRESSED, 0, 0, KeyEvent.VK_UP, KeyEvent.CHAR_UNDEFINED));
          }
-         check(shelf.picked() == ShortcutShelf.HOVER_ROW, "Up from the first wraps round to the last, hover to press");
+         check(shelf.picked() == ShortcutShelf.PRACTICE_ROW, "Up from the first wraps round to the last, practice");
          log.clear();
+         // Practice: the shelf asks for each shortcut by name and presses nothing while it does.
+         java.awt.Rectangle practiceRow = shelf.rect(ShortcutShelf.PRACTICE_ROW);
+         check(practiceRow.y > shelf.rect(ShortcutShelf.HOVER_ROW).y && practiceRow.y + practiceRow.height <= ShortcutShelf.HEIGHT
+            && shelf.at(practiceRow.x + 5, practiceRow.y + 5) == ShortcutShelf.PRACTICE_ROW, "the practice row is below hover to press, inside the shelf");
+         click(shelf, practiceRow.x + 5, practiceRow.y + 5, practiceRow.x + 5, practiceRow.y + 5);
+         check(shelf.practicing() && shelf.asked() >= 0 && log.isEmpty(), "a click on it starts practice, asking for a shortcut");
+         java.util.Set<Integer> seen = new java.util.HashSet<>();
+         int wrongOnce = shelf.asked();
+         java.awt.Rectangle wrongCap = shelf.rect((wrongOnce + 1) % ShortcutShelf.count());
+         click(shelf, wrongCap.x + 3, wrongCap.y + 3, wrongCap.x + 3, wrongCap.y + 3);
+         check(log.isEmpty() && shelf.said().equals("No: it is Win+" + ShortcutShelf.cap(wrongOnce)), "a wrong answer presses nothing and names the right one: " + shelf.said());
+         shelf.paint(new BufferedImage(Test.WIDTH, ShortcutShelf.HEIGHT, BufferedImage.TYPE_INT_ARGB).getGraphics());
+         shelf.next();
+         check(shelf.asked() != wrongOnce, "and that one comes back later, not at once");
+         for (int n = 0; n < 20 && shelf.asked() >= 0; n++) {
+            int q = shelf.asked();
+            seen.add(q);
+            java.awt.Rectangle r = shelf.rect(q);
+            click(shelf, r.x + 3, r.y + 3, r.x + 3, r.y + 3);
+            if (shelf.asked() >= 0) {
+               check(shelf.said().equals("Yes: Win+" + ShortcutShelf.cap(q)), "a right answer says so: " + shelf.said());
+            }
+         }
+         check(log.isEmpty() && seen.size() == ShortcutShelf.count(), "every shortcut was asked, nothing pressed: " + seen + " " + log);
+         check(shelf.said().equals((ShortcutShelf.count() - 1) + " of " + ShortcutShelf.count() + " first time"), "the score counts the one missed: " + shelf.said());
+         if (System.getProperty("practiceshot") != null) {
+            try {
+               BufferedImage image = new BufferedImage(Test.WIDTH, ShortcutShelf.HEIGHT, BufferedImage.TYPE_INT_ARGB);
+               shelf.paint(image.getGraphics());
+               javax.imageio.ImageIO.write(image, "png", new File(System.getProperty("practiceshot")));
+            } catch (java.io.IOException ex) {
+               throw new RuntimeException(ex);
+            }
+         }
+         shelf.next();
+         check(!shelf.practicing(), "after the score, practice ends");
+         click(shelf, practiceRow.x + 5, practiceRow.y + 5, practiceRow.x + 5, practiceRow.y + 5);
+         click(shelf, practiceRow.x + 5, practiceRow.y + 5, practiceRow.x + 5, practiceRow.y + 5);
+         check(!shelf.practicing() && log.isEmpty(), "a second click on the row stops it");
+
          java.awt.Rectangle hoverRow = shelf.rect(ShortcutShelf.HOVER_ROW);
          check(hoverRow.y > shelf.rect(ShortcutShelf.count() - 1).y && hoverRow.y + hoverRow.height <= ShortcutShelf.HEIGHT
             && shelf.at(hoverRow.x + 5, hoverRow.y + 5) == ShortcutShelf.HOVER_ROW, "the hover to press row is below the arrows, inside the shelf");
