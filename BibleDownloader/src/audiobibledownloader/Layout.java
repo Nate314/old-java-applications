@@ -367,6 +367,33 @@ public final class Layout {
       }
    }
 
+   /**
+    * Read on's lines on the open pages (from page spread, per pages side by side), top to bottom and page by page, as
+    * {side, line, words}: only lines with words to read, so a book's title and the space under it are passed over.
+    */
+   public static int[][] readingLines(List<Page> pages, int spread, int per) {
+      List<int[]> rows = new ArrayList<>();
+      for (int side = 0; side < per && spread + side < pages.size(); side++) {
+         List<Run> runs = pages.get(spread + side).runs;
+         int last = 0;
+         for (Run run : runs) {
+            last = Math.max(last, run.line);
+         }
+         int[] words = new int[last + 1];
+         for (Run run : runs) {
+            if (run.kind == WORD || run.kind == ALT_WORD) {
+               words[run.line]++;
+            }
+         }
+         for (int line = 0; line <= last; line++) {
+            if (words[line] > 0) {
+               rows.add(new int[]{side, line, words[line]});
+            }
+         }
+      }
+      return rows.toArray(new int[0][]);
+   }
+
    /** The first page that shows this verse (the last page for a verse past the end). */
    public static int pageOf(List<Page> pages, int verse) {
       for (int i = 0; i < pages.size(); i++) {
