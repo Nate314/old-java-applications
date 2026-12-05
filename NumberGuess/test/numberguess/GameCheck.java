@@ -298,6 +298,33 @@ public class GameCheck {
 
 		checkWarmth();
 		checkCodes();
+		checkLiar();
+	}
+
+	/** Liar: the lie lands on its answer, a number goes only when it breaks two, and the best guess always finds it within par. */
+	private static void checkLiar() {
+		Liar liar = new Liar(30, 1);
+		check(liar.guess(0) == Liar.Read.OUT_OF_RANGE && liar.guess(101) == Liar.Read.OUT_OF_RANGE, "liar out of range");
+		check(liar.guess(50) == Liar.Read.LOWER && liar.left()[0] == 49 && liar.left()[1] == 50, "liar first answer true, one-lie numbers kept");
+		check(liar.split(20)[0] == 19 + 29 && liar.split(20)[1] == 29 + 50 + 19, "liar split counts what each answer keeps");
+		check(liar.guess(20) == Liar.Read.LOWER && liar.isSure(10) && !liar.isSure(30) && liar.isPossible(30) && !liar.isPossible(60), "liar second answer lies");
+		check(liar.guess(20) == Liar.Read.RULED_OUT && liar.guess(60) == Liar.Read.RULED_OUT, "a guessed or twice-broken number is not counted");
+		check(liar.guess(30) == Liar.Read.FOUND && liar.isOver() && liar.lie() == 1 && liar.guesses().size() == 3, "liar found, lie named");
+		liar = new Liar(30, 2);
+		check(liar.guess(30) == Liar.Read.FOUND && liar.lie() == -1, "found before the lie");
+		int most = 0;
+		for (int number = 1; number <= Liar.MAX; number++) {
+			for (int lieAt = 0; lieAt <= Liar.LIE_BY; lieAt++) { // LIE_BY itself: never lies in time
+				liar = new Liar(number, lieAt);
+				while (!liar.isOver()) {
+					int guess = liar.bestGuess();
+					check(liar.isPossible(number) && liar.guess(guess) != Liar.Read.RULED_OUT, "liar keeps the number " + number);
+				}
+				check(liar.isFound(), "liar best guess finds " + number + " lie at " + lieAt);
+				most = Math.max(most, liar.guesses().size());
+			}
+		}
+		check(most == Liar.PAR, "liar par is what the best guess needs at most: " + most);
 	}
 
 	/** Codes' coach: the quick answer agrees with counting by hand, the best guess is the best, reads and the best play. */
