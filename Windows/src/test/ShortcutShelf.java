@@ -33,18 +33,29 @@ final class ShortcutShelf extends JButton {
    /** The row after the arrows, which turns hover to press on and off; it comes after the shortcuts. */
    static final int HOVER_ROW = CODES.length;
    static final String HOVER_NAME = "Hover to press";
+   /**
+    * The row after hover to press: practice. The shelf hides what each shortcut does and asks for one by name, so the
+    * shortcuts are learned by heart and the keyboard's own Windows key can do them. It presses nothing while it asks.
+    */
+   static final int PRACTICE_ROW = HOVER_ROW + 1;
+   static final String PRACTICE_NAME = "Practice";
+   /** How long a right answer, a wrong one and the score at the end show before the next. */
+   static final int RIGHT_MS = 700;
+   static final int WRONG_MS = 1600;
+   static final int DONE_MS = 2600;
    private static final String TIP = "Click a shortcut for Win+that key";
    private static final int PAD = 4;
    private static final int ROW = 26;
    /** The arrows' row is taller: each arrow shows a little screen with the window where that snap puts it. */
    private static final int ARROW_ROW = ROW + 14;
-   static final int HEIGHT = 2 * PAD + (ROWS + 1) * ROW + ARROW_ROW;
+   static final int HEIGHT = 2 * PAD + (ROWS + 2) * ROW + ARROW_ROW;
    private static final Color FACE = new Color(48, 51, 61);
    private static final Color HOVER = new Color(66, 70, 82);
    private static final Color LIT = new Color(96, 182, 255);
    private static final Color CAP = new Color(0, 120, 215);
    private static final Color TEXT = new Color(236, 239, 244);
    private static final Color DIM = new Color(170, 176, 190);
+   private static final Color RIGHT = new Color(120, 220, 140);
 
    private final WindowsKey.Keys keys;
    private final BooleanSupplier dwellOn;
@@ -59,6 +70,15 @@ final class ShortcutShelf extends JButton {
    /** On a phone (Test.dock): every shortcut a keycap a finger wide, two rows of two over the four arrows, no hover row. */
    private boolean dock;
    private static final int DOCK_GAP = 6;
+   /** Practice: the shortcuts still to ask, the one asked first (null when not practicing); those missed once; how many were right first time. */
+   private java.util.List<Integer> quiz;
+   private final java.util.Set<Integer> missed = new java.util.HashSet<>();
+   private int firstTry;
+   /** What the last answer said ("Yes: Win+R"), the shortcut it lights (the right one), and whether it was right; null for none. */
+   private String said;
+   private int saidCap = -1;
+   private boolean saidRight;
+   private final javax.swing.Timer after = new javax.swing.Timer(RIGHT_MS, e -> this.next());
 
    ShortcutShelf(WindowsKey.Keys keys) {
       this(keys, () -> false, () -> { });
@@ -77,6 +97,7 @@ final class ShortcutShelf extends JButton {
       this.dwellOn = dwellOn;
       this.toggleDwell = toggleDwell;
       this.dwell = new Dwell(this, dwellOn, this::press);
+      this.after.setRepeats(false);
       this.setFocusPainted(false);
       this.setBorderPainted(false);
       this.setContentAreaFilled(false);
@@ -155,6 +176,10 @@ final class ShortcutShelf extends JButton {
       return CODES[i];
    }
 
+   static String cap(int i) {
+      return CAPS[i];
+   }
+
    /** Win+the i-th shortcut: the Windows key goes down, the key is tapped, the Windows key comes up; with the big key already down (locked), only the key. */
    void send(int i) {
       boolean held = this.keyHeld();
@@ -176,9 +201,13 @@ final class ShortcutShelf extends JButton {
       return this.key != null && this.key.isDown();
    }
 
-   /** A row pressed: Win+its key, or hover to press turned on or off. */
+   /** A row pressed: Win+its key (while practicing, an answer instead), hover to press turned on or off, or practice. */
    void press(int i) {
-      if (i == HOVER_ROW) {
+      if (i == PRACTICE_ROW) {
+         this.practice(this.quiz == null);
+      } else if (this.quiz != null && i < HOVER_ROW) {
+         this.answer(i);
+      } else if (i == HOVER_ROW) {
          this.toggleDwell.run();
          this.name();
          this.repaint();
@@ -189,6 +218,81 @@ final class ShortcutShelf extends JButton {
 
    Dwell dwell() {
       return this.dwell;
+   }
+
+   /** Starts practice, every shortcut asked once in a shuffled order, or stops it. */
+   void practice(boolean on) {
+      this.after.stop();
+      this.said = null;
+      this.saidCap = -1;
+      this.quiz = null;
+      if (on) {
+         this.quiz = new java.util.ArrayList<>();
+         for (int i = 0; i < CODES.length; i++) {
+            this.quiz.add(i);
+         }
+         java.util.Collections.shuffle(this.quiz);
+         this.missed.clear();
+         this.firstTry = 0;
+      }
+      this.name();
+      this.repaint();
+   }
+
+   /** The shortcut practice asks for now, or -1 (not practicing, or the score is showing). */
+   int asked() {
+      return this.quiz == null || this.quiz.isEmpty() ? -1 : this.quiz.get(0);
+   }
+
+   String said() {
+      return this.said;
+   }
+
+   /**
+    * A shortcut picked in practice: the one asked is done (and counted if it was never missed); another shows which
+    * key was asked for, lit, and the one asked comes back after the rest. After the last, the score.
+    */
+   void answer(int i) {
+      if (this.said != null) {
+         // A quick hand need not wait for the last answer to fade: that one ends now and this one answers the next.
+         this.next();
+      }
+      int q = this.asked();
+      if (q < 0) {
+         return;
+      }
+      this.quiz.remove(0);
+      this.saidRight = i == q;
+      this.saidCap = q;
+      if (this.saidRight) {
+         this.firstTry += this.missed.contains(q) ? 0 : 1;
+         this.said = this.quiz.isEmpty() ? this.firstTry + " of " + CODES.length + " first time" : "Yes: Win+" + CAPS[q];
+      } else {
+         this.missed.add(q);
+         this.quiz.add(q);
+         this.said = "No: it is Win+" + CAPS[q];
+      }
+      this.after.setInitialDelay(this.quiz.isEmpty() ? DONE_MS : this.saidRight ? RIGHT_MS : WRONG_MS);
+      this.after.restart();
+      this.name();
+      this.repaint();
+   }
+
+   /** The last answer has been read: on to the next one asked, or, after the score, the names back. */
+   void next() {
+      this.after.stop();
+      if (this.quiz != null && this.quiz.isEmpty()) {
+         this.practice(false);
+         return;
+      }
+      this.said = null;
+      this.saidCap = -1;
+      this.name();
+      this.repaint();
+   }
+
+   boolean practicing() {
+      return this.quiz != null;
    }
 
    /** How much bigger than the small key's shelf this one is (the window's size picks it). */
@@ -202,7 +306,7 @@ final class ShortcutShelf extends JButton {
     */
    Rectangle rect(int i) {
       if (this.dock) {
-         if (i == HOVER_ROW) {
+         if (i >= HOVER_ROW) {
             return new Rectangle();
          }
          int w = this.getWidth() - 2 * DOCK_GAP;
@@ -212,8 +316,8 @@ final class ShortcutShelf extends JButton {
          return new Rectangle(DOCK_GAP + column * (cell + DOCK_GAP), DOCK_GAP + (i < ROWS ? i / 2 : 2) * (row + DOCK_GAP), cell, row);
       }
       int w = (int) Math.round(this.getWidth() / this.scale()) - 2 * PAD;
-      if (i < ROWS || i == HOVER_ROW) {
-         return new Rectangle(PAD, PAD + (i < ROWS ? i * ROW : ROWS * ROW + ARROW_ROW), w, ROW - 3);
+      if (i < ROWS || i >= HOVER_ROW) {
+         return new Rectangle(PAD, PAD + (i < ROWS ? i * ROW : (i - HOVER_ROW + ROWS) * ROW + ARROW_ROW), w, ROW - 3);
       }
       int cap = (w - 3 * PAD) / 4;
       return new Rectangle(PAD + (i - ROWS) * (cap + PAD), PAD + ROWS * ROW + 2, cap, ARROW_ROW - 5);
@@ -222,7 +326,7 @@ final class ShortcutShelf extends JButton {
    /** The shortcut at (x, y) on the screen, or -1. */
    int at(int x, int y) {
       double s = this.scale();
-      for (int i = 0; i <= HOVER_ROW; i++) {
+      for (int i = 0; i <= PRACTICE_ROW; i++) {
          if (this.rect(i).contains((int) (x / s), (int) (y / s))) {
             return i;
          }
@@ -240,21 +344,28 @@ final class ShortcutShelf extends JButton {
       if (i != this.hover) {
          this.hover = i;
          // The arrows' caps carry no names, so the one pointed at says what it does.
-         this.setToolTipText(i == HOVER_ROW ? HOVER_NAME + ": resting the pointer on the key or a shortcut a second presses it"
-            : i >= 0 ? "Win+" + CAPS[i] + ": " + NAMES[i] : TIP);
+         this.setToolTipText(i == PRACTICE_ROW ? (this.quiz == null ? PRACTICE_NAME + ": the shelf asks for each shortcut by name, to learn them by heart" : "Stop practice")
+            : i == HOVER_ROW ? HOVER_NAME + ": resting the pointer on the key or a shortcut a second presses it"
+            // Practicing, a tip would give the answer away.
+            : i >= 0 ? "Win+" + CAPS[i] + (this.quiz == null ? ": " + NAMES[i] : "") : TIP);
          this.repaint();
       }
    }
 
    private void pick(int step) {
-      int rows = this.dock ? HOVER_ROW : HOVER_ROW + 1;
+      int rows = this.dock ? HOVER_ROW : PRACTICE_ROW + 1;
       this.picked = (this.picked + step + rows) % rows;
       this.name();
       this.repaint();
    }
 
    private void name() {
-      String row = this.picked == HOVER_ROW ? HOVER_NAME + ", " + (this.dwellOn.getAsBoolean() ? "on" : "off")
+      int q = this.asked();
+      String row = this.picked == PRACTICE_ROW ? (this.quiz == null ? PRACTICE_NAME + ": learn each shortcut by heart"
+         : (this.said != null ? this.said + ". " : "") + (q >= 0 ? "Which is " + NAMES[q] + "? Practice, press to stop" : ""))
+         : this.quiz != null && this.picked < HOVER_ROW ? (this.said != null ? this.said + ". " : "") + "Win+" + CAPS[this.picked]
+            + (q >= 0 ? ". Which is " + NAMES[q] + "?" : "")
+         : this.picked == HOVER_ROW ? HOVER_NAME + ", " + (this.dwellOn.getAsBoolean() ? "on" : "off")
          + ": resting the pointer on the key or a shortcut presses it"
          : "Win+" + CAPS[this.picked] + ", " + NAMES[this.picked];
       this.getAccessibleContext().setAccessibleName("Windows key shortcuts: " + row + ". Arrow keys for another, Space to press it");
@@ -276,6 +387,38 @@ final class ShortcutShelf extends JButton {
       g.drawString(HOVER_NAME, sx + sw + 5, r.y + (r.height + g.getFontMetrics().getAscent()) / 2 - 2);
    }
 
+   /**
+    * The practice row: a ? cap and "Practice"; practicing, the name of the shortcut asked for (or what the last answer
+    * said, green-lit when right) over a bar of how many are done.
+    */
+   private void paintPracticeRow(Graphics2D g, Rectangle r, boolean lit, Font capFont, Font nameFont) {
+      boolean on = this.quiz != null;
+      int capW = 18;
+      WindowsKey.drawCap(g, r.x + 3, r.y + 2, capW, r.height - 4, 6, 3, lit || on ? LIT : WindowsKey.FACE,
+         lit || on ? WindowsKey.ACCENT_SIDE : WindowsKey.SIDE, 0, lit || on ? 1 : 0.3);
+      g.setFont(capFont);
+      int base = r.y + (r.height + g.getFontMetrics().getAscent()) / 2 - 2;
+      g.setColor(lit || on ? Color.WHITE : WindowsKey.ACCENT_TEXT);
+      g.drawString("?", r.x + 3 + (capW - g.getFontMetrics().stringWidth("?")) / 2, base - 2);
+      int q = this.asked();
+      String text = !on ? PRACTICE_NAME : this.said != null ? this.said : NAMES[q] + "?";
+      g.setColor(this.said != null && this.saidRight ? RIGHT : lit ? Color.WHITE : TEXT);
+      // A long name ("Restore or minimize") shrinks to fit beside the cap.
+      int room = r.width - capW - 12;
+      Font f = this.said == null && on ? capFont : nameFont;
+      g.setFont(f);
+      while (g.getFontMetrics().stringWidth(text) > room && f.getSize() > 7) {
+         f = f.deriveFont((float) f.getSize() - 1);
+         g.setFont(f);
+      }
+      g.drawString(text, r.x + capW + 8, base);
+      if (on) {
+         int done = CODES.length - this.quiz.size();
+         g.setColor(CAP);
+         g.fillRect(r.x + capW + 8, r.y + r.height - 2, room * done / CODES.length, 2);
+      }
+   }
+
    @Override
    protected void paintComponent(Graphics graphics) {
       Graphics2D g = (Graphics2D) graphics;
@@ -288,9 +431,11 @@ final class ShortcutShelf extends JButton {
       Font nameFont = new Font("SansSerif", Font.PLAIN, 11);
       boolean focus = this.isFocusOwner();
       boolean held = this.keyHeld();
-      for (int i = 0; i <= HOVER_ROW; i++) {
+      boolean quiz = this.quiz != null;
+      for (int i = 0; i <= PRACTICE_ROW; i++) {
          Rectangle r = this.rect(i);
-         boolean lit = i == this.held;
+         // Practicing, the shortcut a wrong answer asked for lights up, so the answer is seen as well as read.
+         boolean lit = i == this.held || i == this.saidCap && this.said != null;
          boolean arrow = i >= ROWS && i < HOVER_ROW;
          // An arrow is a key of its own, a keycap like the big key's; the other rows hold a keycap and a name.
          boolean cap = arrow || this.dock && i < ROWS;
@@ -321,6 +466,10 @@ final class ShortcutShelf extends JButton {
             this.paintHoverRow(g, r, lit, nameFont);
             continue;
          }
+         if (i == PRACTICE_ROW) {
+            this.paintPracticeRow(g, r, lit, capFont, nameFont);
+            continue;
+         }
          int capW = i < ROWS ? Math.max(18, g.getFontMetrics().stringWidth(CAPS[i]) + 8) : r.width;
          int base = r.y + (r.height + g.getFontMetrics().getAscent()) / 2 - 2;
          if (i < ROWS && this.dock) {
@@ -329,7 +478,7 @@ final class ShortcutShelf extends JButton {
             g.drawString(CAPS[i], r.x + 10, r.y + 20 + sink);
             g.setFont(nameFont);
             g.setColor(lit || held ? Color.WHITE : TEXT);
-            g.drawString(NAMES[i], r.x + 10, r.y + r.height - 11 + sink);
+            g.drawString(quiz && !lit ? "?" : NAMES[i], r.x + 10, r.y + r.height - 11 + sink);
          } else if (i < ROWS) {
             // A backlit cap: its letter glows in the accent; pressed, or the big key held, the whole cap lights.
             WindowsKey.drawCap(g, r.x + 3, r.y + 2, capW, r.height - 4, 6, 3, lit ? Color.WHITE : held ? LIT : WindowsKey.FACE,
@@ -343,8 +492,9 @@ final class ShortcutShelf extends JButton {
             g.setColor(lit ? WindowsKey.ACCENT_SIDE : held ? Color.WHITE : WindowsKey.ACCENT_TEXT);
             g.drawString(CAPS[i], r.x + 3 + (capW - g.getFontMetrics().stringWidth(CAPS[i])) / 2, base - 2 + (lit ? 2 : 0));
             g.setFont(nameFont);
-            g.setColor(lit ? Color.WHITE : TEXT);
-            g.drawString(NAMES[i], r.x + capW + 8, base);
+            g.setColor(lit ? Color.WHITE : quiz ? DIM : TEXT);
+            // Practicing, the name is what is asked: hidden until it is the answer.
+            g.drawString(quiz && !lit ? "?" : NAMES[i], r.x + capW + 8, base);
          } else {
             if (held) {
                g.setColor(Color.WHITE);
@@ -352,7 +502,8 @@ final class ShortcutShelf extends JButton {
                g.drawRoundRect(r.x, r.y, r.width - 1, r.height - 1, 8, 8);
             }
             // Where the window goes, over the arrow that sends it there.
-            WindowsKey.drawSnap(g, CODES[i], r.x + 4, r.y + 4 + sink, r.width - 8, this.dock ? 16 : 12, lit || held || i == this.hover ? Color.WHITE : DIM,
+            // Practicing, an empty screen until it is the answer: where the window goes is what is asked.
+            WindowsKey.drawSnap(g, quiz && !lit ? 0 : CODES[i], r.x + 4, r.y + 4 + sink, r.width - 8, this.dock ? 16 : 12, lit || held || i == this.hover ? Color.WHITE : DIM,
                lit ? Color.WHITE : CAP);
             g.setColor(lit || held ? Color.WHITE : WindowsKey.ACCENT_TEXT);
             g.drawString(CAPS[i], r.x + (r.width - g.getFontMetrics().stringWidth(CAPS[i])) / 2, r.y + r.height - 7 + sink);
