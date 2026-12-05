@@ -10,7 +10,7 @@ import java.util.List;
 
 /**
  * The hindsight chart Codes and Hot & cold share: how many were still left after each of your guesses, on a log scale,
- * each point in its coach read's colour, beside a plan's path for the same secret.
+ * each point in its coach read's colour, beside a plan's path for the same secret. Liar rings the step its lie came at.
  */
 final class PathChart {
 	private PathChart() {
@@ -35,6 +35,12 @@ final class PathChart {
 	 */
 	static void paint(Graphics2D g, Rectangle box, String summary, String detail, List<Codebreak.Coach> reads, boolean found, List<Integer> yours,
 			List<Integer> theirs, List<Integer> friend, int all, String theirName) {
+		paint(g, box, summary, detail, reads, found, yours, theirs, friend, all, theirName, 0);
+	}
+
+	/** As above, with an orange ring on your point after guess {@code ring} (from 1), or none for 0. */
+	static void paint(Graphics2D g, Rectangle box, String summary, String detail, List<Codebreak.Coach> reads, boolean found, List<Integer> yours,
+			List<Integer> theirs, List<Integer> friend, int all, String theirName, int ring) {
 		g.setColor(Board.CARD);
 		g.fillRoundRect(box.x, box.y, box.width, box.height, 10, 10);
 		g.setFont(new Font("SansSerif", Font.BOLD, 13));
@@ -74,6 +80,12 @@ final class PathChart {
 				boolean missed = i == yours.size() - 1 && !found;
 				g.setColor(i == 0 ? Board.POSSIBLE : missed ? Board.HIGH : color(reads.get(i - 1)));
 				g.fillOval(x - 5, yOn(plot, yours.get(i), all) - 5, 11, 11);
+				if (i == ring && i > 0) {
+					g.setColor(Board.ONE_LIE);
+					g.setStroke(new BasicStroke(2f));
+					g.drawOval(x - 9, yOn(plot, yours.get(i), all) - 9, 18, 18);
+					g.setStroke(new BasicStroke(1f));
+				}
 			}
 		}
 		// The key, under the plot at the right.

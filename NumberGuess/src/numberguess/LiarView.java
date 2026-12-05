@@ -5,15 +5,16 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Draws Liar: one cell per number from 1 to 100, green where it fits every answer and orange where it fits all but
- * one, every guess in its answer's colour (blue: it is higher, red: lower), and the guesses as chips. When the game
- * ends, the answer that lied turns orange.
+ * one, every guess in its answer's colour (blue: it is higher, red: lower), the coach's read of the latest guess, and
+ * the guesses as chips. When the game ends, the answer that lied turns orange and the line gives way to hindsight.
  */
 final class LiarView {
-	private static final int LINE_Y = 160, LINE_HEIGHT = 36, CHIPS_Y = 232;
+	private static final int LINE_Y = 160, LINE_HEIGHT = 36, CHIPS_Y = 232, HINDSIGHT_HEIGHT = 150;
 
 	private Rectangle line = new Rectangle();
 	/** The number under the pointer, or 0. */
@@ -65,6 +66,12 @@ final class LiarView {
 		int pointed = hover > 0 ? hover : typed;
 		int shown = !liar.isOver() && liar.isPossible(pointed) ? pointed : 0;
 		paintMeter(g, liar, area.x);
+		if (liar.isOver()) {
+			// The line gives way to hindsight, and the chips move down under it.
+			paintHindsight(g, liar, new Rectangle(area.x, 134, area.width, HINDSIGHT_HEIGHT));
+			paintChips(g, liar, area, 134 + HINDSIGHT_HEIGHT + 10);
+			return;
+		}
 		paintLegend(g, liar, area);
 		List<Integer> guesses = liar.guesses();
 		g.setColor(Board.CARD);
@@ -93,14 +100,66 @@ final class LiarView {
 		} else if (!liar.isOver()) {
 			// Nothing shown with a number pointed at or typed: it is out of range or ruled out.
 			String note = pointed == 0 ? null : pointed > Liar.MAX ? Level.commas(pointed) + " is out of range" : pointed + " is ruled out: it would not count";
-			String middle = note != null ? note : "Click a green or orange number";
-			g.setColor(note != null ? Board.WARN : Board.SOFT);
-			g.drawString(middle, line.x + (line.width - small.stringWidth(middle)) / 2, below);
+			int last = liar.guesses().size() - 1;
+			if (note == null && last >= 0) {
+				// With nothing pointed at, the coach reads the latest guess against my best one.
+				g.setColor(PathChart.color(liar.coach(last)));
+				String text = coachText(liar, last);
+				int ends = small.stringWidth("100") + 8; // clear of the 1 and 100 at the ends
+				Board.drawFitted(g, text, line.x + Math.max(ends, (line.width - small.stringWidth(text)) / 2), below, line.width - 2 * ends);
+			} else {
+				String middle = note != null ? note : "Click a green or orange number";
+				g.setColor(note != null ? Board.WARN : Board.SOFT);
+				g.drawString(middle, line.x + (line.width - small.stringWidth(middle)) / 2, below);
+			}
 		}
 		if (shown > 0) {
 			Board.paintBubble(g, shown, (xOf(shown) + xOf(shown + 1)) / 2, line);
 		}
-		paintChips(g, liar, area);
+		paintChips(g, liar, area, CHIPS_Y);
+	}
+
+	/** The coach's read of guess {@code i} (from 0), with the strikes to go after it and my best guess there. */
+	static String coachText(Liar liar, int i) {
+		int left = liar.path().get(i + 1);
+		int[] best = liar.bestBefore(i);
+		String fit = left + (left == 1 ? " strike to go" : " strikes to go");
+		switch (liar.coach(i)) {
+		case SHARP:
+			return "Sharp: " + fit + "; it risked no more than my pick, " + best[0] + ".";
+		case LUCKY:
+			return "Lucky: " + fit + ", but it risked " + liar.risked(i) + "; " + best[0] + " risked only " + best[1] + ".";
+		default:
+			return "Costly: " + fit + "; " + best[0] + " risked only " + best[1] + ".";
+		}
+	}
+
+	/** The line over the chart: your guesses against my plan for the same number and lie, from your first guess. */
+	static String summary(Liar liar, int mine) {
+		int yours = liar.guesses().size();
+		String takes = "My plan finds " + liar.number() + " in " + mine;
+		if (!liar.isFound()) {
+			return takes + ".";
+		}
+		if (yours < mine) {
+			return "You beat my plan by " + (mine - yours) + ".";
+		}
+		return yours == mine ? "Even with my plan: " + mine + " each." : takes + ", " + (yours - mine) + " fewer.";
+	}
+
+	/** After the game: the strikes to go after each guess, beside my plan's path, with the lie ringed on yours. */
+	private static void paintHindsight(Graphics2D g, Liar liar, Rectangle box) {
+		Liar plan = liar.bestPlay();
+		List<Codebreak.Coach> coach = new ArrayList<>();
+		for (int i = 0; i < liar.guesses().size(); i++) {
+			coach.add(liar.coach(i));
+		}
+		StringBuilder detail = new StringBuilder(PathChart.counts(coach)).append(". My plan from ").append(plan.guesses().get(0)).append(':');
+		for (int guess : plan.guesses().subList(1, plan.guesses().size())) {
+			detail.append(' ').append(guess);
+		}
+		PathChart.paint(g, box, summary(liar, plan.guesses().size()), detail.toString(), coach, liar.isFound(), liar.path(), plan.path(), null, 2 * Liar.MAX,
+				"My plan", liar.lie() + 1);
 	}
 
 	/** Words in their colours, centred on the line at {@code y}. */
@@ -160,16 +219,16 @@ final class LiarView {
 		return liar.guesses().get(i) + " " + word + (liar.isOver() && i == liar.lie() ? ": lie!" : "");
 	}
 
-	private void paintChips(Graphics2D g, Liar liar, Rectangle area) {
+	private void paintChips(Graphics2D g, Liar liar, Rectangle area, int top) {
 		g.setFont(new Font("SansSerif", Font.BOLD, 12));
 		FontMetrics metrics = g.getFontMetrics();
 		int count = liar.guesses().size();
-		int x = area.x, y = CHIPS_Y, height = 22;
+		int x = area.x, y = top, height = 22;
 		int[] widths = new int[count];
 		for (int i = 0; i < count; i++) {
 			widths[i] = metrics.stringWidth(label(liar, i)) + 16;
 		}
-		for (int i = Board.firstChip(widths, area.x, area.x + area.width, (area.y + area.height + 12 - CHIPS_Y + 6) / (height + 6)); i < count; i++) {
+		for (int i = Board.firstChip(widths, area.x, area.x + area.width, (area.y + area.height + 12 - top + 6) / (height + 6)); i < count; i++) {
 			if (x + widths[i] > area.x + area.width) {
 				x = area.x;
 				y += height + 6;
@@ -181,6 +240,9 @@ final class LiarView {
 			g.setColor(lie ? Board.TEXT : color);
 			g.drawRoundRect(x, y, widths[i] - 1, height - 1, 10, 10);
 			g.drawString(label(liar, i), x + 8, y + 16);
+			// The coach's read as a bar along the chip's foot, as Codes and Hot & cold do.
+			g.setColor(PathChart.color(liar.coach(i)));
+			g.fillRect(x + 6, y + height - 3, widths[i] - 12, 2);
 			x += widths[i] + 6;
 		}
 	}

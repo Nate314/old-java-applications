@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.Writer;
+import java.util.List;
 import java.util.Random;
 
 /** Self-check for the ranges, games, You pick, the Magic cards and saved records. Run with java -ea. */
@@ -330,7 +331,7 @@ public class GameCheck {
 	private static void checkLiar() {
 		Liar liar = new Liar(30, 1);
 		check(liar.guess(0) == Liar.Read.OUT_OF_RANGE && liar.guess(101) == Liar.Read.OUT_OF_RANGE, "liar out of range");
-		check(liar.guess(50) == Liar.Read.LOWER && liar.left()[0] == 49 && liar.left()[1] == 50, "liar first answer true, one-lie numbers kept");
+		check(liar.guess(50) == Liar.Read.LOWER && liar.left()[0] == 49 && liar.left()[1] == 50 && liar.strikes() == 2 * 49 + 50, "liar first answer true, one-lie numbers kept");
 		check(liar.split(20)[0] == 19 + 29 && liar.split(20)[1] == 29 + 50 + 19, "liar split counts what each answer keeps");
 		check(liar.guess(20) == Liar.Read.LOWER && liar.isSure(10) && !liar.isSure(30) && liar.isPossible(30) && !liar.isPossible(60), "liar second answer lies");
 		check(liar.guess(20) == Liar.Read.RULED_OUT && liar.guess(60) == Liar.Read.RULED_OUT, "a guessed or twice-broken number is not counted");
@@ -347,9 +348,30 @@ public class GameCheck {
 				}
 				check(liar.isFound(), "liar best guess finds " + number + " lie at " + lieAt);
 				most = Math.max(most, liar.guesses().size());
+				for (int i = 0; i < liar.guesses().size(); i++) {
+					check(liar.coach(i) == Codebreak.Coach.SHARP, "liar best guess reads sharp");
+				}
 			}
 		}
 		check(most == Liar.PAR, "liar par is what the best guess needs at most: " + most);
+		// The coach over random games: no guess leaves more than it risked, each read follows, and my plan finds the same number from the same first guess.
+		Random random = new Random(655);
+		for (int game = 0; game < 300; game++) {
+			liar = new Liar(random);
+			while (!liar.isOver()) {
+				liar.guess(random.nextInt(Liar.MAX) + 1);
+			}
+			List<Integer> path = liar.path();
+			check(path.size() == liar.guesses().size() + 1 && path.get(0) == 2 * Liar.MAX && (path.get(path.size() - 1) == 0) == liar.isFound(), "liar path");
+			for (int i = 0; i < liar.guesses().size(); i++) {
+				int best = liar.bestBefore(i)[1], left = path.get(i + 1);
+				Codebreak.Coach read = liar.coach(i);
+				check(left <= liar.risked(i), "liar guess leaves no more than it risked");
+				check(read == (liar.risked(i) <= best ? Codebreak.Coach.SHARP : left <= best ? Codebreak.Coach.LUCKY : Codebreak.Coach.COSTLY), "liar read");
+			}
+			Liar plan = liar.bestPlay();
+			check(plan.isFound() && plan.number() == liar.number() && plan.guesses().get(0).equals(liar.guesses().get(0)), "liar plan finds it from the same first guess");
+		}
 	}
 
 	/** Codes' coach: the quick answer agrees with counting by hand, the best guess is the best, reads and the best play. */

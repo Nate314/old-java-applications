@@ -31,6 +31,10 @@ public final class Liar {
 	private final List<Integer> answers = new ArrayList<>();
 	/** How many answers each number breaks (index 1 to MAX). */
 	private final int[] broken = new int[MAX + 1];
+	/** For each guess: the best guess there was with the most it risked, the most this guess risked, and the strikes to go after. */
+	private final List<int[]> bests = new ArrayList<>();
+	private final List<Integer> risks = new ArrayList<>(), lefts = new ArrayList<>();
+	private Liar bestPlay;
 
 	public Liar(Random random) {
 		this(random.nextInt(MAX) + 1, random.nextInt(LIE_BY));
@@ -52,9 +56,13 @@ public final class Liar {
 		if (!isPossible(guess)) {
 			return Read.RULED_OUT;
 		}
+		int best = bestGuess();
+		bests.add(new int[] { best, risk(best) });
+		risks.add(risk(guess));
 		guesses.add(guess);
 		if (guess == number) {
 			answers.add(0);
+			lefts.add(0);
 			return Read.FOUND;
 		}
 		int truth = Integer.compare(number, guess);
@@ -63,6 +71,7 @@ public final class Liar {
 		for (int n = 1; n <= MAX; n++) {
 			broken[n] += Integer.compare(n, guess) == answer ? 0 : 1;
 		}
+		lefts.add(strikes());
 		return answer > 0 ? Read.HIGHER : Read.LOWER;
 	}
 
@@ -89,15 +98,29 @@ public final class Liar {
 
 	/** How many numbers each answer to {@code guess} would leave possible: lower ([0]) and higher ([1]). */
 	public int[] split(int guess) {
+		return split(guess, false);
+	}
+
+	/**
+	 * Each answer to {@code guess} (lower [0], higher [1]): the numbers it would leave possible, or with {@code strikes}
+	 * the strikes they would have to go, two for a number that fits every answer and one for one that breaks one.
+	 */
+	private int[] split(int guess, boolean strikes) {
 		int[] parts = new int[2];
 		for (int n = 1; n <= MAX; n++) {
 			if (n != guess && isPossible(n)) {
-				parts[n < guess ? 0 : 1]++;
-				// The other answer keeps it too, if it is still allowed one broken answer.
+				// The answer it agrees with keeps it as it is; the other keeps it with a strike more, if it had none.
+				parts[n < guess ? 0 : 1] += strikes ? 2 - broken[n] : 1;
 				parts[n < guess ? 1 : 0] += broken[n] == 0 ? 1 : 0;
 			}
 		}
 		return parts;
+	}
+
+	/** The strikes still to go: a number is out at its second broken answer, so two for each green number and one for each orange. */
+	public int strikes() {
+		int[] left = left();
+		return 2 * left[0] + left[1];
 	}
 
 	/**
@@ -132,6 +155,47 @@ public final class Liar {
 			}
 		}
 		return volume;
+	}
+
+	/** The most strikes to go {@code guess} could leave, over both answers (finding it leaves none). */
+	public int risk(int guess) {
+		int[] parts = split(guess, true);
+		return Math.max(parts[0], parts[1]);
+	}
+
+	/** Guess {@code i} (from 0) read against the best guess there was, by the most strikes to go each could leave. */
+	public Codebreak.Coach coach(int i) {
+		int best = bests.get(i)[1];
+		return risks.get(i) <= best ? Codebreak.Coach.SHARP : lefts.get(i) <= best ? Codebreak.Coach.LUCKY : Codebreak.Coach.COSTLY;
+	}
+
+	/** The best guess before guess {@code i} (from 0) and the most it risked. */
+	public int[] bestBefore(int i) {
+		return bests.get(i);
+	}
+
+	/** The most guess {@code i} (from 0) risked. */
+	public int risked(int i) {
+		return risks.get(i);
+	}
+
+	/** The strikes to go before the first guess and after each one, with 0 once it is found. */
+	public List<Integer> path() {
+		List<Integer> path = new ArrayList<>(lefts);
+		path.add(0, 2 * MAX);
+		return path;
+	}
+
+	/** The same number and the same lie, found from the same first guess by taking the best guess every time after it. */
+	public Liar bestPlay() {
+		if (bestPlay == null) {
+			bestPlay = new Liar(number, lieAt);
+			bestPlay.guess(guesses.get(0));
+			while (!bestPlay.isOver()) {
+				bestPlay.guess(bestPlay.bestGuess());
+			}
+		}
+		return bestPlay;
 	}
 
 	/** The index of the answer that was the lie, or -1 if the number was found before it. */
