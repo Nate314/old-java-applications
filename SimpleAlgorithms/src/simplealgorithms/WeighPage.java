@@ -133,7 +133,7 @@ class WeighPage extends Page {
 		int done = weighing.log.size();
 		int sure = Weighing.fewestSure(count);
 		if (weighing.sorted() && devil) {
-			status = "Sorted in " + done + " against the devil" + (done == sure ? ": as few as it allows." : "; " + sure + " always do.");
+			status = "Sorted in " + done + " against the devil" + (done == sure ? ": as few as it allows." : "; the best method never needs over " + sure + ".");
 		} else if (weighing.sorted()) {
 			status = "Sorted in " + done + (done == 1 ? " weighing." : " weighings.")
 					+ (peeked ? " (You peeked.)" : "") + (NARROW ? "" : " N: new boxes.");
