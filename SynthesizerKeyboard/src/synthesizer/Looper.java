@@ -54,10 +54,27 @@ public final class Looper {
       this.instrument = instrument;
       this.listener = listener;
       this.loop = Loop.load(file);
+      this.voice();
+      this.timer = new Timer(TICK_MILLIS, event -> this.tick());
+   }
+
+   /** Sets each layer's channel to its instrument. */
+   private void voice() {
       for (int layer = 0; layer < this.loop.layers().size(); layer++) {
          this.midi.setInstrument(FIRST_CHANNEL + layer, this.loop.layers().get(layer).program);
       }
-      this.timer = new Timer(TICK_MILLIS, event -> this.tick());
+   }
+
+   /** Replaces every layer with {@code layers} (a band, see Groove) and plays the loop from the top. */
+   public void replace(List<Loop.Layer> layers) {
+      this.stop();
+      this.loop.clear();
+      for (Loop.Layer layer : layers) {
+         this.loop.add(layer);
+      }
+      this.voice();
+      this.save();
+      this.togglePlay();
    }
 
    public Loop loop() {

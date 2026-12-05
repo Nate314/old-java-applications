@@ -73,17 +73,18 @@ public final class LessonBar extends JPanel {
    private static final Color CHORDS_ON = new Color(34, 52, 88);
    /** The looper, while it is on; null otherwise. */
    private Looper looper;
-   private static final int LOOP_CHIPS = 8;
+   private static final int LOOP_CHIPS = 9;
    /** The looper's buttons, by their index in loopChipAt. */
    public static final int LOOP_PLAY = 0;
    public static final int LOOP_RECORD = 1;
-   public static final int LOOP_SLOWER = 2;
-   public static final int LOOP_FASTER = 3;
-   public static final int LOOP_CLICK = 4;
-   public static final int LOOP_UNDO = 5;
-   public static final int LOOP_CLEAR = 6;
-   public static final int LOOP_SONGS = 7;
-   private static final String[] LOOP_KEYS = {"P", "Space", "-", "=", "K", "Bksp", "Del", "O"};
+   public static final int LOOP_BAND = 2;
+   public static final int LOOP_SLOWER = 3;
+   public static final int LOOP_FASTER = 4;
+   public static final int LOOP_CLICK = 5;
+   public static final int LOOP_UNDO = 6;
+   public static final int LOOP_CLEAR = 7;
+   public static final int LOOP_SONGS = 8;
+   private static final String[] LOOP_KEYS = {"P", "Space", "E", "-", "=", "K", "Bksp", "Del", "O"};
    /** How many buttons a lesson has at the right of the strip (see lessonChipAt). */
    private static final int LESSON_CHIPS = 4;
    /** An In time run (see Timing) under way or just over, or null; and the note on the keys (-1 in the count-in, the song's length once over). */
@@ -542,18 +543,21 @@ public final class LessonBar extends JPanel {
       int chipWidth = this.loopChipWidth();
       int chipHeight = HEIGHT - CHIP_TOP - MARGIN;
       Loop loop = this.looper.loop();
+      // The Band button names the groove the loop is, and dims once the loop holds layers of its own.
+      int groove = Groove.of(loop);
+      String band = groove >= 0 ? Groove.name(groove) : "Band";
       String[] labels = {
          this.looper.playing() ? "Stop" : "Play",
          this.looper.taking() ? "Cancel" : loop.full() ? "Full" : "Record",
-         "Slower", "Faster", loop.click() ? "Click on" : "Click off", "Undo", "Clear", "Songs"
+         band, "Slower", "Faster", loop.click() ? "Click on" : "Click off", "Undo", "Clear", "Songs"
       };
       // For a narrow window.
       String[] shorts = {
-         labels[0], this.looper.taking() ? "X" : loop.full() ? "Full" : "Rec", "Slow", "Fast", loop.click() ? "Click" : "Off", "Undo", "Clear", "Songs"
+         labels[0], this.looper.taking() ? "X" : loop.full() ? "Full" : "Rec", band, "Slow", "Fast", loop.click() ? "Click" : "Off", "Undo", "Clear", "Songs"
       };
       for (int chip = 0; chip < LOOP_CHIPS; chip++) {
          int x = MARGIN + chip * chipWidth;
-         boolean lit = chip == LOOP_RECORD && this.looper.taking() || chip == LOOP_PLAY && this.looper.playing();
+         boolean lit = chip == LOOP_RECORD && this.looper.taking() || chip == LOOP_PLAY && this.looper.playing() || chip == LOOP_BAND && groove >= 0;
          String label = labels[chip];
          if (g.getFontMetrics(chipFont(chipWidth)).stringWidth(label) > chipWidth - 8) {
             label = shorts[chip];
@@ -563,7 +567,7 @@ public final class LessonBar extends JPanel {
             key = LOOP_KEYS[chip];
          }
          paintChip(g, x, chipWidth, chipHeight, lit ? (chip == LOOP_RECORD ? RECORD : PLAYED) : CHIP, label,
-            chip == LOOP_RECORD && !lit && !loop.full() ? RECORD : TEXT, key, lit ? TEXT : SOFT);
+            chip == LOOP_RECORD && !lit && !loop.full() ? RECORD : chip == LOOP_BAND && !lit && !loop.layers().isEmpty() ? SOFT : TEXT, key, lit ? TEXT : SOFT);
       }
    }
 
