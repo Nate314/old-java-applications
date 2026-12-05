@@ -255,7 +255,9 @@ final class WorldView implements Tab {
 
    /** Beside the dial: here's time and date, and how far from now it is. */
    private void paintInfo(Graphics2D g, Rectangle box, long t, long now) {
-      int line = box.height / 7;
+      // No taller than the box is wide, centered: a tall narrow box (many rows on a 400 px page) drew a huge "Here".
+      int line = Math.min(box.height, box.width) / 7;
+      box = new Rectangle(box.x, box.y + (box.height - 7 * line) / 2, box.width, 7 * line);
       g.setColor(Ui.FAINT);
       Ui.line(g, "Here", Ui.LABELS, new Rectangle(box.x, box.y + line / 2, box.width, line * 8 / 10));
       g.setColor(Ui.INK);

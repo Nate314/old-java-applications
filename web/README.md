@@ -613,7 +613,7 @@ Plug a game controller into the computer (or pair it with the phone), press any 
 | RubiksCube2D | Point at a square and press A to pick it, then the D-pad turns it (W A S D). B: Undo (Z), X: Teach me (T), Y: Retry (R), Start: Next level (N) |
 | MusicTheoryExpert | Point and A to answer. B: play / next (Space), D-pad up / down: previous / next drill, X: Restart (R), Y: Next drill (N) |
 | NumberGuess | D-pad up / down: higher / lower in You pick, yes / no in Magic, B: Enter, X: How it works (Magic) |
-| Clock | B: Start / pause (Space), X: Reset (R), Y: Lap (L), D-pad up / down: a minute more / less on the timer, D-pad left / right: an hour earlier / later on the World tab |
+| Clock | B: Start / pause (Space), X: Reset (R), Y: Lap (L; Send on the World tab), D-pad up / down: a minute more / less on the timer, D-pad left / right: an hour earlier / later on the World tab |
 | StockChecker | D-pad up / down: pick a stock, X: Buy 1 (B), Y: Sell 1 (S), B: Pause (Space), Start: Race (R) |
 | GroupCreator | X: New round (N), Y: Reshuffle (R), B: New round, or Spin on the wheel (Space), Start: Pick someone / back to Groups (P) |
 | SimpleAlgorithms | B: Play / pause (Space), D-pad right: one move (one step on the Sorting race), X: Reset (R; races the same numbers again), Y: Speed (F) |
