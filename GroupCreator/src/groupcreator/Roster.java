@@ -26,13 +26,15 @@ import java.util.List;
  * apart=Alice,Bob
  * round=Alice,Carol|Bob,Dave
  * again=1
+ * points=3,0,2
  * </pre>
  *
  * with one {@code round=} line per round, oldest first, its groups separated by {@code |}, and a {@code picked=} line
  * (the names the wheel has picked this time around, oldest first) once the wheel has picked someone, an {@code away=}
  * line for the names marked away in the roll call, one {@code apart=} line per keep-apart rule, and {@code roles=off} when
  * the cards hide the roles, {@code work=} for a work time other than 10 minutes, and {@code again=} when the newest
- * round is an earlier round's groups dealt again by Use again (the number of that round; older builds skip the line).
+ * round is an earlier round's groups dealt again by Use again (the number of that round; older builds skip the line),
+ * and {@code points=} for the newest round's team points, in group order.
  */
 public final class Roster {
    static final String EXAMPLE = "Alice,Bob,Carol,Dave,Erin,Frank,Grace,Heidi,Ivan,Judy,Mallory,Niaj";
@@ -47,6 +49,8 @@ public final class Roster {
    final PartnerHistory history = new PartnerHistory();
    final PickBag picks = new PickBag();
    final ClassRules rules = new ClassRules();
+   /** The newest round's team points ({@code points=}, older builds skip the line). */
+   final TeamPoints points = new TeamPoints();
    /** The round whose groups the newest round dealt again (Use again), or 0. */
    int again;
 
@@ -85,6 +89,8 @@ public final class Roster {
                } catch (NumberFormatException e) {
                   // A bad number: the newest round is read as a plain one.
                }
+            } else if (key.equals("points")) {
+               roster.points.load(value);
             } else if (key.equals("picked")) {
                roster.picks.load(value);
             } else if (key.equals("away")) {
@@ -109,6 +115,9 @@ public final class Roster {
       }
       if (roster.again < 1 || roster.again >= roster.history.size()) {
          roster.again = 0;
+      }
+      if (roster.history.isEmpty()) {
+         roster.points.clear();   // points belong to the newest round
       }
       return roster;
    }
@@ -165,6 +174,9 @@ public final class Roster {
       }
       if (again > 0) {
          text.append("again=").append(again).append('\n');
+      }
+      if (!points.isEmpty()) {
+         text.append("points=").append(points.text()).append('\n');
       }
       return text.toString();
    }
