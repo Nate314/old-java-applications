@@ -67,6 +67,19 @@ public enum Drill {
 		Question build(int answer, int root) {
 			return tune(new Random(root), root);
 		}
+	},
+	/** Three chords after the home chord, named in order with the answers of Chords in a key. */
+	PROGRESSIONS("Progressions", "Name the next three chords.", 900, "I", "ii", "IV", "V", "vi") {
+		@Override
+		Question ask(Random random) {
+			return progression(random, 60 + random.nextInt(12));
+		}
+
+		/** An answer heard to compare is that chord after the home chord, as Chords in a key plays it. */
+		@Override
+		Question build(int answer, int root) {
+			return CHORDS_IN_KEY.build(answer, root);
+		}
 	};
 
 	/** Third and fifth above the root of a major, minor, diminished and augmented triad, in half steps. */
@@ -170,16 +183,50 @@ public enum Drill {
 		return new Question(0, root, steps);
 	}
 
+	/** Chords after the home chord in a Progressions question. */
+	static final int PROGRESSION_CHORDS = 3;
+
+	/**
+	 * The key's home chord, then {@link #PROGRESSION_CHORDS} chords of the key (I, ii, IV, V or vi in root position),
+	 * each one different from the chord before it. Answer 0 is right; {@code chords} holds each chord's answer.
+	 */
+	static Question progression(Random random, int root) {
+		int[] scale = Notes.getScale(keyName(root), MusicalTerms.MAJOR);
+		int[] chords = new int[PROGRESSION_CHORDS];
+		int[][] steps = new int[PROGRESSION_CHORDS + 1][];
+		steps[0] = Notes.getTriadByRomanNumeral(scale, 1);
+		int last = 0;
+		for (int i = 0; i < PROGRESSION_CHORDS; i++) {
+			// One of the four chords that are not the last one, so every change is heard.
+			int chord = (last + 1 + random.nextInt(DEGREES.length - 1)) % DEGREES.length;
+			chords[i] = chord;
+			steps[i + 1] = Notes.getTriadByRomanNumeral(scale, DEGREES[chord]);
+			last = chord;
+		}
+		return new Question(0, root, steps, chords);
+	}
+
 	/** What a question plays (steps of notes sounding together) and the index of the right choice. */
 	public static final class Question {
 		private final int answer;
 		private final int root;
 		private final int[][] steps;
+		private final int[] chords;
 
 		Question(int answer, int root, int[][] steps) {
+			this(answer, root, steps, new int[0]);
+		}
+
+		Question(int answer, int root, int[][] steps, int[] chords) {
 			this.answer = answer;
 			this.root = root;
 			this.steps = steps;
+			this.chords = chords;
+		}
+
+		/** Progressions: the answer that names each chord after the home chord, in order (none on other drills). */
+		public int[] chords() {
+			return chords;
 		}
 
 		public int answer() {

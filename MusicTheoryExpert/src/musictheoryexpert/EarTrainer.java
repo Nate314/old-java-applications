@@ -38,6 +38,8 @@ public final class EarTrainer extends JPanel {
 	private static final int RIGHT_PAUSE_MILLIS = 1000;
 	/** The gap between the right answer and yours after a wrong answer. */
 	private static final int COMPARE_GAP_MILLIS = 450;
+	/** The drill list's rows on a wide tab, eight of them under the header. */
+	private static final int ROW_PITCH = 54;
 	private final DrillRecords records;
 	private final StepPlayer player;
 	private final Random random = new Random();
@@ -45,8 +47,9 @@ public final class EarTrainer extends JPanel {
 	/** False until the round's first question is played. */
 	private boolean started;
 	private int chosen = -1;
-	/** The answer whose sound is playing after a wrong answer, or -1. */
+	/** The answer whose sound is playing after a wrong answer, -1, or REPLAY while a progression plays again. */
 	private int hearing = -1;
+	private static final int REPLAY = -2;
 	private int[] sounding;
 	private Timer pause;
 	private boolean newBest;
@@ -156,24 +159,60 @@ public final class EarTrainer extends JPanel {
 		if (!started || round.answered() || choice < 0 || choice >= (echo() ? 2 : round.drill().choiceCount())) {
 			return;
 		}
+		if (chain()) {
+			pickChord(choice);
+			return;
+		}
+		settle(choice);
+	}
+
+	/**
+	 * Progressions: the chord picked sounds, and it must be the next chord of the progression. A wrong one answers
+	 * the question wrong; the last right one answers it right.
+	 */
+	private void pickChord(int choice) {
+		notice = "";
+		player.play(new int[][] { round.drill().as(round.question(), choice).steps()[1] }, 0);
+		if (choice != expected()) {
+			missed = choice;
+			settle(1);
+		} else {
+			played.add(choice);
+			if (played.size() == Drill.PROGRESSION_CHORDS) {
+				settle(0);
+			}
+		}
+		repaint();
+	}
+
+	/** Answers the question with {@code choice} (Play it back and Progressions: 0 right, 1 wrong). */
+	private void settle(int choice) {
 		chosen = choice;
 		notice = "";
 		boolean right = round.answer(choice);
 		if (round.isOver()) {
 			finish();
 		} else if (right) {
-			if (!echo()) {
+			// Play it back and Progressions let the last note or chord played ring.
+			if (!echo() && !chain()) {
 				player.stop();
 			}
 			pause = new Timer(RIGHT_PAUSE_MILLIS, event -> nextQuestion());
 			pause.setRepeats(false);
 			pause.start();
-		} else if (echo()) {
-			// The wrong note rings a moment, then the tune plays again with its notes lit.
+		} else if (echo() || chain()) {
+			// The wrong note or chord rings a moment, then the question plays again with its notes lit (and, after a
+			// wrong chord, that chord after the home chord, to compare).
+			int yours = wrongChoice();
 			pause = new Timer(COMPARE_GAP_MILLIS + 250, event -> {
-				hearing = 0;
+				hearing = chain() ? REPLAY : rightChoice();
 				player.play(round.question().steps(), round.drill().stepMillis(), () -> {
 					hearing = -1;
+					if (chain()) {
+						pause = new Timer(COMPARE_GAP_MILLIS, then -> hear(yours));
+						pause.setRepeats(false);
+						pause.start();
+					}
 					repaint();
 				});
 			});
@@ -182,7 +221,7 @@ public final class EarTrainer extends JPanel {
 		} else {
 			// Hear it again with its notes lit, then yours from the same note, so the difference can be heard.
 			int yours = choice;
-			hearing = round.question().answer();
+			hearing = rightChoice();
 			player.play(round.question().steps(), round.drill().stepMillis(), () -> {
 				hearing = -1;
 				pause = new Timer(COMPARE_GAP_MILLIS, event -> hear(yours));
@@ -199,6 +238,26 @@ public final class EarTrainer extends JPanel {
 		return round.drill() == Drill.ECHO;
 	}
 
+	/** True on the Progressions drill, where the answers name three chords in a row. */
+	private boolean chain() {
+		return round.drill() == Drill.PROGRESSIONS;
+	}
+
+	/** Progressions: the answer for the chord the progression waits for next (or the one missed). */
+	private int expected() {
+		return round.question().chords()[played.size()];
+	}
+
+	/** The answer to show as right: on Progressions the chord missed, if one was, else none. */
+	private int rightChoice() {
+		return chain() ? (missed >= 0 ? expected() : -1) : round.question().answer();
+	}
+
+	/** The answer to show as yours and wrong: on Progressions the chord picked wrong. */
+	private int wrongChoice() {
+		return chain() ? missed : chosen;
+	}
+
 	/**
 	 * Play it back: a key sounds, and while a tune waits for its answer it must be the tune's next note. A wrong
 	 * note answers the question wrong; the last right one answers it right. Before and after, the keys just play.
@@ -209,11 +268,11 @@ public final class EarTrainer extends JPanel {
 		if (started && !round.answered()) {
 			if (note != round.question().steps()[played.size() + 1][0]) {
 				missed = note;
-				answer(1);
+				settle(1);
 			} else {
 				played.add(note);
 				if (played.size() == Drill.TUNE_NOTES) {
-					answer(0);
+					settle(0);
 				}
 			}
 		}
@@ -387,7 +446,7 @@ public final class EarTrainer extends JPanel {
 		int pitch = Math.min(58, (getHeight() - 10) / drills);
 		for (int i = 0; i < drills; i++) {
 			drillRows.add(narrow() ? new Rectangle(14 + i * (chip + 6), 60, chip, 46)
-					: low ? new Rectangle(12, 8 + i * pitch, mainX() - 24, pitch - 6) : new Rectangle(14, 66 + i * 58, mainX() - 32, 50));
+					: low ? new Rectangle(12, 8 + i * pitch, mainX() - 24, pitch - 6) : new Rectangle(14, 66 + i * ROW_PITCH, mainX() - 32, ROW_PITCH - 6));
 		}
 		int x = mainX(), dy = dy();
 		int mainWidth = Math.max(200, width - x - (narrow() ? 14 : 18));
@@ -541,26 +600,26 @@ public final class EarTrainer extends JPanel {
 			}
 			g.setColor(open ? (selected ? GOLD : SOFT) : DIM);
 			g.setFont(new Font("SansSerif", Font.BOLD, 13));
-			g.drawString(String.valueOf(i + 1), row.x + 12, row.y + 30);
+			g.drawString(String.valueOf(i + 1), row.x + 12, at(row, 30));
 			g.setColor(open ? TEXT : DIM);
 			g.setFont(new Font("SansSerif", Font.BOLD, 14));
-			g.drawString(drills[i].title(), row.x + 32, row.y + 22);
+			g.drawString(drills[i].title(), row.x + 32, at(row, 22));
 			if (open) {
 				int stars = records.stars(drills[i]);
 				for (int s = 0; s < 3; s++) {
-					paintStar(g, row.x + 40 + s * 18, row.y + 36, 7, s < stars ? GOLD : DIM);
+					paintStar(g, row.x + 40 + s * 18, at(row, 36), 7, s < stars ? GOLD : DIM);
 				}
 				int best = records.score(drills[i]);
 				if (best >= 0) {
 					g.setColor(SOFT);
 					g.setFont(new Font("SansSerif", Font.PLAIN, 12));
-					g.drawString("best " + best + "/" + Round.QUESTIONS, row.x + 98, row.y + 41);
+					g.drawString("best " + best + "/" + Round.QUESTIONS, row.x + 98, at(row, 41));
 				}
 			} else {
-				paintLock(g, row.x + 32, row.y + 29);
+				paintLock(g, row.x + 32, at(row, 29));
 				g.setColor(DIM);
 				g.setFont(new Font("SansSerif", Font.PLAIN, 12));
-				g.drawString("star on " + (i) + " opens it", row.x + 48, row.y + 41);
+				g.drawString("star on " + (i) + " opens it", row.x + 48, at(row, 41));
 			}
 		}
 		if (narrow() || low()) {
@@ -568,9 +627,14 @@ public final class EarTrainer extends JPanel {
 		}
 		g.setColor(SOFT);
 		g.setFont(new Font("SansSerif", Font.PLAIN, 12));
-		int y = 66 + drills.length * 58 + 12;
+		int y = 66 + drills.length * ROW_PITCH + 12;
 		g.drawString("Up / Down: drill   R: restart", 16, y);
 		g.drawString("Space: play   1-9: answer", 16, y + 18);
+	}
+
+	/** {@code offset} px down a drill row 48 px tall, closer together in a lower row (a phone on its side). */
+	private static int at(Rectangle row, int offset) {
+		return row.y + offset * Math.min(48, row.height) / 48;
 	}
 
 	/** A narrow tab's drill: its number and best stars, or a lock. */
@@ -637,9 +701,9 @@ public final class EarTrainer extends JPanel {
 		for (int i = 0; i < choiceBoxes.size(); i++) {
 			Rectangle box = choiceBoxes.get(i);
 			Color fill = CARD;
-			if (answered && i == round.question().answer()) {
+			if (answered && i == rightChoice()) {
 				fill = RIGHT;
-			} else if (answered && i == chosen) {
+			} else if (answered && i == wrongChoice()) {
 				fill = WRONG;
 			} else if ((started && !answered || comparing) && box == hover) {
 				fill = CARD_HOVER;
@@ -687,6 +751,12 @@ public final class EarTrainer extends JPanel {
 			line = lines[0];
 			detail = lines[1];
 			color = !round.answered() ? SOFT : missed < 0 ? RIGHT : WRONG;
+		} else if (chain()) {
+			// The chord chips take the first line; what to do, or how it went, the second.
+			paintChain(g, x, y - 18);
+			line = "";
+			detail = chainFeedback();
+			color = !round.answered() ? SOFT : missed < 0 ? RIGHT : WRONG;
 		} else if (!started) {
 			line = "Listen, then pick the answer. Ten questions: 6 right wins a star.";
 		} else if (!round.answered()) {
@@ -704,13 +774,17 @@ public final class EarTrainer extends JPanel {
 			compare = "Try it on the keys, then Space: next question.";
 		} else if (comparing() && notice.isEmpty()) {
 			Drill drill = round.drill();
-			if (hearing < 0) {
-				compare = "Pick any answer to hear it from the same note.";
-			} else if (hearing == question.answer()) {
+			String from = chain() ? "after the home chord" : "from the same note";
+			if (hearing == REPLAY) {
+				compare = "Hearing the progression again";
+				compareColor = RIGHT;
+			} else if (hearing < 0) {
+				compare = "Pick any answer to hear it " + from + ".";
+			} else if (hearing == rightChoice()) {
 				compare = "Hearing the right one: " + drill.choice(hearing);
 				compareColor = RIGHT;
-			} else if (hearing == chosen) {
-				compare = "Now yours, from the same note: " + drill.choice(hearing);
+			} else if (hearing == wrongChoice()) {
+				compare = "Now yours, " + from + ": " + drill.choice(hearing);
 				compareColor = WRONG;
 			} else {
 				compare = "Hearing " + drill.choice(hearing) + ": " + noteNames(drill.as(question, hearing).steps());
@@ -721,7 +795,7 @@ public final class EarTrainer extends JPanel {
 		g.setFont(Look.fitFont(g, line, Font.BOLD, 16, getWidth() - x - 18));
 		g.drawString(line, x, y);
 		if (!detail.isEmpty()) {
-			g.setColor(SOFT);
+			g.setColor(chain() && notice.isEmpty() ? color : SOFT);
 			g.setFont(Look.fitFont(g, detail, Font.PLAIN, 14, getWidth() - x - 18));
 			g.drawString(detail, x, y + lineHeight);
 		}
@@ -730,6 +804,46 @@ public final class EarTrainer extends JPanel {
 			g.setFont(Look.fitFont(g, compare, Font.BOLD, 14, getWidth() - x - 18));
 			g.drawString(compare, x, y + 2 * lineHeight);
 		}
+	}
+
+	/** Progressions: the home chord and a chip per chord after it, filled in as each is named, the wrong one red. */
+	private void paintChain(Graphics2D g, int x, int top) {
+		Drill drill = round.drill();
+		int width = narrow() ? 52 : 60, height = 26, gap = 8;
+		for (int i = 0; i <= Drill.PROGRESSION_CHORDS; i++) {
+			int bx = x + i * (width + gap), slot = i - 1;
+			boolean right = slot >= 0 && slot < played.size();
+			boolean wrong = slot >= 0 && slot == played.size() && missed >= 0;
+			g.setColor(i == 0 ? SELECTED : right ? RIGHT : wrong ? WRONG : CARD);
+			g.fillRoundRect(bx, top, width, height, 10, 10);
+			// Once answered, the chords not reached show what they were.
+			String label = i == 0 ? "I" : right ? drill.choice(played.get(slot)) : wrong ? drill.choice(missed)
+					: round.answered() ? drill.choice(round.question().chords()[slot]) : "?";
+			g.setColor(i == 0 || right || wrong ? TEXT : round.answered() ? SOFT : DIM);
+			g.setFont(new Font("SansSerif", Font.BOLD, 15));
+			g.drawString(label, bx + (width - g.getFontMetrics().stringWidth(label)) / 2, top + 19);
+		}
+	}
+
+	/** Progressions' line under the chips: what to do, or how it went and the whole progression. */
+	private String chainFeedback() {
+		Drill drill = round.drill();
+		int[] chords = round.question().chords();
+		StringBuilder all = new StringBuilder("I");
+		for (int chord : chords) {
+			all.append(' ').append(drill.choice(chord));
+		}
+		if (!started) {
+			return "Listen, then name them in order. 6 right of 10 wins a star.";
+		}
+		if (!round.answered()) {
+			return "Chord " + (played.size() + 1) + " of " + Drill.PROGRESSION_CHORDS + ": pick its numeral.";
+		}
+		if (missed < 0) {
+			return "Right: " + all + ".";
+		}
+		return "Chord " + (played.size() + 1) + " was " + drill.choice(expected()) + ", not " + drill.choice(missed)
+				+ ". It was " + all + ".";
 	}
 
 	/** Play it back's two lines under the tune: what to do, or how it went and the tune's notes. */
@@ -833,7 +947,7 @@ public final class EarTrainer extends JPanel {
 		// Keys played before the round starts light up as they sound; once it has, only an answered tune's do.
 		if ((reveal || echo() && !started) && sounding != null) {
 			// Yours sounds red and any other answer blue, over the right answer's notes, so the difference shows.
-			Color lit = hearing < 0 || hearing == round.question().answer() ? GOLD : hearing == chosen ? WRONG : BLUE;
+			Color lit = hearing < 0 || hearing == rightChoice() ? GOLD : hearing == wrongChoice() ? WRONG : BLUE;
 			for (int note : sounding) {
 				colors[clamp(note)] = lit;
 				names[clamp(note)] = sharpName(clamp(note));
