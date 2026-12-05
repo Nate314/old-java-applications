@@ -46,11 +46,15 @@ final class FocusView implements Tab {
    public void paint(Graphics2D g, Rectangle area, long now) {
       Focus focus = this.focus();
       int gap = Math.max(4, area.height / 50);
-      int buttonHeight = clamp(area.height / 9, 24, 44);
-      int chartHeight = clamp(area.height / 4, 50, 120);
-      Rectangle buttonRow = new Rectangle(area.x, area.y + area.height - buttonHeight, area.width, buttonHeight);
-      Rectangle chart = new Rectangle(area.x, buttonRow.y - gap - chartHeight, area.width, chartHeight);
-      Rectangle ringBox = new Rectangle(area.x, area.y, area.width, chart.y - gap * 2 - area.y);
+      Rectangle[] beside = Ui.beside(area, gap * 3);
+      int buttonHeight = beside != null ? clamp(area.height / 6, 24, 52) : clamp(area.height / 9, 24, 44);
+      int chartHeight = beside != null ? clamp(area.height / 2, 50, 160) : clamp(area.height / 4, 50, 120);
+      // Beside the dial the week and the buttons stand in the middle of the column.
+      int stack = chartHeight + gap + buttonHeight;
+      Rectangle column = beside == null ? area : new Rectangle(beside[1].x, area.y + (area.height - stack) / 2, beside[1].width, stack);
+      Rectangle buttonRow = new Rectangle(column.x, column.y + column.height - buttonHeight, column.width, buttonHeight);
+      Rectangle chart = new Rectangle(column.x, buttonRow.y - gap - chartHeight, column.width, chartHeight);
+      Rectangle ringBox = beside != null ? beside[0] : new Rectangle(area.x, area.y, area.width, chart.y - gap * 2 - area.y);
 
       this.paintRing(g, ringBox, now);
       this.paintWeek(g, chart, now);

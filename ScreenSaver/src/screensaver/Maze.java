@@ -1,5 +1,6 @@
 package screensaver;
 
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -62,6 +63,7 @@ class Maze implements Saver {
    private double travelled;
    int steps;
    private double mapLeft;
+   private int solved;
    private double time;
    private int width;
    private int height;
@@ -69,6 +71,12 @@ class Maze implements Saver {
    private double[] depth = new double[0];
    /** Play (T): held down, the walker hurries, three times as fast. */
    private boolean hurry;
+   /** Play (T): the third of the screen the pointer is in or was last in (0 left, 1 middle, 2 right), leading the walker; -1 unled. */
+   private int lead = -1;
+   /** This maze's walk was led by the pointer at a turn, so the map compares it with the left wall's. */
+   boolean led;
+   /** The steps keeping a hand on the left wall takes through this maze. */
+   int leftSteps;
 
    @Override
    public String name() {
@@ -81,6 +89,7 @@ class Maze implements Saver {
       this.height = height;
       this.random = random;
       this.hurry = false;
+      this.lead = -1;
       this.build();
    }
 
@@ -123,6 +132,35 @@ class Maze implements Saver {
       this.mustForward = false;
       this.steps = 0;
       this.mapLeft = 0;
+      this.led = false;
+      this.leftSteps = this.leftHandSteps();
+   }
+
+   /** The walk unled, step by step without the animation: the same rule as nextAction with no pointer. */
+   private int leftHandSteps() {
+      int x = 1;
+      int y = 1;
+      int d = this.dir;
+      int n = 0;
+      boolean must = false;
+      while (x != SIZE - 2 || y != SIZE - 2) {
+         int to = this.choose(x, y, d, must, 0);
+         if (to == d) {
+            x += DX[d];
+            y += DY[d];
+            n++;
+            must = false;
+         } else {
+            d = to;
+            must = this.openAt(x + DX[d], y + DY[d]);
+         }
+      }
+      return n;
+   }
+
+   /** Play (T): 0 the pointer leads by the left third (or does not lead: the left wall all the same), 1 the middle, 2 the right third. */
+   private int lean() {
+      return Math.max(0, this.lead);
    }
 
    /** A breadth-first search from the start, then back from the goal along where each block was reached from. */
@@ -174,18 +212,37 @@ class Maze implements Saver {
       return this.openAt(this.bx + DX[d], this.by + DY[d]);
    }
 
-   /** The left-hand rule: turn left where it opens, else go on, else turn right. In a maze with one way through, it always arrives. */
+   /** The walker's next move, by choose: on (its own direction) or a turn to the side it returns. */
    private void nextAction() {
-      int left = (this.dir + 3) % 4;
-      if (!this.mustForward && this.canGo(left)) {
-         this.startTurn(2, left);
-      } else if (this.canGo(this.dir)) {
+      int to = this.choose(this.bx, this.by, this.dir, this.mustForward, this.lean());
+      this.led |= to != this.choose(this.bx, this.by, this.dir, this.mustForward, 0);
+      if (to == this.dir) {
          this.action = 1;
          this.actionLeft = MOVE_MILLIS;
          this.mustForward = false;
       } else {
-         this.startTurn(3, (this.dir + 1) % 4);
+         this.startTurn(to == (this.dir + 3) % 4 ? 2 : 3, to);
       }
+   }
+
+   /**
+    * The left-hand rule (lean 0): turn left where it opens, else go on, else turn right. In a maze with one way
+    * through, it always arrives. Led in play (T), the pointer's third of the screen picks: the right wall (lean 2, the
+    * same rule mirrored, which always arrives too) or straight on where it can, taking a bend where it cannot (lean 1).
+    * Returns d to go on, or the side to turn to. mustForward: it has just turned into an opening, so walks into it.
+    */
+   private int choose(int x, int y, int d, boolean mustForward, int lean) {
+      int left = (d + 3) % 4;
+      int right = (d + 1) % 4;
+      int hand = lean == 2 ? right : left;
+      if (!mustForward && lean != 1 && this.openAt(x + DX[hand], y + DY[hand])) {
+         return hand;
+      } else if (this.openAt(x + DX[d], y + DY[d])) {
+         return d;
+      } else if (lean == 1 && this.openAt(x + DX[hand], y + DY[hand])) {
+         return hand;
+      }
+      return hand == left ? right : left;
    }
 
    private void startTurn(int kind, int to) {
@@ -193,12 +250,20 @@ class Maze implements Saver {
       this.actionLeft = TURN_MILLIS;
       this.angleFrom = this.angle;
       this.dir = to;
-      this.mustForward = kind == 2;
+      // Turned into an opening, it walks into it before turning again; turned to a wall (a dead end), it turns on.
+      this.mustForward = this.canGo(to);
    }
 
    @Override
    public void touch(Point at, boolean down) {
       this.hurry = at != null && down;
+      this.lead = at == null ? -1 : Math.max(0, Math.min(2, at.x * 3 / Math.max(1, this.width)));
+   }
+
+   /** A finger lifted (or the mouse left): it stops hurrying but keeps going the way it was led. */
+   @Override
+   public void pointerLeft() {
+      this.hurry = false;
    }
 
    @Override
@@ -218,6 +283,7 @@ class Maze implements Saver {
          if (this.action == 0) {
             if (this.atGoal()) {
                this.mapLeft = MAP_MILLIS;
+               this.solved++;
                Music.chord(Music.MAZE, 0.6, 0.85);
                continue;
             }
@@ -266,9 +332,7 @@ class Maze implements Saver {
       // Calm (less motion asked for): a corridor rushing past is the hardest thing to watch, so look down on the walk instead.
       if (Main.calm()) {
          this.paintAbove(g, w, h);
-         if (this.mapLeft > 0) {
-            this.paintMap(g, w, h);
-         }
+         this.paintLead(g, w, h);
          return;
       }
       double horizon = h / 2.0 + Math.sin(this.travelled * Math.PI * 2) * h * 0.006;
@@ -316,6 +380,36 @@ class Maze implements Saver {
          this.paintWall(g, c * colW, colW, horizon, proj / dist, along, side, shade(dist), side == 0 ? mx : my);
       }
       this.paintOrb(g, w, horizon, proj, dirX, dirY, planeX, planeY, colW);
+      this.paintLead(g, w, h);
+   }
+
+   /**
+    * Play (T), once the pointer leads: three arrows low in the middle, left, on and right, the one for the
+    * pointer's third lit, so the screen shows how it is split and where the walker will go. Then the map at the end.
+    */
+   private void paintLead(Graphics2D g, int w, int h) {
+      if (this.lead >= 0 && this.mapLeft <= 0) {
+         int s = Math.max(10, Math.min(w, h) / 16);
+         int lean = this.lean();
+         for (int i = 0; i < 3; i++) {
+            int cx = w / 2 + (i - 1) * s * 2;
+            int cy = h - s * 3;
+            // A chevron pointing left, up or right: one arm's end, the tip, the other arm's end.
+            double a = Math.PI * (1 + i / 2.0);
+            int[] xs = new int[3];
+            int[] ys = new int[3];
+            for (int k = 0; k < 3; k++) {
+               double t = a + (k - 1) * 2.4;
+               xs[k] = cx + (int)Math.round(Math.cos(t) * s * (k == 1 ? 0.5 : 0.7));
+               ys[k] = cy + (int)Math.round(Math.sin(t) * s * (k == 1 ? 0.5 : 0.7));
+            }
+            g.setStroke(new BasicStroke(Math.max(3, s / 4f), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.setColor(i == lean ? new Color(255, 214, 110, 235) : new Color(255, 236, 200, 70));
+            g.drawLine(xs[0], ys[0], xs[1], ys[1]);
+            g.drawLine(xs[1], ys[1], xs[2], ys[2]);
+         }
+         g.setStroke(new BasicStroke(1));
+      }
       if (this.mapLeft > 0) {
          this.paintMap(g, w, h);
       }
@@ -429,6 +523,22 @@ class Maze implements Saver {
       g.fillOval(wx - cell / 4, wy - cell / 4, cell / 2, cell / 2);
    }
 
+   @Override
+   public int count() {
+      return this.solved;
+   }
+
+   @Override
+   public String tally(int n) {
+      return Saver.of(n, "maze") + " solved";
+   }
+
+   /** The map's heading: the steps taken, and if the pointer led the walk, the steps the left wall takes to compare. */
+   String mapLine() {
+      return this.led ? "You led it through in " + this.steps + " steps, the left wall takes " + this.leftSteps
+         : "Through in " + this.steps + " steps";
+   }
+
    /** The maze from above, with the way the walker went, fading in over the last view. */
    private void paintMap(Graphics2D g, int w, int h) {
       double shown = MAP_MILLIS - this.mapLeft;
@@ -447,7 +557,7 @@ class Maze implements Saver {
             g.fillRect(left + x * cell, top + y * cell, cell, cell);
          }
       }
-      String line = "Through in " + this.steps + " steps";
+      String line = this.mapLine();
       int size = Math.max(12, Math.min(28, cell));
       g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, size));
       FontMetrics metrics = g.getFontMetrics();

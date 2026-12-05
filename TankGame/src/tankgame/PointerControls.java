@@ -65,6 +65,14 @@ public class PointerControls implements Controls
         }
     }
 
+    /** Drops a hold or a tap still under way, so it neither turns nor fires later (the loser's pick reads the keys). */
+    public void forget()
+    {
+        held = false;
+        target = null;
+        aim = null;
+    }
+
     /** A tap that starts a match: fire() reads it once. */
     public void tapToStart()
     {
@@ -126,7 +134,7 @@ public class PointerControls implements Controls
         return keys.right() || turn() > Tank.SPEED / 2.0;
     }
 
-    /** Also the pointer's clock: the battle reads fire once every tick, in every phase but between rounds. */
+    /** Also the pointer's clock: the battle reads red's fire once every tick in nearly every phase. */
     @Override
     public boolean fire()
     {

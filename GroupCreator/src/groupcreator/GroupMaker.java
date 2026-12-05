@@ -156,6 +156,11 @@ public final class GroupMaker {
 
    /** The same lines, with each member's role after their name ("Alice (Leader), Bob (Scribe)") when roles is set. */
    public static List<String> describe(List<List<String>> groups, boolean roles) {
+      return describe(groups, roles, new Topics());
+   }
+
+   /** The same lines, with each group's topic after its number ("Group 1 (Rivers) --- ...") when it has one. */
+   static List<String> describe(List<List<String>> groups, boolean roles, Topics topics) {
       List<String> lines = new ArrayList<>();
       for (int i = 0; i < groups.size(); i++) {
          List<String> group = groups.get(i);
@@ -164,7 +169,8 @@ public final class GroupMaker {
             int role = roles ? Roles.of(k, group.size()) : -1;
             names.add(role < 0 ? group.get(k) : group.get(k) + " (" + Roles.NAMES[role] + ")");
          }
-         lines.add("Group " + (i + 1) + " --- " + String.join(", ", names));
+         String topic = topics.of(i);
+         lines.add("Group " + (i + 1) + (topic == null ? "" : " (" + topic + ")") + " --- " + String.join(", ", names));
       }
       return lines;
    }

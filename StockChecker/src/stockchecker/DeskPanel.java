@@ -35,8 +35,13 @@ final class DeskPanel extends JPanel {
    private static final Color WARN = new Color(255, 200, 70);
    private static final Color TEXT = new Color(240, 244, 255);
    private static final Color MUTED = new Color(170, 184, 220);
+   /** Your last try of a replayed day (Try again), on the chart and the Race tab. */
+   private static final Color GHOST = new Color(255, 255, 255, 150);
    /** Hal, Mo, Val and Nell (in {@link Rival} order); you are drawn in {@link #TEXT}. */
    private static final Color[] RIVALS = {new Color(120, 196, 255), new Color(255, 172, 64), new Color(196, 150, 255), new Color(255, 128, 200)};
+   /** Compare's lines, one per place on the watch list (the picked stock keeps its green or red). */
+   private static final Color[] COMPARE = {new Color(110, 210, 255), new Color(255, 150, 90), new Color(190, 140, 255), new Color(255, 120, 190),
+      new Color(90, 220, 200), new Color(230, 210, 120), new Color(160, 170, 255), new Color(200, 230, 120)};
    private static final Font BIG = new Font("SansSerif", Font.BOLD, 18);
    private static final Font TITLE = new Font("SansSerif", Font.BOLD, 15);
    private static final Font BOLD = new Font("SansSerif", Font.BOLD, 13);
@@ -83,6 +88,8 @@ final class DeskPanel extends JPanel {
    private boolean startOverArmed;
    /** Whether the chart shows, in hindsight, the best single buy and sell of the picked stock so far today (I). */
    private boolean hindsight;
+   /** Whether the chart also draws every other stock on the desk from the same open, in percent (K). */
+   private boolean compare;
    /** The chart card's tabs: the picked stock's day, its days so far as candles, or the race against the rivals. */
    private static final int CHART = 0;
    private static final int DAYS = 1;
@@ -100,6 +107,8 @@ final class DeskPanel extends JPanel {
    /** Whether this press has wandered: it is reading the chart, so no order line is previewed or put. */
    private boolean slid;
    private static final int SLIDE = 6;
+   /** The order line this press landed on: a tap cancels it, a drag moves it to where it is let go. */
+   private Desk.Order moving;
 
    /** A trade on its way from its button (or the chart, for an order line) to the stock's row: "+10 CRM". */
    private static final class Flight {
@@ -221,15 +230,21 @@ final class DeskPanel extends JPanel {
          button.lit = () -> tab == which;
          buttons.add(button);
       }
-      // At the chart card's bottom right corner, under the price labels.
+      // On a row of their own along the chart card's foot, under the time labels: Compare, Hindsight and Hear.
       int under = card.y + card.height - 17;
       Button hear = new Button("Hear", 'h', null, new Rectangle(card.x + card.width - 50, under, 46, 16), () -> open.getAsBoolean() && tab == CHART, this::hear);
       hear.lit = () -> ear.hearing() != null;
       buttons.add(hear);
-      // Between the 2 PM and 4 PM labels under the chart (narrow: beside Hear, on a row of their own under the labels).
-      Button look = new Button("Hindsight", 'i', null, new Rectangle(card.x + card.width - (narrow ? 118 : 154), under, 64, 16), () -> open.getAsBoolean() && tab == CHART, this::toggleHindsight);
+      Button look = new Button("Hindsight", 'i', null, new Rectangle(card.x + card.width - 118, under, 64, 16), () -> open.getAsBoolean() && tab == CHART, this::toggleHindsight);
       look.lit = () -> hindsight;
       buttons.add(look);
+      Button against = new Button("Compare", 'k', null, new Rectangle(card.x + card.width - 186, under, 64, 16), () -> open.getAsBoolean() && tab == CHART, this::toggleCompare);
+      against.lit = () -> compare;
+      buttons.add(against);
+      buttons.add(new Button("Skip", 'j', null, new Rectangle(card.x + card.width - 254, under, 64, 16), () -> open.getAsBoolean() && tab == CHART, this::skip));
+      Button trail = new Button("Trail", 'g', null, new Rectangle(card.x + card.width - 314, under, 56, 16), () -> open.getAsBoolean() && tab == CHART, this::toggleTrail);
+      trail.lit = () -> trailing(symbol()) != null;
+      buttons.add(trail);
       String[] labels = {"Buy 1", "Buy 10", "Buy max", "Sell 1", "Sell 10", "Sell all"};
       char[] keys = {'b', 'v', 'm', 's', 'd', 'a'};
       int[] counts = {1, 10, Integer.MAX_VALUE, -1, -10, Integer.MIN_VALUE};
@@ -244,9 +259,11 @@ final class DeskPanel extends JPanel {
          buttons.add(button);
       }
       int footY = closeCard.y + closeCard.height - closeFoot + 8;
-      int footX = narrow ? w / 2 - 155 : closeCard.x + 18;
-      buttons.add(new Button("Next day", '\n', new Color(30, 140, 80), new Rectangle(footX, footY, 150, 32), closed, this::nextDay));
-      buttons.add(new Button("Start over", 'x', null, new Rectangle(footX + 160, footY, 150, 32), closed, this::startOver));
+      int footX = closeCard.x + 18;
+      int footW = Math.min(150, (closeCard.width - 56) / 3);
+      buttons.add(new Button("Next day", '\n', new Color(30, 140, 80), new Rectangle(footX, footY, footW, 32), closed, this::nextDay));
+      buttons.add(new Button("Try again", 't', new Color(40, 90, 170), new Rectangle(footX + footW + 10, footY, footW, 32), desk::canTryAgain, this::tryAgain));
+      buttons.add(new Button("Start over", 'x', null, new Rectangle(footX + 2 * (footW + 10), footY, footW, 32), closed, this::startOver));
 
       timer = new Timer(TICK_MS, event -> tick());
       timer.start();
@@ -268,8 +285,7 @@ final class DeskPanel extends JPanel {
          /** A finger (or a held mouse) sliding over the desk points as it goes, so the chart can be read by touch. */
          @Override
          public void mouseDragged(MouseEvent event) {
-            mouseMoved(event);
-            slid |= pressed != null && (Math.abs(mouseX - pressed.x) > SLIDE || Math.abs(mouseY - pressed.y) > SLIDE);
+            drag(event.getX(), event.getY());
          }
 
          @Override
@@ -325,16 +341,7 @@ final class DeskPanel extends JPanel {
       ear.tick();
       int every = desk.speed == Desk.FAST ? 2 : desk.speed == Desk.NORMAL ? 10 : 0;
       if (every > 0 && ticks % every == 0) {
-         boolean opening = desk.market.minute == 0;
-         boolean closing = desk.tick();
-         minuteTick = ticks;
-         announceFills();
-         if (closing) {
-            bell.ring(3);
-            startOverArmed = false;
-         } else if (opening && !desk.market.closed()) {
-            bell.ring(1);
-         }
+         boolean closing = minute();
          if (!closing && symbol != null) {
             Market.Stock stock = desk.market.stock(symbol);
             double[] range = range(stock, true);
@@ -347,6 +354,79 @@ final class DeskPanel extends JPanel {
          getAccessibleContext().setAccessibleName(name);
       }
       repaint();
+   }
+
+   /** One market minute: the clock moves on, lines fill, reports are told and the bells ring. True at the closing bell. */
+   private boolean minute() {
+      boolean opening = desk.market.minute == 0;
+      boolean closing = desk.tick();
+      minuteTick = ticks;
+      // Compare's line keeps up with the clock while it shows, instead of naming the leader of a minute gone.
+      if (compare && message != null && message.startsWith("Compare: ") && desk.symbols().size() > 1) {
+         message = compareNote();
+      }
+      // So does a trailing stop's, which names the price the stop has climbed to, not the one it was put at.
+      Desk.Order trail = trailing(symbol());
+      if (trail != null && message != null && message.startsWith("Trail ")) {
+         message = trailNote(trail);
+      }
+      announceFills();
+      for (Market.Headline news : desk.market.news(desk.symbols())) {
+         Market.Stock reported = news.symbol == null ? null : desk.market.stock(news.symbol);
+         if (reported != null && reported.report == news.minute && news.minute == desk.market.minute) {
+            say(Market.clock(news.minute) + ": " + news.text + ", " + Money.percent(reported.path[news.minute - 1], reported.path[news.minute]) + ".", news.up ? UP : DOWN);
+         }
+      }
+      if (closing) {
+         bell.ring(3);
+         startOverArmed = false;
+      } else if (opening && !desk.market.closed()) {
+         bell.ring(1);
+      }
+      return closing;
+   }
+
+   /**
+    * J: runs the market on to the next minute that matters and pauses there: a headline about the market or a stock on
+    * the desk, the minute before a report, one of your lines filling, or the closing bell. Says how far it went and why.
+    */
+   void skip() {
+      if (desk.market.closed()) {
+         return;
+      }
+      int from = desk.market.minute;
+      String why = null;
+      while (why == null) {
+         if (minute()) {
+            return;
+         }
+         why = stopFor();
+      }
+      desk.setSpeed(Desk.PAUSED);
+      int gone = desk.market.minute - from;
+      // A fill or a report already said what happened, with its time; the skip goes in front of it. The header shows the time.
+      say("Skipped " + gone + " min" + (why.isEmpty() ? ". " + message : ": " + why) + " J skips on.",
+         why.isEmpty() ? messageColor : WARN);
+   }
+
+   /** Why a skip stops at this minute ("" when a fill or a report has said so already), or null to go on. */
+   private String stopFor() {
+      Market market = desk.market;
+      if (!desk.fills.isEmpty()) {
+         return "";
+      }
+      for (Market.Headline news : market.news(desk.symbols())) {
+         if (news.minute == market.minute) {
+            Market.Stock reported = news.symbol == null ? null : market.stock(news.symbol);
+            return reported != null && reported.report == news.minute ? "" : news.text + ".";
+         }
+      }
+      for (String symbol : desk.symbols()) {
+         if (market.stock(symbol).report == market.minute + 1) {
+            return symbol + " reports next minute.";
+         }
+      }
+      return null;
    }
 
    /** One tick of the trades in flight and the rolling cash and net worth (all at once with reduced motion). */
@@ -397,6 +477,81 @@ final class DeskPanel extends JPanel {
          : parts[2] + " I hides it.", hindsight ? WARN : MUTED);
    }
 
+   /** The picked stock's stop while it trails, or null. */
+   private Desk.Order trailing(String symbol) {
+      Desk.Order stop = symbol == null ? null : desk.stop(symbol);
+      return stop != null && stop.trail > 0 ? stop : null;
+   }
+
+   /**
+    * G: a stop behind what you hold of the picked stock that follows the price as it runs your way and never back (1%
+    * behind, or as far as the stop you had), or, on a trailing stop, leaves it where it is.
+    */
+   void toggleTrail() {
+      String symbol = symbol();
+      if (symbol == null || desk.market.closed()) {
+         return;
+      }
+      Desk.Order on = trailing(symbol);
+      if (on != null) {
+         on.trail = 0;
+         desk.save();
+         say("The " + symbol + " stop stays at " + Money.dollars(on.price) + " now. G trails it again.", MUTED);
+         return;
+      }
+      int held = desk.portfolio.shares(symbol);
+      if (held == 0) {
+         say("Buy or short " + symbol + " first: Trail puts a stop that follows it.", WARN);
+         return;
+      }
+      Desk.Order stop = desk.stop(symbol);
+      double now = desk.market.price(symbol);
+      Desk.Order order = desk.setTrail(symbol, stop != null ? Math.abs(stop.price / now - 1) : 0.01);
+      if (order == null) {
+         say("Put the stop a little further from the price.", WARN);
+         return;
+      }
+      say(trailNote(order), order.buy ? UP : DOWN);
+   }
+
+   /** "Trail 1%: Sell all if CRM falls to $72.65, rising with CRM." */
+   private String trailNote(Desk.Order order) {
+      return describe(order) + (order.above ? ", falling with " : ", rising with ") + order.symbol + ".";
+   }
+
+   /** K: draws every stock on the desk from the same open on the chart, or stops, and says which leads and which trails. */
+   void toggleCompare() {
+      if (!compare && desk.symbols().size() < 2) {
+         say("Compare needs two stocks or more on the watch list.", WARN);
+         return;
+      }
+      compare = !compare;
+      say(compare ? compareNote() : "Compare off.", compare ? WARN : MUTED);
+   }
+
+   /** "Compare: TSN +0.63% leads, LMT -0.15% trails. K hides." at the minute now. */
+   private String compareNote() {
+      List<String> ranked = compared(desk.market.minute);
+      return "Compare: " + ranked.get(0) + " leads, " + ranked.get(ranked.size() - 1) + " trails. K hides.";
+   }
+
+   /** The desk's stocks by their change from the open to {@code minute}, the best first, as "LMT +0.80%". */
+   private List<String> compared(int minute) {
+      List<String> symbols = desk.symbols();
+      symbols.sort(java.util.Comparator.comparingDouble(s -> -desk.market.stock(s).path[minute] / desk.market.stock(s).open()));
+      List<String> out = new ArrayList<>();
+      for (String symbol : symbols) {
+         Market.Stock stock = desk.market.stock(symbol);
+         out.add(symbol + " " + Money.percent(stock.open(), stock.path[minute]));
+      }
+      return out;
+   }
+
+   /** {@code other}'s price at {@code minute} on {@code picked}'s scale: the same change from the same open. */
+   static double onScaleOf(Market.Stock picked, Market.Stock other, int minute) {
+      return picked.open() * other.path[minute] / other.open();
+   }
+
    /**
     * The best single trade in {@code symbol} from the open to {@code upTo}, in three pieces: "CRM's best trade so far:
     * buy at 10:41 AM for $75.20", "sell at 2:58 PM for $78.10, +3.86%, about +$386 with all your money in it" and the
@@ -428,13 +583,32 @@ final class DeskPanel extends JPanel {
          out.append(symbol).append(' ').append(Money.dollars(price)).append(", ").append(Money.percent(stock.open(), price))
             .append(" today");
          int held = desk.portfolio.shares(symbol);
-         out.append(held > 0 ? ", you hold " + held + ", " + Money.change(held * (price - paid(symbol))) + " on what you paid. " : ". ");
+         out.append(held > 0 ? ", you hold " + held + ", " + Money.change(held * (price - paid(symbol))) + " on what you paid. "
+            : held < 0 ? ", you are short " + -held + ", " + Money.change(held * (price - paid(symbol))) + " on what you shorted at. " : ". ");
+         List<double[]> trips = desk.portfolio.trips(symbol);
+         if (!trips.isEmpty()) {
+            out.append(trips.size()).append(trips.size() == 1 ? " sale" : " sales").append(" of it today made ")
+               .append(Money.change(trips.stream().mapToDouble(t -> t[4]).sum())).append(". ");
+         }
+         Desk.Order trail = trailing(symbol);
+         if (trail != null) {
+            out.append(describe(trail)).append(outcome(trail)).append(". ");
+         }
+         if (stock.report > market.minute) {
+            out.append(reportNote(stock)).append(": a 3% to 7% jump, up or down. ");
+         }
          if (tab == DAYS) {
             out.append("Days tab: ").append(daysChange(bars(symbol))).append(". ");
          } else if (tab == CHART && hindsight && !market.closed()) {
             String[] parts = hindsight(symbol, market.minute);
             out.append(parts == null ? "In hindsight, no rise to catch yet. " : "In hindsight, " + parts[0] + ", " + parts[1] + ". ");
          }
+         if (tab == CHART && compare) {
+            out.append("Compared from the open: ").append(String.join(", ", compared(market.minute))).append(". ");
+         }
+      }
+      if (!desk.tries.isEmpty()) {
+         out.append("Try ").append(desk.tries.size() + 1).append(" of this day. ");
       }
       out.append("Net worth ").append(Money.dollars(desk.portfolio.worth(market))).append(", ").append(ordinal(desk.rank(false)))
          .append(" of ").append(desk.rivals.size() + 1).append(". H hears the chart, L listens live.");
@@ -450,7 +624,7 @@ final class DeskPanel extends JPanel {
          }
          String at = Market.clock(fill.minute) + ": your " + fill.symbol + " line ";
          if (fill.shares > 0) {
-            say(at + "bought " + fill.shares + " at " + Money.dollars(fill.price) + ".", UP);
+            say(at + (desk.portfolio.shares(fill.symbol) == 0 ? "covered " : "bought ") + fill.shares + " at " + Money.dollars(fill.price) + ".", UP);
          } else if (fill.shares < 0) {
             say(at + "sold " + -fill.shares + " at " + Money.dollars(fill.price) + ".", DOWN);
          } else {
@@ -472,7 +646,7 @@ final class DeskPanel extends JPanel {
       return null;
    }
 
-   private int yOfPlot(double price) {
+   int yOfPlot(double price) {
       return plot.y + plot.height - (int) Math.round((price - plotLow) / plotSpan * plot.height);
    }
 
@@ -512,14 +686,29 @@ final class DeskPanel extends JPanel {
       if (order == null) {
          say("Put the line a little further from the price.", WARN);
       } else {
-         say(describe(order) + (narrow || low ? ". Tap the line to cancel it." : ". Click the line to cancel it."), order.buy ? UP : DOWN);
+         say(describe(order) + outcome(order) + (narrow || low ? ". Drag to move, tap to cancel." : ". Drag to move, click to cancel."), order.buy ? UP : DOWN);
       }
    }
 
-   /** "Buy max if CRM falls to $75.00", "Sell all if CRM rises to $80.00". */
-   private static String describe(Desk.Order order) {
-      return (order.buy ? "Buy max" : "Sell all") + " if " + order.symbol + (order.above ? " rises to " : " falls to ")
+   /** "Buy max if CRM falls to $75.00", "Sell all if CRM rises to $80.00", "Cover all if CRM rises to $80.00". */
+   private String describe(Desk.Order order) {
+      long tenths = Math.round(order.trail * 1000);
+      String trail = tenths == 0 ? "" : "Trail " + tenths / 10 + (tenths % 10 == 0 ? "" : "." + tenths % 10) + "%: ";
+      return trail + (!order.buy ? "Sell all" : desk.portfolio.shares(order.symbol) < 0 ? "Cover all" : "Buy max") + " if " + order.symbol + (order.above ? " rises to " : " falls to ")
          + Money.dollars(order.price);
+   }
+
+   /**
+    * What {@code order} would come to if it filled at its line, for its tag: ": +$41.20" on what was paid (or shorted
+    * at) for a sell or a cover, ": 131 shares" for a buy.
+    */
+   String outcome(Desk.Order order) {
+      int held = desk.portfolio.shares(order.symbol);
+      if (order.buy && held >= 0) {
+         int shares = (int) (desk.portfolio.cash / order.price);
+         return ": " + shares + (shares == 1 ? " share" : " shares");
+      }
+      return ": " + Money.change(held * (order.price - paid(order.symbol)));
    }
 
    private void speed(int speed) {
@@ -536,6 +725,22 @@ final class DeskPanel extends JPanel {
       return count == Integer.MIN_VALUE ? Integer.MAX_VALUE : Math.abs(count);
    }
 
+   /**
+    * A trade button's name for the position in {@code symbol}: the sells short while none are held ("Short 10",
+    * "Short max") and the buys cover while it is short ("Cover 1", "Cover all").
+    */
+   private String tradeLabel(int count, String symbol) {
+      int held = symbol == null ? 0 : desk.portfolio.shares(symbol);
+      String amount = count == Integer.MAX_VALUE || count == Integer.MIN_VALUE ? null : String.valueOf(Math.abs(count));
+      if (count < 0 && held <= 0) {
+         return "Short " + (amount == null ? "max" : amount);
+      }
+      if (count > 0 && held < 0) {
+         return "Cover " + (amount == null ? "all" : amount);
+      }
+      return (count > 0 ? "Buy " : "Sell ") + (amount != null ? amount : count > 0 ? "max" : "all");
+   }
+
    /** How many shares the trade button for {@code count} would trade in the picked stock now (0 for none). */
    private int wouldTrade(int count) {
       String symbol = symbol();
@@ -545,14 +750,14 @@ final class DeskPanel extends JPanel {
    /** Why a trade button would trade nothing. */
    private String cannot(int count, String symbol) {
       return count > 0 ? "Not enough cash for a share of " + symbol + " at " + Money.dollars(desk.market.price(symbol)) + "."
-         : "You hold no " + symbol + " to sell.";
+         : "No room to short more: what you owe is worth your net worth. Cover some first.";
    }
 
    /** The second line on a trade button: what it would cost or bring now ("$761.40", "131 shares", "only 3", "no cash"). */
    private String buttonNote(int count) {
       int n = wouldTrade(count);
       if (n == 0) {
-         return count > 0 ? "no cash" : "none held";
+         return count > 0 ? "no cash" : "no room";
       }
       if (want(count) == Integer.MAX_VALUE) {
          return n + (n == 1 ? " share" : " shares");
@@ -568,6 +773,15 @@ final class DeskPanel extends JPanel {
          return cannot(count, symbol);
       }
       double total = n * desk.market.price(symbol);
+      int held = desk.portfolio.shares(symbol);
+      if (count < 0 && held <= 0) {
+         return "Shorts " + n + " " + symbol + " for " + Money.dollars(total) + ": you owe the shares and gain if " + symbol + " falls.";
+      }
+      if (count > 0 && held < 0) {
+         double cost = -desk.portfolio.holdings.get(symbol).cost * n / -held;
+         return "Covers " + n + " " + symbol + " for " + Money.dollars(total) + ": " + Money.change(cost - total) + " ("
+            + Money.percent(cost, 2 * cost - total) + ") on what you shorted.";
+      }
       if (count > 0) {
          return "Buys " + n + " " + symbol + " for " + Money.dollars(total) + ", leaving " + Money.dollars(desk.portfolio.cash - total) + " cash.";
       }
@@ -584,12 +798,13 @@ final class DeskPanel extends JPanel {
          return;
       }
       double price = desk.market.price(symbol);
+      String verb = tradeLabel(count, symbol).split(" ")[0];
       int done = count > 0 ? desk.buy(symbol, want(count)) : desk.sell(symbol, want(count));
       if (done == 0) {
          say(cannot(count, symbol), WARN);
       } else {
-         say((count > 0 ? "Bought " : "Sold ") + done + " " + symbol + " at " + Money.dollars(price) + ", "
-            + Money.dollars(done * price) + (count > 0 ? " in all." : " back."), count > 0 ? UP : DOWN);
+         say((verb.equals("Buy") ? "Bought " : verb.equals("Cover") ? "Covered " : verb.equals("Short") ? "Shorted " : "Sold ") + done + " " + symbol + " at " + Money.dollars(price) + ", "
+            + Money.dollars(done * price) + (count > 0 ? " in all." : verb.equals("Short") ? " in, the shares owed." : " back."), count > 0 ? UP : DOWN);
          for (Button button : buttons) {
             if (button.count == count) {
                flights.add(new Flight(symbol, count > 0 ? done : -done, (int) button.bounds.getCenterX(), (int) button.bounds.getCenterY()));
@@ -604,6 +819,13 @@ final class DeskPanel extends JPanel {
       desk.nextDay();
       startOverArmed = false;
       say("Day " + desk.market.day + ": the market opens at 9:30.", TEXT);
+   }
+
+   private void tryAgain() {
+      if (desk.tryAgain()) {
+         say("Day " + desk.market.day + " again from 9:30, try " + (desk.tries.size() + 1) + ". Your last try made "
+            + Money.change(desk.tries.get(desk.tries.size() - 1) - desk.portfolio.openingWorth()) + "; its trades show faintly.", TEXT);
+      }
    }
 
    private void startOver() {
@@ -642,16 +864,50 @@ final class DeskPanel extends JPanel {
       mouseX = x;
       mouseY = y;
       pressed = onPlot(x, y) ? new java.awt.Point(x, y) : null;
+      moving = pressed != null ? orderAt(symbol(), y) : null;
       slid = false;
    }
 
-   /** Lifting where the chart was pressed puts (or cancels) an order line there; after a slide along it, nothing. */
+   /** A finger (or a held mouse) sliding over the desk: it reads the chart, or carries the order line it was pressed on. */
+   void drag(int x, int y) {
+      mouseX = x;
+      mouseY = y;
+      slid |= pressed != null && (Math.abs(x - pressed.x) > SLIDE || Math.abs(y - pressed.y) > SLIDE);
+   }
+
+   /**
+    * Lifting where the chart was pressed puts (or cancels) an order line there; after a slide along it, nothing, unless
+    * the press landed on a line: then the line moves to where it is let go.
+    */
    void release(int x, int y) {
-      if (pressed != null && !slid && Math.abs(x - pressed.x) <= SLIDE && Math.abs(y - pressed.y) <= SLIDE && onPlot(pressed.x, pressed.y)) {
+      drag(x, y);
+      if (pressed != null && !slid && onPlot(pressed.x, pressed.y)) {
          startOverArmed = false;
          clickPlot(pressed.y);
+      } else if (moving != null && desk.orders.contains(moving) && onPlot(pressed.x, pressed.y)) {
+         // A line the market filled during the drag is gone, and stays gone.
+         startOverArmed = false;
+         moveOrder(moving, Math.max(plot.y, Math.min(plot.y + plot.height, y)));
       }
       pressed = null;
+      moving = null;
+   }
+
+   /** Puts {@code order}'s line at {@code y} instead, on whichever side of the price that is; too near the price, it stays. */
+   private void moveOrder(Desk.Order order, int y) {
+      Desk.Order moved = desk.setOrder(order.symbol, priceOfPlot(y));
+      if (moved == null) {
+         say("Too near the price: the line stays at " + Money.dollars(order.price) + ".", WARN);
+         return;
+      }
+      // On its own side, setOrder already put the new line in its place; across the price, the old one goes too.
+      desk.cancel(order);
+      if (order.trail > 0 && moved == desk.stop(order.symbol)) {
+         // A trailing stop dragged nearer or further keeps trailing, from there.
+         Desk.Order trailed = desk.setTrail(order.symbol, Math.abs(moved.price / desk.market.price(order.symbol) - 1));
+         moved = trailed != null ? trailed : moved;
+      }
+      say("Moved: " + describe(moved) + outcome(moved) + ".", moved.buy ? UP : DOWN);
    }
 
    private void key(KeyEvent event) {
@@ -686,6 +942,11 @@ final class DeskPanel extends JPanel {
          ear.live = !ear.live;
          say(ear.live ? "Listening live: a note each minute for the picked stock, higher when it is higher on the chart. L stops."
             : "Stopped listening live.", MUTED);
+         return;
+      }
+      if (key == 'j') {
+         // J skips from any tab, not only where its button shows.
+         skip();
          return;
       }
       if (key == 'o') {
@@ -842,6 +1103,17 @@ final class DeskPanel extends JPanel {
          text(g, symbol, TITLE, TEXT, row.x + 12, top);
          String price1 = Money.dollars(price);
          int priceW = width(g, price1, BOLD);
+         if (stock.report > desk.market.minute) {
+            // A pill after the symbol with the time it reports, when it fits before the price.
+            String at = Market.clock(stock.report).replace(":00", "").replace(" ", "");
+            int x = row.x + 18 + width(g, symbol, TITLE);
+            int w = width(g, at, SMALL) + 8;
+            if (x + w < row.x + 152 - priceW) {
+               g.setColor(WARN);
+               g.drawRoundRect(x, top - 12, w, 14, 7, 7);
+               text(g, at, SMALL, WARN, x + 4, top - 1);
+            }
+         }
          // A price that moved this minute lights up green or red for a moment, like a live board.
          int fade = FLASH - (ticks - minuteTick);
          int minute = desk.market.minute;
@@ -861,8 +1133,8 @@ final class DeskPanel extends JPanel {
          }
          if (row.height >= 30) {
             int held = desk.portfolio.shares(symbol);
-            String note = held > 0 ? held + " held" : "";
-            if (held > 0 && !desk.watch().contains(symbol)) {
+            String note = held > 0 ? held + " held" : held < 0 ? -held + " short" : "";
+            if (held != 0 && !desk.watch().contains(symbol)) {
                note += ", off list";
             }
             text(g, note, SMALL, accent, row.x + 12, row.y + dy + 31);
@@ -892,7 +1164,8 @@ final class DeskPanel extends JPanel {
       Color line = up ? UP : DOWN;
 
       if (big) {
-         paintScale(g, box, low, span);
+         // Compared, the stocks share the open and the scale reads in percent from it.
+         paintScale(g, box, low, span, compare ? stock.open() : 0);
          // Time lines on the clock's quarter, half or whole hours, or every two hours, at least 48 px apart.
          int step = 15;
          while (step < 120 && step * box.width < 48 * end) {
@@ -904,12 +1177,7 @@ final class DeskPanel extends JPanel {
             g.setColor(new Color(255, 255, 255, 22));
             g.drawLine(x, box.y, x, box.y + box.height);
             String name = timeLabel(m);
-            int w = width(g, name, SMALL);
-            // A label that would run under Hindsight or Hear is left out (its line still shows).
-            Rectangle room = new Rectangle(x - w / 2 - 2, box.y + box.height + 3, w + 4, 14);
-            if (buttons.stream().noneMatch(b -> b.shown.getAsBoolean() && b.bounds.intersects(room))) {
-               text(g, name, SMALL, MUTED, x - w / 2, box.y + box.height + 14);
-            }
+            text(g, name, SMALL, MUTED, x - width(g, name, SMALL) / 2, box.y + box.height + 14);
          }
          // The fill under the line, up to the minute you bought it when you hold it (your stake is shaded from there).
          int since = desk.portfolio.heldSince(stock.symbol);
@@ -939,8 +1207,22 @@ final class DeskPanel extends JPanel {
             for (int m = since; m <= now; m++) {
                int x1 = xOf.applyAsInt(m);
                int y = yOf.applyAsInt(stock.path[m]);
-               g.setColor(withAlpha(stock.path[m] >= paid ? UP : DOWN, 110));
+               // A short gains as the price falls, so its stake is green below what it was shorted at.
+               g.setColor(withAlpha((stock.path[m] >= paid) == (desk.portfolio.shares(stock.symbol) > 0) ? UP : DOWN, 110));
                g.fillRect(x1, Math.min(y, paidY), Math.max(1, xOf.applyAsInt(m + 1) - x1), Math.max(1, Math.abs(y - paidY)));
+            }
+         }
+         // Each stake you closed today stays shaded, fainter, over the minutes you held it, by the price it closed against.
+         for (double[] trip : desk.portfolio.trips(stock.symbol)) {
+            if (trip[5] == 1 && trip[1] <= now) {
+               int paidY = clampY(box, yOf.applyAsInt(trip[2]));
+               boolean longs = trip[3] < 0;
+               for (int m = (int) trip[0]; m < (int) trip[1]; m++) {
+                  int x1 = xOf.applyAsInt(m);
+                  int y = yOf.applyAsInt(stock.path[m]);
+                  g.setColor(withAlpha((stock.path[m] >= trip[2]) == longs ? UP : DOWN, 55));
+                  g.fillRect(x1, Math.min(y, paidY), Math.max(1, xOf.applyAsInt(m + 1) - x1), Math.max(1, Math.abs(y - paidY)));
+               }
             }
          }
       }
@@ -952,6 +1234,9 @@ final class DeskPanel extends JPanel {
          g.drawLine(x, openY, Math.min(x + 2, box.x + box.width), openY);
       }
 
+      if (big && compare) {
+         paintCompared(g, stock, now, xOf, yOf, box);
+      }
       g.setColor(line);
       g.setStroke(new BasicStroke(big ? 2f : 1.4f));
       for (int m = 1; m <= now; m++) {
@@ -1000,6 +1285,19 @@ final class DeskPanel extends JPanel {
                }
             }
          }
+         // Your last try's trades in this stock, as hollow ghosts of your markers, as the day reaches them.
+         if (desk.ghost != null) {
+            g.setColor(GHOST);
+            for (Portfolio.Trade trade : desk.ghost.trades) {
+               if (trade.symbol.equals(stock.symbol) && trade.minute <= now) {
+                  int x = xOf.applyAsInt(trade.minute);
+                  int y = yOf.applyAsInt(trade.price);
+                  int[] ty = trade.shares > 0 ? new int[] {y + 14, y + 14, y + 4} : new int[] {y - 14, y - 14, y - 4};
+                  g.drawPolygon(new int[] {x - 6, x + 6, x}, ty, 3);
+                  marks.add(new Rectangle(x - 7, Math.min(ty[0], ty[2]) - 1, 14, 12));
+               }
+            }
+         }
          for (Portfolio.Trade trade : desk.portfolio.trades) {
             if (trade.symbol.equals(stock.symbol) && trade.minute <= now) {
                int x = xOf.applyAsInt(trade.minute);
@@ -1014,13 +1312,14 @@ final class DeskPanel extends JPanel {
                marks.add(new Rectangle(x - 7, Math.min(ty[0], ty[2]) - 1, 14, 12));
             }
          }
+         paintTrips(g, stock, now, xOf, yOf, box);
          if (hindsight) {
             paintHindsight(g, stock, now, xOf, yOf, box);
          }
          int held = desk.portfolio.shares(stock.symbol);
-         if (held > 0) {
+         if (held != 0) {
             double paid = paid(stock.symbol);
-            orderLine(g, box, yOf.applyAsInt(paid), accent, "You paid " + Money.dollars(paid), 230, false);
+            orderLine(g, box, yOf.applyAsInt(paid), accent, paidTag(held) + Money.dollars(paid), 230, false);
             // On the price scale at the price now, what your shares have made or lost since you paid for them,
             // with a dotted line over to it from the price.
             double gain = held * (stock.path[now] - paid);
@@ -1042,18 +1341,55 @@ final class DeskPanel extends JPanel {
             g.drawRoundRect(left, top, w, 18, 9, 9);
             text(g, tag, font, color, left + 5, top + 13);
          }
+         Desk.Order trail = trailing(stock.symbol);
+         if (trail != null && !trail.steps.isEmpty()) {
+            // A trailing stop's staircase: each step it took behind the price since it began to trail.
+            g.setColor(withAlpha(trail.buy ? UP : DOWN, 170));
+            g.setStroke(new BasicStroke(2f));
+            for (int i = 0; i < trail.steps.size(); i++) {
+               double[] step = trail.steps.get(i);
+               int x1 = xOf.applyAsInt((int) step[0]);
+               int y1 = yOf.applyAsInt(step[1]);
+               double[] next = i + 1 < trail.steps.size() ? trail.steps.get(i + 1) : null;
+               int x2 = xOf.applyAsInt(next == null ? now : (int) next[0]);
+               g.drawLine(x1, y1, x2, y1);
+               if (next != null) {
+                  g.drawLine(x2, y1, x2, yOf.applyAsInt(next[1]));
+               }
+            }
+            g.setStroke(new BasicStroke(1f));
+         }
          paintOrders(g, stock.symbol, box);
+         if (stock.report > now) {
+            // A report still to come today: a dotted line at its minute once the chart reaches it, and a tag at the top.
+            int x = stock.report <= end ? xOf.applyAsInt(stock.report) : -1;
+            g.setColor(WARN);
+            for (int y = box.y; x >= 0 && y < box.y + box.height; y += 6) {
+               g.drawLine(x, y, x, Math.min(y + 2, box.y + box.height));
+            }
+            String tag = fit(g, reportNote(stock), SMALL, box.width - 12);
+            int w = width(g, tag, SMALL) + 10;
+            int left = x >= 0 ? Math.max(box.x + 2, Math.min(x + 4, box.x + box.width - 2 - w)) : box.x + box.width - 2 - w;
+            g.setColor(new Color(10, 16, 40, 230));
+            g.fillRoundRect(left, box.y + 2, w, 15, 8, 8);
+            g.setColor(WARN);
+            g.drawRoundRect(left, box.y + 2, w, 15, 8, 8);
+            text(g, tag, SMALL, WARN, left + 5, box.y + 13);
+         }
+         if (compare) {
+            paintComparedTags(g, stock, now, xOf, yOf, box);
+         }
          // While the chart is heard, a playhead at the minute playing, with its time and price.
          int heard = ear.minute();
          if (stock.symbol.equals(ear.hearing()) && heard <= now) {
             cursor(g, box, xOf.applyAsInt(heard), yOf.applyAsInt(stock.path[heard]), Market.clock(heard) + "  " + Money.dollars(stock.path[heard]), withAlpha(accent, 200));
-         } else if (box.contains(mouseX, mouseY)) {
+         } else if (box.contains(mouseX, mouseY) && !(moving != null && slid)) {
             // Under the pointer: that minute's time, price and change, or the headline when a pin is near.
             int pointed = (int) Math.round((double) (mouseX - box.x) * end / box.width);
             Market.Headline near = newsNear(stock.symbol, pointed);
             int m = near != null ? near.minute : pointed;
             if (m <= now) {
-               String tag = Market.clock(m) + "  " + (near != null ? near.text
+               String tag = Market.clock(m) + "  " + (near != null ? near.text : compare ? String.join("  ", compared(m))
                   : Money.dollars(stock.path[m]) + "  " + Money.percent(stock.open(), stock.path[m]));
                cursor(g, box, xOf.applyAsInt(m), yOf.applyAsInt(stock.path[m]), tag, near != null ? (near.up ? UP : DOWN) : withAlpha(TEXT, 150));
             }
@@ -1061,10 +1397,21 @@ final class DeskPanel extends JPanel {
       }
    }
 
-   /** What a share of {@code symbol} cost you on average, or 0 when you hold none. */
+   /** "Reports at 1:00 PM, in 1 h 20 min" for a stock that reports later today. */
+   private String reportNote(Market.Stock stock) {
+      int left = stock.report - desk.market.minute;
+      return "Reports at " + Market.clock(stock.report) + ", in " + (left >= 60 ? left / 60 + " h " : "") + left % 60 + " min";
+   }
+
+   /** What a share of {@code symbol} cost you on average (or brought, for a short), or 0 when you hold none. */
    private double paid(String symbol) {
       int held = desk.portfolio.shares(symbol);
-      return held > 0 ? desk.portfolio.holdings.get(symbol).cost / held : 0;
+      return held != 0 ? desk.portfolio.holdings.get(symbol).cost / held : 0;
+   }
+
+   /** The tag on the line at {@link #paid}: "You paid " or, for a short, "You shorted at ". */
+   private static String paidTag(int held) {
+      return held < 0 ? "You shorted at " : "You paid ";
    }
 
    /** The headlines so far today that moved {@code symbol}: its own and the market-wide ones, oldest first. */
@@ -1101,6 +1448,58 @@ final class DeskPanel extends JPanel {
    }
 
    /**
+    * Compare: every other stock on the desk as a thin line in its own color, on the picked stock's scale from the same
+    * open (their tags come later, over the rest of the chart).
+    */
+   private void paintCompared(Graphics2D g, Market.Stock picked, int now, java.util.function.IntUnaryOperator xOf,
+         java.util.function.DoubleToIntFunction yOf, Rectangle box) {
+      List<String> symbols = desk.symbols();
+      g.setStroke(new BasicStroke(1.5f));
+      for (int i = 0; i < symbols.size(); i++) {
+         Market.Stock other = desk.market.stock(symbols.get(i));
+         if (other != picked) {
+            g.setColor(withAlpha(COMPARE[i % COMPARE.length], 210));
+            for (int m = 1; m <= now; m++) {
+               g.drawLine(xOf.applyAsInt(m - 1), yOf.applyAsInt(onScaleOf(picked, other, m - 1)), xOf.applyAsInt(m), yOf.applyAsInt(onScaleOf(picked, other, m)));
+            }
+         }
+      }
+      g.setStroke(new BasicStroke(1f));
+   }
+
+   /** Compare's tags, drawn over the rest of the chart: each stock's change at its line's price now. */
+   private void paintComparedTags(Graphics2D g, Market.Stock picked, int now, java.util.function.IntUnaryOperator xOf,
+         java.util.function.DoubleToIntFunction yOf, Rectangle box) {
+      List<String> symbols = desk.symbols();
+      List<int[]> tags = new ArrayList<>();
+      for (int i = 0; i < symbols.size(); i++) {
+         tags.add(new int[] {i, yOf.applyAsInt(onScaleOf(picked, desk.market.stock(symbols.get(i)), now))});
+      }
+      // Stacked down from each line's own height, then pushed back up from the foot if they run past it.
+      tags.sort(java.util.Comparator.comparingInt(t -> t[1]));
+      int[] tops = new int[tags.size()];
+      for (int k = 0, next = box.y; k < tops.length; k++) {
+         tops[k] = Math.max(next, tags.get(k)[1] - 7);
+         next = tops[k] + 14;
+      }
+      for (int k = tops.length - 1, limit = box.y + box.height; k >= 0; k--) {
+         tops[k] = Math.max(box.y, Math.min(tops[k], limit - 14));
+         limit = tops[k];
+      }
+      for (int k = 0; k < tops.length; k++) {
+         int i = tags.get(k)[0];
+         Market.Stock stock = desk.market.stock(symbols.get(i));
+         Color color = stock == picked ? (stock.path[now] >= stock.open() ? UP : DOWN) : COMPARE[i % COMPARE.length];
+         String tag = stock.symbol + " " + Money.percent(stock.open(), stock.path[now]);
+         int w = width(g, tag, SMALL) + 8;
+         int left = Math.min(xOf.applyAsInt(now) + 8, box.x + box.width - w);
+         g.setColor(new Color(10, 16, 40, 210));
+         g.fillRoundRect(left, tops[k], w, 13, 7, 7);
+         text(g, tag, SMALL, color, left + 4, tops[k] + 10);
+      }
+   }
+
+   /**
     * The best single buy and later sell so far today, in gold: a ring at each end, a dashed line between them, the
     * span between their prices shaded, and a tag with the times, prices and gain.
     */
@@ -1121,13 +1520,7 @@ final class DeskPanel extends JPanel {
          g.fillRect(x1, y2, Math.max(1, x2 - x1), y1 - y2);
          g.setColor(WARN);
          g.setStroke(new BasicStroke(2f));
-         // Dashed by hand: the web build's BasicStroke has no dashes.
-         double length = Math.max(1, Math.hypot(x2 - x1, y2 - y1));
-         for (double d = 0; d < length; d += 9) {
-            double e = Math.min(length, d + 5);
-            g.drawLine((int) Math.round(x1 + (x2 - x1) * d / length), (int) Math.round(y1 + (y2 - y1) * d / length),
-               (int) Math.round(x1 + (x2 - x1) * e / length), (int) Math.round(y1 + (y2 - y1) * e / length));
-         }
+         dashed(g, x1, y1, x2, y2);
          g.drawOval(x1 - 6, y1 - 6, 12, 12);
          g.drawOval(x2 - 6, y2 - 6, 12, 12);
          g.setStroke(new BasicStroke(1f));
@@ -1144,11 +1537,64 @@ final class DeskPanel extends JPanel {
       text(g, tag, SMALL, TEXT, box.x + 7, top + 11);
    }
 
+   /** A dashed line, drawn by hand: the web build's BasicStroke has no dashes. */
+   private static void dashed(Graphics2D g, int x1, int y1, int x2, int y2) {
+      double length = Math.max(1, Math.hypot(x2 - x1, y2 - y1));
+      for (double d = 0; d < length; d += 9) {
+         double e = Math.min(length, d + 5);
+         g.drawLine((int) Math.round(x1 + (x2 - x1) * d / length), (int) Math.round(y1 + (y2 - y1) * d / length),
+            (int) Math.round(x1 + (x2 - x1) * e / length), (int) Math.round(y1 + (y2 - y1) * e / length));
+      }
+   }
+
+   private static int clampY(Rectangle box, int y) {
+      return Math.max(box.y, Math.min(box.y + box.height, y));
+   }
+
+   /**
+    * What each of today's sales (and covers) in {@code stock} made: a dashed line in green or red from where its stake
+    * began, at what was paid, to the trade, and a tag beside the trade's marker with the gain or loss ("+$26.80"). A tag
+    * that would cover an earlier one is left out; the line still shows.
+    */
+   private void paintTrips(Graphics2D g, Market.Stock stock, int now, java.util.function.IntUnaryOperator xOf,
+         java.util.function.DoubleToIntFunction yOf, Rectangle box) {
+      List<Rectangle> tags = new ArrayList<>();
+      for (double[] trip : desk.portfolio.trips(stock.symbol)) {
+         if (trip[1] > now) {
+            continue;
+         }
+         Color color = trip[4] >= -0.005 ? UP : DOWN;
+         int x1 = xOf.applyAsInt((int) trip[0]);
+         int x2 = xOf.applyAsInt((int) trip[1]);
+         int y2 = yOf.applyAsInt(stock.path[(int) trip[1]]);
+         g.setColor(withAlpha(color, 200));
+         g.setStroke(new BasicStroke(1.5f));
+         dashed(g, x1, clampY(box, yOf.applyAsInt(trip[2])), x2, y2);
+         g.setStroke(new BasicStroke(1f));
+         String tag = Money.change(trip[4]);
+         int w = width(g, tag, SMALL) + 8;
+         // Over a sale's marker (it points down from above the price), under a cover's.
+         int top = trip[3] < 0 ? y2 - 31 : y2 + 16;
+         Rectangle r = new Rectangle(Math.max(box.x, Math.min(box.x + box.width - w, x2 - w / 2)),
+            Math.max(box.y + 1, Math.min(box.y + box.height - 16, top)), w, 15);
+         if (tags.stream().anyMatch(r::intersects)) {
+            continue;
+         }
+         tags.add(r);
+         marks.add(r);
+         g.setColor(new Color(10, 16, 40, 225));
+         g.fillRoundRect(r.x, r.y, r.width, r.height, 8, 8);
+         g.setColor(color);
+         g.drawRoundRect(r.x, r.y, r.width, r.height, 8, 8);
+         text(g, tag, SMALL, color, r.x + 4, r.y + 11);
+      }
+   }
+
    /**
     * {@code stock}'s price scale so far as {low, span}; with {@code orders}, the big chart's (stretched to keep its
     * order lines in view), which the ear plays on too.
     */
-   private double[] range(Market.Stock stock, boolean orders) {
+   double[] range(Market.Stock stock, boolean orders) {
       double low = stock.open();
       double high = stock.open();
       for (int m = 0; m <= desk.market.minute; m++) {
@@ -1161,12 +1607,25 @@ final class DeskPanel extends JPanel {
             if (order.symbol.equals(stock.symbol)) {
                low = Math.min(low, order.price);
                high = Math.max(high, order.price);
+               // And a trailing stop's staircase, from its first step.
+               for (double[] step : order.steps) {
+                  low = Math.min(low, step[1]);
+                  high = Math.max(high, step[1]);
+               }
             }
          }
          double paid = paid(stock.symbol);
          if (paid > 0) {
             low = Math.min(low, paid);
             high = Math.max(high, paid);
+         }
+         // And, compared, every other stock's line.
+         for (String symbol : compare ? desk.symbols() : new ArrayList<String>()) {
+            for (int m = 0; m <= desk.market.minute; m++) {
+               double price = onScaleOf(stock, desk.market.stock(symbol), m);
+               low = Math.min(low, price);
+               high = Math.max(high, price);
+            }
          }
       }
       // At least a 1% range, so a quiet morning is not drawn as wild swings.
@@ -1180,10 +1639,22 @@ final class DeskPanel extends JPanel {
     * pointer a preview of the line a click would put, or the hint that the chart takes clicks.
     */
    private void paintOrders(Graphics2D g, String symbol, Rectangle box) {
+      boolean dragging = moving != null && slid && desk.orders.contains(moving);
       for (Desk.Order order : desk.orders) {
          if (order.symbol.equals(symbol)) {
-            orderLine(g, box, yOfPlot(order.price), order.buy ? UP : DOWN, describe(order), 230, false);
+            // The line being dragged stays faintly where it was until it is let go.
+            orderLine(g, box, yOfPlot(order.price), withAlpha(order.buy ? UP : DOWN, dragging && order == moving ? 90 : 255),
+               describe(order) + outcome(order), dragging && order == moving ? 90 : 230, false);
          }
+      }
+      if (dragging) {
+         int y = Math.max(box.y, Math.min(box.y + box.height, mouseY));
+         double price = Math.round(priceOfPlot(y) * 100) / 100.0;
+         double now = desk.market.price(symbol);
+         Desk.Order there = new Desk.Order(symbol, moving.buy, price > now, price);
+         boolean near = Math.abs(price / now - 1) < 0.001;
+         orderLine(g, box, y, near ? WARN : moving.buy ? UP : DOWN, near ? "Too near the price" : "Let go: " + describe(there) + outcome(there), 255, false);
+         return;
       }
       if (!onPlot(mouseX, mouseY)) {
          if (desk.order(symbol, true) == null && desk.order(symbol, false) == null) {
@@ -1196,7 +1667,7 @@ final class DeskPanel extends JPanel {
       }
       Desk.Order under = orderAt(symbol, mouseY);
       if (under != null) {
-         orderLine(g, box, yOfPlot(under.price), WARN, (narrow || low ? "Tap to cancel: " : "Click to cancel: ") + describe(under), 255, false);
+         orderLine(g, box, yOfPlot(under.price), WARN, (narrow || low ? "Drag or tap: " : "Drag to move, click to cancel: ") + describe(under) + outcome(under), 255, false);
          return;
       }
       double price = Math.round(priceOfPlot(mouseY) * 100) / 100.0;
@@ -1204,9 +1675,9 @@ final class DeskPanel extends JPanel {
       if (Math.abs(price / now - 1) < 0.001) {
          return;
       }
-      boolean buy = desk.portfolio.shares(symbol) == 0;
+      boolean buy = desk.portfolio.shares(symbol) <= 0;
       Desk.Order preview = new Desk.Order(symbol, buy, price > now, price);
-      orderLine(g, box, mouseY, withAlpha(buy ? UP : DOWN, 150), (narrow || low ? "Tap: " : "Click: ") + describe(preview), 150, true);
+      orderLine(g, box, mouseY, withAlpha(buy ? UP : DOWN, 150), (narrow || low ? "Tap: " : "Click: ") + describe(preview) + outcome(preview), 150, true);
    }
 
    /**
@@ -1259,17 +1730,18 @@ final class DeskPanel extends JPanel {
       boolean up = price >= stock.open();
       String change = Money.change(price - stock.open()) + " (" + Money.percent(stock.open(), price) + ") today";
       text(g, fitOr(g, change, Money.percent(stock.open(), price), PLAIN, tabsX() - 8 - x), PLAIN, up ? UP : DOWN, x, card.y + 24);
-      // Narrow, the chart is a row shorter, so Hear and Hindsight sit under its time labels.
-      paintLine(g, stock, new Rectangle(card.x + 14, card.y + 38, card.width - 84, card.height - (narrow ? 80 : 62)), true);
+      // A row shorter than the card, so Compare, Hindsight and Hear sit under its time labels.
+      paintLine(g, stock, new Rectangle(card.x + 14, card.y + 38, card.width - 84, card.height - 80), true);
    }
 
-   /** Five price lines across {@code box}, from {@code low} up by {@code span}, labelled at the right. */
-   private void paintScale(Graphics2D g, Rectangle box, double low, double span) {
+   /** Five price lines across {@code box}, from {@code low} up by {@code span}, labelled at the right (in percent from {@code base} when it is set). */
+   private void paintScale(Graphics2D g, Rectangle box, double low, double span, double base) {
       for (int k = 0; k <= 4; k++) {
          int y = box.y + box.height - (int) Math.round(box.height * k / 4.0);
          g.setColor(new Color(255, 255, 255, 22));
          g.drawLine(box.x, y, box.x + box.width, y);
-         text(g, Money.dollars(low + span * k / 4), SMALL, MUTED, box.x + box.width + 6, y + 4);
+         double price = low + span * k / 4;
+         text(g, base > 0 ? Money.percent(base, price) : Money.dollars(price), SMALL, MUTED, box.x + box.width + 6, y + 4);
       }
    }
 
@@ -1321,7 +1793,7 @@ final class DeskPanel extends JPanel {
       double lowF = (high + low) / 2 - room * 0.6;
       double span = room * 1.2;
       Rectangle box = new Rectangle(card.x + 14, card.y + 38, card.width - 84, card.height - 62);
-      paintScale(g, box, lowF, span);
+      paintScale(g, box, lowF, span, 0);
       java.util.function.DoubleToIntFunction yOf = p -> box.y + box.height - (int) Math.round((p - lowF) / span * box.height);
       int slot = box.width / Math.max(bars.size(), 10);
       int hover = box.contains(mouseX, mouseY) ? (mouseX - box.x) / slot : -1;
@@ -1355,7 +1827,7 @@ final class DeskPanel extends JPanel {
       }
       marks.clear();
       if (paid > 0) {
-         orderLine(g, box, yOf.applyAsInt(paid), accent, "You paid " + Money.dollars(paid) + " a share", 230, false);
+         orderLine(g, box, yOf.applyAsInt(paid), accent, paidTag(desk.portfolio.shares(symbol)) + Money.dollars(paid) + " a share", 230, false);
       }
       if (hover >= 0 && hover < bars.size()) {
          double[] bar = bars.get(hover);
@@ -1414,6 +1886,14 @@ final class DeskPanel extends JPanel {
          }
          series.add(worth);
       }
+      // Your last try of this day, a dashed ghost up to now (it holds what it held at its close, so undoing its later trades gives each minute).
+      double[] ghost = desk.ghost == null ? null : desk.ghost.worthToday(market);
+      if (ghost != null) {
+         for (int m = 0; m < ghost.length; m++) {
+            ghost[m] = ghost[m] / desk.portfolio.openingWorth() - 1;
+            reach = Math.max(reach, Math.abs(ghost[m]));
+         }
+      }
       double top = reach * 1.15;
       java.util.function.DoubleToIntFunction yOf = change -> box.y + box.height / 2 - (int) Math.round(change / top * box.height / 2);
       int end = chartEnd(now);
@@ -1432,6 +1912,19 @@ final class DeskPanel extends JPanel {
       text(g, "9:30", SMALL, MUTED, box.x, box.y + box.height + 13);
       String endLabel = Market.clock(end).replace(" AM", "").replace(" PM", "");
       text(g, endLabel, SMALL, MUTED, box.x + box.width - width(g, endLabel, SMALL), box.y + box.height + 13);
+      if (ghost != null) {
+         g.setColor(GHOST);
+         g.setStroke(new BasicStroke(1.6f));
+         for (int m = 1; m < ghost.length; m++) {
+            // Dashed by hand, 5 px on and 5 off (the browser's BasicStroke has no dashes).
+            if ((xOf.applyAsInt(m - 1) - box.x) / 5 % 2 == 0) {
+               g.drawLine(xOf.applyAsInt(m - 1), yOf.applyAsInt(ghost[m - 1]), xOf.applyAsInt(m), yOf.applyAsInt(ghost[m]));
+            }
+         }
+         g.setStroke(new BasicStroke(1f));
+         String tag = "Try " + desk.tries.size();
+         text(g, tag, SMALL, GHOST, Math.max(box.x, xOf.applyAsInt(now) - width(g, tag, SMALL) - 6), yOf.applyAsInt(ghost[now]) - 6);
+      }
       // Rivals first, you on top, thicker.
       for (int pass = 0; pass < 2; pass++) {
          for (int i = 0; i < standings.size(); i++) {
@@ -1594,10 +2087,17 @@ final class DeskPanel extends JPanel {
          first = "You hold " + held + " " + symbol + ", bought at " + Money.dollars(holding.cost / held) + " a share on average.";
          second = "Worth " + Money.dollars(worth) + " now: " + Money.change(worth - holding.cost) + " (" + Money.percent(holding.cost, worth) + ").";
          color = worth >= holding.cost ? UP : DOWN;
+      } else if (held < 0) {
+         Portfolio.Holding holding = desk.portfolio.holdings.get(symbol);
+         double owe = -held * price;
+         double got = -holding.cost;
+         first = "You are short " + -held + " " + symbol + ", sold at " + Money.dollars(got / -held) + " a share on average.";
+         second = "Owe " + Money.dollars(owe) + " to buy back: " + Money.change(got - owe) + " (" + Money.percent(got, 2 * got - owe) + ").";
+         color = owe <= got ? UP : DOWN;
       } else {
          first = "You hold no " + symbol + ".";
          int can = desk.portfolio.affordable(price);
-         second = "Your cash buys up to " + can + (can == 1 ? " share" : " shares") + " at " + Money.dollars(price) + ".";
+         second = "Your cash buys up to " + can + (can == 1 ? " share" : " shares") + " at " + Money.dollars(price) + ", or Short to gain if it falls.";
       }
       if (message != null && System.currentTimeMillis() < messageUntil) {
          second = message;
@@ -1651,7 +2151,14 @@ final class DeskPanel extends JPanel {
             worst = stock;
          }
       }
-      if (best != null) {
+      if (!desk.tries.isEmpty()) {
+         // A replayed day: this try against the best of the earlier ones, in place of the best and worst stock.
+         double before = java.util.Collections.max(desk.tries);
+         String was = Money.change(before - opening);
+         String tries = "Try " + (desk.tries.size() + 1) + ": " + Money.change(worth - opening) + (worth > before + 0.005 ? ", best yet (was " + was + ")"
+            : worth < before - 0.005 ? "; your best try made " + was : ", as good as your best");
+         text(g, fit(g, tries, SMALL, col), SMALL, worth > before + 0.005 ? UP : WARN, x, card.y + ys[5]);
+      } else if (best != null) {
          String movers = "Best " + best.symbol + " " + Money.percent(best.open(), best.close())
             + "    Worst " + worst.symbol + " " + Money.percent(worst.open(), worst.close());
          text(g, fit(g, movers, SMALL, col), SMALL, MUTED, x, card.y + ys[5]);
@@ -1749,8 +2256,9 @@ final class DeskPanel extends JPanel {
          g.fillRoundRect(r.x, r.y, r.width, r.height, 10, 10);
          g.setColor(new Color(255, 255, 255, hover ? 160 : 70));
          g.drawRoundRect(r.x, r.y, r.width, r.height, 10, 10);
-         String label = button.label.equals("Start over") && startOverArmed ? "Sure? Click again" : button.label;
-         Font font = r.height >= 30 ? BOLD : SMALL;
+         String label = button.label.equals("Start over") && startOverArmed ? "Sure? Click again"
+            : button.count != 0 ? tradeLabel(button.count, symbol()) : button.label;
+         Font font = r.height >= 30 && width(g, label, BOLD) <= r.width - 6 ? BOLD : SMALL;
          Color ink = on ? new Color(10, 16, 40) : faded ? MUTED : TEXT;
          if (button.count != 0) {
             String note = fit(g, buttonNote(button.count), SMALL, r.width - 6);
@@ -1768,7 +2276,15 @@ final class DeskPanel extends JPanel {
       Market market = desk.market;
       List<Market.Headline> news = market.news(desk.symbols());
       if (news.isEmpty()) {
-         text(g, "No news yet today.", PLAIN, MUTED, 14, newsY);
+         String due = "";
+         for (String symbol : desk.symbols()) {
+            Market.Stock stock = market.stock(symbol);
+            if (stock != null && stock.report > market.minute) {
+               due += (due.isEmpty() ? " Reporting today: " : ", ") + symbol + " at " + Market.clock(stock.report);
+            }
+         }
+         text(g, fit(g, due.isEmpty() ? "No news yet today." : "No news yet." + due + ".", PLAIN, width - 24
+            - (low ? width(g, LOW_NOTE, SMALL) + 16 : 0)), PLAIN, MUTED, 14, newsY);
       } else {
          Market.Headline last = news.get(news.size() - 1);
          int x = 14;

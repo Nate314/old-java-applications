@@ -140,7 +140,7 @@ export function Story() {
             <p className="kicker">Chapter 4</p>
             <h2 id="h-chain">The Claude Code chain</h2>
             <p>
-              From then on, the changes were made by a chain of Claude Code agents. Each got the same task: look at the project and make one bold change that improves the experience. Later they worked in rounds of three at once, one on a game or toy, one on a tool or music app and one on the site, merged by a fourth.
+              From then on, the changes were made by a chain of Claude Code agents. Each got the same task: look at the project and make one bold change that improves the experience. Later they worked in rounds, three at once at first and seven or eight by the end, and one more agent merged each round's work. Over five runs that made 663 attempts.
             </p>
             <ol className="phases">
               <li>
@@ -394,6 +394,67 @@ export function Story() {
             <p className="caption">
               {"All on Claude Fable 5.2, December 2 to 4, 2026 (UTC). Nothing in this run was seen on a real phone or in a really installed app. The breakdown is in "}
               <a href="https://github.com/Nate314/old-java-applications/blob/master/HISTORY.md#the-fourth-run-177-to-184">HISTORY.md</a>
+              .
+            </p>
+          </div>
+        </section>
+        <section className="chapter" id="fifth" aria-labelledby="h-fifth">
+          <div className="words">
+            <p className="kicker">Chapter 10</p>
+            <h2 id="h-fifth">The fifth run</h2>
+            <p>
+              After the fourth run, the panel of changes to each app's folder in chapter 4 ran from 27 down to 18. So the chain went on, back on Claude Opus 5.5, until every app had at least 27: 113 more attempts, numbered 551 to 663. They became pull requests #186 to #201, 16 rounds in which seven agents built at once (eight in the last), and an integrator merged, tested and opened one pull request per round.
+            </p>
+            <p>
+              This time there were no lanes. Each builder was given one app, and its work landed as one commit in that app's folder. The apps furthest behind came up most often: nine attempts each for Music Theory Expert, Number Guess, Screen Saver and Windows+E.
+            </p>
+            <ol className="phases">
+              <li>
+                <b>Deeper play</b>
+                codes to crack and a liar to catch in Number Guess, bank shots and a closing barrage in Tank Game, short selling and a trailing stop in Stock Checker, puzzles in Ultimate Tic-Tac-Toe, and dares to send a friend from Dino Game, Flappy Bird and the Rubik's Cube.
+              </li>
+              <li>
+                <b>Music and learning</b>
+                ear training drills, a guitar chord chart and a capo in Music Theory Expert, sing-along words, a band and a duet in Synthesizer Keyboard, and a Code view and a live Printout in Simple Algorithms.
+              </li>
+              <li>
+                <b>Toys and tools</b>
+                fireworks and the Game of Life as new screen savers, a murmuration and constellations in the stars, a bedside clock with a sunrise, a pen for the Bible's margins, and team points and a podium in Group Creator.
+              </li>
+              <li>
+                <b>Phones</b>
+                layouts for a phone on its side or a tall one, a Timer pad for the cube, and a Windows key that tucks into the edge of the screen.
+              </li>
+            </ol>
+          </div>
+          <div className="show">
+            <div className="panel">
+              <div className="panel-head"><strong>Attempts per app</strong><span>in this run</span></div>
+              <ul className="usage">
+                <li><span>Music Theory Expert, Number Guess, Screen Saver, Windows+E</span><b>9 each</b></li>
+                <li><span>Simple Algorithms, Stock Checker, Windows</span><b>8 each</b></li>
+                <li><span>Synthesizer Keyboard</span><b>7</b></li>
+                <li><span>Tank Game, Dino Game, Sprite Floaty Stars</span><b>6 each</b></li>
+                <li><span>Rubik's Cube 2D, Bible Downloader</span><b>5 each</b></li>
+                <li><span>Clock, Circle Spawner, Group Creator, Ultimate Tic-Tac-Toe</span><b>4 each</b></li>
+                <li><span>Flappy Bird</span><b>2</b></li>
+                <li><span>Minesweeper, NathaNOS (already at 27)</span><b>none</b></li>
+              </ul>
+            </div>
+            <div className="panel" style={{ marginTop: "14px" }}>
+              <div className="panel-head"><strong>Tokens</strong><span>from the session's transcripts</span></div>
+              <ul className="usage">
+                <li><span>Agents (113 builders, 16 integrators)</span><b>5,376,974 output</b></li>
+                <li><span>Agents, all tokens incl. cache reads</span><b>1,202,908,432</b></li>
+                <li><span>Orchestrator</span><b>168,389 output</b></li>
+                <li><span>Orchestrator, all tokens incl. cache reads</span><b>125,743,679</b></li>
+                <li><span>Tool calls by the agents</span><b>11,238</b></li>
+                <li><span>From the first attempt to the last</span><b>about 20.3 hours</b></li>
+              </ul>
+            </div>
+            <p className="caption">
+              {"All on Claude Opus 5.5, December 4 to 5, 2026 (UTC), with no stop. Nothing in this run was seen on a real phone or in a really installed app. The breakdown is in "}
+              <a href="https://github.com/Nate314/old-java-applications/blob/master/HISTORY.md#the-fifth-run-186-to-201">HISTORY.md</a>
               .
             </p>
           </div>

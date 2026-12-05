@@ -132,9 +132,9 @@ final class Handout {
     * What to send the class: a line per group ("Group 1: Alice (Leader), Bob (Scribe)") and, where the app runs on a
     * page, the link that shows the round there.
     */
-   static String message(String page, int round, List<List<String>> groups, boolean roles) {
+   static String message(String page, int round, List<List<String>> groups, boolean roles, Topics topics) {
       StringBuilder text = new StringBuilder("Round ").append(round).append('\n');
-      for (String line : GroupMaker.describe(groups, roles)) {
+      for (String line : GroupMaker.describe(groups, roles, topics)) {
          text.append(line.replace(" --- ", ": ")).append('\n');
       }
       if (page != null) {

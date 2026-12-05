@@ -5,6 +5,7 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -13,7 +14,9 @@ import java.util.List;
  * and blue for colder.
  */
 final class WarmthView {
-	private static final int LINE_Y = 168, LINE_HEIGHT = 36, CHIPS_Y = 248;
+	private static final int LINE_Y = 168, LINE_HEIGHT = 36, CHIPS_Y = 248, HINDSIGHT_HEIGHT = 150;
+	/** What fits, tinted by the answer a previewed guess would get: warmer, just as close, colder. */
+	private static final Color[] SPLIT = { Board.HIGH.darker(), Board.GOLD.darker(), Board.LOW.darker() };
 
 	private Rectangle line = new Rectangle();
 	/** The number under the pointer, or 0. */
@@ -90,13 +93,22 @@ final class WarmthView {
 		paintMeter(g, warm, area.x);
 		List<Integer> guesses = warm.guesses();
 		List<Warmth.Read> reads = warm.reads();
+		if (warm.isOver()) {
+			// The line gives way to hindsight, and the chips move down under it.
+			paintHindsight(g, warm, new Rectangle(area.x, 134, area.width, HINDSIGHT_HEIGHT));
+			paintChips(g, warm, area, 134 + HINDSIGHT_HEIGHT + 10);
+			return;
+		}
+		// The guess under the pointer or typed splits what fits before it is made: each cell tinted by the answer it would give.
+		boolean split = shown > 0 && !warm.isOver() && warm.previous() != null && warm.previous() != shown;
 		g.setColor(Board.CARD);
 		g.fillRoundRect(line.x - 2, line.y - 2, line.width + 4, line.height + 4, 8, 8);
 		for (int n = 1; n <= Warmth.MAX; n++) {
 			int index = guesses.lastIndexOf(n);
 			Color color = n == shown ? Board.GOLD
 					: warm.isOver() && n == warm.number() ? Board.RIGHT
-							: index >= 0 ? color(reads.get(index)) : warm.isPossible(n) ? Board.POSSIBLE_DARK : Board.RULED_OUT;
+							: index >= 0 ? color(reads.get(index))
+									: !warm.isPossible(n) ? Board.RULED_OUT : split ? SPLIT[warm.side(shown, n) + 1] : Board.POSSIBLE_DARK;
 			g.setColor(color);
 			int x0 = xOf(n), x1 = xOf(n + 1);
 			g.fillRect(x0 + (x1 - x0 > 3 ? 1 : 0), line.y + (index >= 0 ? 0 : 4), Math.max(1, x1 - x0 - 1), line.height - (index >= 0 ? 0 : 8));
@@ -108,9 +120,20 @@ final class WarmthView {
 		g.drawString("1", line.x, below);
 		g.drawString("100", line.x + line.width - small.stringWidth("100"), below);
 		String note = hover > 0 || warm.isOver() ? null : Board.typedNote(typed, "guesses", 1, Warmth.MAX, Warmth.MAX);
-		String middle = warm.isOver() ? "" : note != null ? note : "Click any number, even a ruled-out one";
-		g.setColor(note != null && shown == 0 ? Board.WARN : Board.SOFT);
-		g.drawString(middle, line.x + (line.width - small.stringWidth(middle)) / 2, below);
+		if (split) {
+			paintSplit(g, shown, warm.split(shown), below);
+		} else if (note == null && guesses.size() >= 2) {
+			// With nothing pointed at, the coach reads the latest guess against the safest one there was.
+			int last = guesses.size() - 1;
+			g.setColor(PathChart.color(warm.coach(last)));
+			String text = coachText(warm, last);
+			int ends = small.stringWidth("100") + 8; // clear of the 1 and 100 at the ends
+			Board.drawFitted(g, text, line.x + Math.max(ends, (line.width - small.stringWidth(text)) / 2), below, line.width - 2 * ends);
+		} else {
+			String middle = note != null ? note : "Click any number, even a ruled-out one";
+			g.setColor(note != null && shown == 0 ? Board.WARN : Board.SOFT);
+			g.drawString(middle, line.x + (line.width - small.stringWidth(middle)) / 2, below);
+		}
 		int count = guesses.size();
 		if (count >= 2 && !warm.isFound()) {
 			paintHalfway(g, guesses.get(count - 2), guesses.get(count - 1), reads.get(count - 1));
@@ -121,7 +144,24 @@ final class WarmthView {
 		if (shown > 0) {
 			Board.paintBubble(g, shown, (xOf(shown) + xOf(shown + 1)) / 2, line);
 		}
-		paintChips(g, guesses, reads, area);
+		paintChips(g, warm, area, CHIPS_Y);
+	}
+
+	/** "37: warmer leaves 12, colder 9" under the line, each answer in its colour, centred. */
+	private void paintSplit(Graphics2D g, int guess, int[] parts, int y) {
+		String[] words = { guess + ": ", "warmer leaves " + parts[0], ", ", "colder " + parts[1] };
+		Color[] colors = { Board.SOFT, Board.HIGH, Board.SOFT, Board.LOW };
+		FontMetrics metrics = g.getFontMetrics();
+		int width = 0;
+		for (String word : words) {
+			width += metrics.stringWidth(word);
+		}
+		int x = line.x + (line.width - width) / 2;
+		for (int i = 0; i < words.length; i++) {
+			g.setColor(colors[i]);
+			g.drawString(words[i], x, y);
+			x += metrics.stringWidth(words[i]);
+		}
 	}
 
 	/** Guess dots: grey up to par, orange for the spare ones, like the ranges. */
@@ -174,15 +214,61 @@ final class WarmthView {
 		g.drawString(label, Math.max(line.x, Math.min(line.x + line.width - width, x - width / 2)), top - 9);
 	}
 
-	private void paintChips(Graphics2D g, List<Integer> guesses, List<Warmth.Read> reads, Rectangle area) {
+	/** The coach's read of guess {@code i} (from 0), with how many fit after it and the safest guess there was. */
+	static String coachText(Warmth warm, int i) {
+		int left = warm.path().get(i + 1);
+		int[] best = warm.bestBefore(i);
+		String fit = left + (left == 1 ? " fits" : " fit");
+		String bestText = best[0] + " risked only " + best[1] + ".";
+		switch (warm.coach(i)) {
+		case SHARP:
+			return "Sharp: " + fit + ", and no guess could promise fewer.";
+		case LUCKY:
+			return "Lucky: " + fit + ", but it risked " + warm.risked(i) + "; " + bestText;
+		default:
+			return "Costly: " + fit + "; " + bestText;
+		}
+	}
+
+	/** The line over the chart: your guesses against the safest guess every time from the same first guess. */
+	static String summary(Warmth warm, int safest) {
+		int yours = warm.guesses().size();
+		String takes = "Safest guesses find " + warm.number() + " in " + safest;
+		if (!warm.isFound()) {
+			return takes + ".";
+		}
+		if (yours < safest) {
+			return "Luck beat the safest guesses by " + (safest - yours) + ".";
+		}
+		return yours == safest ? "Even with the safest guesses: " + safest + " each." : takes + ", " + (yours - safest) + " fewer.";
+	}
+
+	/** After the game, in the line's place: how many fitted after each guess, beside the safest guess every time, and that plan's guesses. */
+	private static void paintHindsight(Graphics2D g, Warmth warm, Rectangle box) {
+		Warmth safest = warm.bestPlay();
+		List<Codebreak.Coach> coach = new ArrayList<>();
+		for (int i = 0; i < warm.guesses().size(); i++) {
+			coach.add(warm.coach(i));
+		}
+		StringBuilder plan = new StringBuilder(PathChart.counts(coach)).append(". Safest from ").append(safest.guesses().get(0)).append(':');
+		for (int guess : safest.guesses().subList(1, safest.guesses().size())) {
+			plan.append(' ').append(guess);
+		}
+		PathChart.paint(g, box, summary(warm, safest.guesses().size()), plan.toString(), coach, warm.isFound(), warm.path(), safest.path(), null, Warmth.MAX,
+				"Safest");
+	}
+
+	private void paintChips(Graphics2D g, Warmth warm, Rectangle area, int top) {
+		List<Integer> guesses = warm.guesses();
+		List<Warmth.Read> reads = warm.reads();
 		g.setFont(new Font("SansSerif", Font.BOLD, 12));
 		FontMetrics metrics = g.getFontMetrics();
-		int x = area.x, y = CHIPS_Y, height = 22;
+		int x = area.x, y = top, height = 22;
 		int[] widths = new int[guesses.size()];
 		for (int i = 0; i < widths.length; i++) {
 			widths[i] = metrics.stringWidth(guesses.get(i) + " " + word(reads.get(i))) + 16;
 		}
-		for (int i = Board.firstChip(widths, area.x, area.x + area.width, (area.y + area.height + 12 - CHIPS_Y + 6) / (height + 6)); i < guesses.size(); i++) {
+		for (int i = Board.firstChip(widths, area.x, area.x + area.width, (area.y + area.height + 12 - top + 6) / (height + 6)); i < guesses.size(); i++) {
 			String label = guesses.get(i) + " " + word(reads.get(i));
 			int width = widths[i];
 			if (x + width > area.x + area.width) {
@@ -195,6 +281,9 @@ final class WarmthView {
 			g.setColor(color);
 			g.drawRoundRect(x, y, width - 1, height - 1, 10, 10);
 			g.drawString(label, x + 8, y + 16);
+			// The coach's read as a bar along the chip's foot, as Codes does under each guess.
+			g.setColor(PathChart.color(warm.coach(i)));
+			g.fillRect(x + 6, y + height - 3, width - 12, 2);
 			x += width + 6;
 		}
 	}

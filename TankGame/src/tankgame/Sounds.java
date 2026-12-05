@@ -108,12 +108,30 @@ final class Sounds
         note(TINK, 91, 40, 35, 60);
     }
 
+    /** Two shells shoot each other down: a bright clang and a crack. */
+    void clash()
+    {
+        cue("clash");
+        note(TINK, 100, 90, 0, 50);
+        note(TINK, 93, 70, 40, 90);
+        note(SHOT, 60, 80, 0, 90);
+    }
+
     /** A shell bursts on a wall. */
     void burst()
     {
         cue("burst");
         note(DRUMS, 41, 90, 0, 120);
         note(SHOT, 43, 75, 0, 120);
+    }
+
+    /** A wall crumbles: a low thud and a long rumble. */
+    void crumble()
+    {
+        cue("crumble");
+        note(DRUMS, 35, 120, 0, 200);
+        note(DRUMS, 41, 100, 90, 200);
+        note(SHOT, 31, 110, 0, 600);
     }
 
     /** A shell takes a health square. */

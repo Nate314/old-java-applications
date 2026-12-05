@@ -82,6 +82,64 @@ public class HanoiTower {
 		return next;
 	}
 
+	/** This position as a number from 0 to 3^disks - 1: disk d's peg is its base-3 digit d. */
+	public int state() {
+		int state = 0;
+		for (int disk = disks - 1; disk >= 0; disk--) {
+			state = state * 3 + pegOf[disk];
+		}
+		return state;
+	}
+
+	/** Puts every disk where state (as {@link #state} numbers it) says. */
+	public void setState(int state) {
+		for (int disk = 0; disk < disks; disk++) {
+			pegOf[disk] = state % 3;
+			state /= 3;
+		}
+	}
+
+	/** The position after moving the top disk of from to to (which must be allowed). */
+	public int stateAfter(int from, int to) {
+		int power = 1;
+		for (int disk = top(from); disk > 0; disk--) {
+			power *= 3;
+		}
+		return state() + (to - from) * power;
+	}
+
+	/**
+	 * Where a position sits on the map of every position, a Sierpinski triangle of side 1 with all disks on the left
+	 * peg at the top corner (0.5, 0), on the middle at the bottom left (0, h) and on the right at the bottom right (1, h).
+	 * The largest disk's peg picks a third of the triangle, the next disk's a third of that, and so on; inside each
+	 * third the other two pegs' corners swap, so positions one move apart are always 1 / (2^disks - 1) apart.
+	 */
+	public static double[] mapPoint(int state, int disks) {
+		double h = Math.sqrt(3) / 2;
+		double[] xs = { 0.5, 0, 1 };
+		double[] ys = { 0, h, h };
+		int power = 1;
+		for (int disk = 1; disk < disks; disk++) {
+			power *= 3;
+		}
+		for (int disk = disks - 1; disk >= 0; disk--) {
+			int c = state / power % 3;
+			power /= 3;
+			double f = ((1 << disk) - 1) / (double) ((2 << disk) - 1);
+			double[] nx = new double[3];
+			double[] ny = new double[3];
+			for (int peg = 0; peg < 3; peg++) {
+				int toward = peg == c ? c : 3 - c - peg;
+				nx[peg] = xs[c] + (xs[toward] - xs[c]) * f;
+				ny[peg] = ys[c] + (ys[toward] - ys[c]) * f;
+			}
+			xs = nx;
+			ys = ny;
+		}
+		// The smallest disk's third has side 0: all three corners are the point.
+		return new double[] { xs[0], ys[0] };
+	}
+
 	/** Fewest moves left to solve from this position (2^disks - 1 from the start). */
 	public int movesLeft() {
 		int left = 0;

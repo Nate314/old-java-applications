@@ -1,5 +1,6 @@
 package rubikscube;
 
+import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
@@ -7,14 +8,16 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.util.ArrayList;
 import java.util.List;
-import javax.swing.JPanel;
+import java.util.function.IntConsumer;
 
 /**
  * The Teach me card: which of the method's seven stages the cube is at, what the step is for, its turns as chips in
  * the color of the face to turn (an arrow for clockwise or back, the one to make now ringed, those made faded) and
- * how to make the next one. Painted by hand so the text wraps the same on the desktop and in the browser.
+ * how to make the next one. Painted by hand so the text wraps the same on the desktop and in the browser. The stage
+ * bar is seven numbered tabs: a click on one hands its stage to the listener, to practice that step alone.
  */
-final class CoachPanel extends JPanel {
+final class CoachPanel extends ClickCard {
+   private static final int TAB_HEIGHT = 16;
    private int stage = -1;
    private String title = "";
    private String text = "";
@@ -22,18 +25,19 @@ final class CoachPanel extends JPanel {
    private final List<String> chipColors = new ArrayList<>();
    private final List<Boolean> chipClockwise = new ArrayList<>();
    private int chipNow = 0;
+   /** On a phone its words name no keys. */
+   boolean phone = false;
 
-   CoachPanel() {
-      this.setLayout(null);
-      this.setOpaque(false);
+   CoachPanel(IntConsumer onPractice) {
+      super(onPractice);
    }
 
-   /** A card with no turns: waiting for a mix, or done. Stage -1 hides the stage bar, 7 fills it. */
+   /** A card with no turns: waiting for a mix, or done. Stage -1 lights no tab, 7 fills them all. */
    void show(int stage, String title, String text, String footer) {
       this.stage = stage;
       this.title = title;
-      this.text = text;
-      this.footer = footer;
+      this.text = this.phone ? CardPaint.forFingers(text) : text;
+      this.footer = this.phone ? CardPaint.forFingers(footer) : footer;
       this.chipColors.clear();
       this.chipClockwise.clear();
       this.repaint();
@@ -60,16 +64,33 @@ final class CoachPanel extends JPanel {
       g.setFont(new Font("Dialog", Font.BOLD, 10));
       g.setColor(CardPaint.MUTED);
       g.drawString("TEACH ME", x, 16);
-      int y = 22;
-      if (this.stage >= 0) {
-         int gap = 3;
-         int segment = (inner - 6 * gap) / 7;
-         for (int i = 0; i < 7; i++) {
-            g.setColor(i < this.stage ? CardPaint.DONE : i == this.stage ? CardPaint.NOW : CardPaint.LATER);
-            g.fillRoundRect(x + i * (segment + gap), y, segment, 5, 4, 4);
+      // The longest that fits beside TEACH ME.
+      String[] practice = this.phone ? new String[]{"TAP A STEP TO PRACTICE IT", "TAP ONE TO PRACTICE", "PRACTICE ONE"}
+            : new String[]{"CLICK A STEP (OR 1-7) TO PRACTICE", "CLICK ONE TO PRACTICE", "PRACTICE ONE"};
+      for (String words : practice) {
+         int wordsWidth = g.getFontMetrics().stringWidth(words);
+         if (wordsWidth <= inner - g.getFontMetrics().stringWidth("TEACH ME") - 10) {
+            g.drawString(words, x + inner - wordsWidth, 16);
+            break;
          }
-         y += 8;
       }
+      int y = 22;
+      int gap = 3;
+      int segment = (inner - 6 * gap) / 7;
+      this.clearTargets();
+      for (int i = 0; i < 7; i++) {
+         int tx = x + i * (segment + gap);
+         boolean lit = i <= this.stage;
+         Color fill = i < this.stage ? CardPaint.DONE : i == this.stage ? CardPaint.NOW : CardPaint.LATER;
+         g.setColor(this.hover == i ? fill.darker() : fill);
+         g.fillRoundRect(tx, y, segment, TAB_HEIGHT, 6, 6);
+         String digit = String.valueOf(i + 1);
+         g.setColor(lit || this.hover == i ? Color.WHITE : CardPaint.MUTED);
+         g.drawString(digit, tx + (segment - g.getFontMetrics().stringWidth(digit)) / 2, y + 12);
+         // Taller than the tab, gaps included, so a fingertip finds it.
+         this.target(tx - gap / 2, 0, segment + gap, y + TAB_HEIGHT + 6, i);
+      }
+      y += TAB_HEIGHT + 3;
       g.setColor(CardPaint.INK);
       g.setFont(new Font("Dialog", Font.BOLD, 13));
       y = CardPaint.wrap(g, this.title, x, y + 15, inner, 16, 3);

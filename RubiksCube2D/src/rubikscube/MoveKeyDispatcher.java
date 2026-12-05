@@ -5,8 +5,8 @@ import java.awt.event.KeyEvent;
 import javax.swing.JTextField;
 
 /**
- * Global keys: W/A/S/D turn the selected square, Z/H/R/N/P are the level keys, T turns Teach me on or off, G the
- * Patterns card (1 to 7 pick a pattern, M makes it, Backspace goes back to the list), C paints the cube to match a real one, K opens the speed timer (Space then holds, starts and stops it), V switches between the 3D cube and the flat net, X turns the 3D cube's mirrors off or on and the arrow keys turn the 3D cube to look around. Typing in the Mix fields is left alone.
+ * Global keys: W/A/S/D turn the selected square, Z/H/R/N/P/E are the level keys (E replays a solve), T turns Teach me on or off (1 to 7 then practice that step), G the
+ * Patterns card (1 to 7 pick a pattern, M makes it, Backspace goes back to the list), C paints the cube to match a real one, K opens the speed timer (Space then holds, starts and stops it), V switches between the 3D cube and the flat net, X turns the 3D cube's mirrors off or on, L Shapes (a mark on each color) and the arrow keys turn the 3D cube to look around. Typing in the Mix fields is left alone.
  */
 public final class MoveKeyDispatcher implements KeyEventDispatcher {
    private CubeFrame frame = null;
@@ -41,6 +41,10 @@ public final class MoveKeyDispatcher implements KeyEventDispatcher {
             this.frame.levelKey('n');
          } else if (keyCode == KeyEvent.VK_P) {
             this.frame.levelKey('p');
+         } else if (keyCode == KeyEvent.VK_E) {
+            this.frame.levelKey('e');
+         } else if (keyCode == KeyEvent.VK_F) {
+            this.frame.levelKey('f');
          } else if (keyCode == KeyEvent.VK_T) {
             this.frame.toggleCoach();
          } else if (keyCode == KeyEvent.VK_G) {
@@ -59,6 +63,8 @@ public final class MoveKeyDispatcher implements KeyEventDispatcher {
             this.frame.toggleView();
          } else if (keyCode == KeyEvent.VK_X) {
             this.frame.toggleMirrors();
+         } else if (keyCode == KeyEvent.VK_L) {
+            this.frame.toggleShapes();
          } else if (keyCode == KeyEvent.VK_LEFT) {
             this.frame.orbit(-1, 0);
          } else if (keyCode == KeyEvent.VK_RIGHT) {

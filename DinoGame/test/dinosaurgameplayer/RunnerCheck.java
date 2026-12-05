@@ -326,6 +326,10 @@ public final class RunnerCheck {
       gp.step();
       assert gp.ghost() == null && gp.runner().course() != kept.course : "G again: new courses";
       gfile.delete();
+      friendChecks();
+      rewindChecks();
+      endsChecks();
+      rivalChecks();
 
       // Two players (P): one course for both, started together, P2 ahead of P1 and clear of it; the further one wins
       // the round, and duel runs count for nobody's best.
@@ -492,6 +496,7 @@ public final class RunnerCheck {
       padChecks();
       uprightChecks();
       landChecks();
+      timingChecks();
       System.out.println("RunnerCheck passed (bot average " + total / 6 + ", evolved record " + ev.championScore()
          + ", ear player average " + earTotal / 40 + ", " + lateTotal / 40 + " when up to 2 steps late)");
       System.exit(0);
@@ -501,6 +506,119 @@ public final class RunnerCheck {
     * A run played by ear alone, from seed: on each beat to act on, jump 1 to late + 1 steps after it and hold as long as
     * the beat rings, or duck at once for as long. Stops at 3,000.
     */
+   /**
+    * The timing words: a player pressing on the beat sees PERFECT with its streak, 3 steps off GOOD, 5 off EARLY or
+    * LATE (only just clearing), wider of the beat crashes; the bot sees none.
+    */
+   private static void timingChecks() throws Exception {
+      assert Timing.grade(Ears.JUMP, -2) == Timing.PERFECT && Timing.grade(Ears.JUMP, 2) == Timing.PERFECT;
+      assert Timing.grade(Ears.JUMP, 3) == Timing.GOOD && Timing.grade(Ears.JUMP, -3) == Timing.GOOD;
+      assert Timing.grade(Ears.JUMP, 5) == Timing.EARLY && Timing.grade(Ears.JUMP, -5) == Timing.LATE;
+      assert Timing.grade(Ears.DUCK, 30) == Timing.GOOD && Timing.grade(Ears.DUCK, -5) == Timing.LATE : "an early duck does no harm";
+      String[] expect = { Timing.LATE, Timing.GOOD, Timing.PERFECT, Timing.GOOD, Timing.EARLY };
+      int[] leads = { -4, -2, 0, 3, 5 };
+      StringBuilder seen = new StringBuilder();
+      for (int k = 0; k < leads.length; k++) {
+         int jumps = 0;
+         int score = 0;
+         for (long seed = 1; seed <= 6; seed++) {
+            List<String> words = new ArrayList<>();
+            RunnerPanel p = gradedRun(seed, leads[k], words);
+            score += p.runner().score();
+            for (String w : words) {
+               // Ducks are pressed on the beat, so they are PERFECT whatever the jumps' lead.
+               assert w.startsWith(expect[k]) || w.startsWith(Timing.PERFECT) : "lead " + leads[k] + ", seed " + seed + ": " + words;
+               jumps += w.startsWith(expect[k]) ? 1 : 0;
+            }
+            if (leads[k] == 0) {
+               assert words.size() >= 30 && words.get(words.size() - 1).endsWith("x" + words.size()) && p.timing().streak() == words.size()
+                  : "a streak of PERFECT: " + words;
+            }
+         }
+         assert jumps >= 6 : "lead " + leads[k] + " shows " + expect[k] + " only " + jumps + " times";
+         seen.append(leads[k]).append(": ").append(jumps).append(' ').append(expect[k]).append(", average ").append(score / 6).append("; ");
+      }
+      // The words are drawn while the run goes on, never while the bot plays.
+      RunnerPanel shown = panel(3, null);
+      shown.runner().press();
+      shown.runner().release();
+      for (int i = 0; i < 2000 && shown.timing().words().isEmpty() && shown.runner().state() == Runner.State.RUNNING; i++) {
+         leadKeys(shown, 0);
+      }
+      assert !shown.timing().words().isEmpty() : "a word once the first obstacle has passed";
+      int withWord = count(shot(shown), RunnerPanel.DINO.getRGB(), RunnerPanel.HEIGHT);
+      shown.timing().words().clear();
+      assert withWord > count(shot(shown), RunnerPanel.DINO.getRGB(), RunnerPanel.HEIGHT) : "PERFECT is drawn in the dinosaur's teal";
+      RunnerPanel botPanel = panel(3, null);
+      botPanel.setBot(true);
+      for (int i = 0; i < 1500 && botPanel.runner().state() != Runner.State.CRASHED; i++) {
+         botPanel.step();
+         assert botPanel.timing().words().isEmpty() : "no words for the bot";
+      }
+      System.out.println("timing: steps before the beat " + seen);
+   }
+
+   private static BufferedImage shot(RunnerPanel p) {
+      p.setSize(Runner.WIDTH, RunnerPanel.HEIGHT);
+      BufferedImage img = new BufferedImage(Runner.WIDTH, RunnerPanel.HEIGHT, BufferedImage.TYPE_INT_RGB);
+      Graphics2D g = img.createGraphics();
+      p.paint(g);
+      g.dispose();
+      return img;
+   }
+
+   /**
+    * One step of a player who jumps lead steps before each beat to act on (after it, for a lead under 0), holding as
+    * long as the beat would ring, and ducks on the beat.
+    */
+   private static void leadKeys(RunnerPanel p, int lead) {
+      Runner r = p.runner();
+      p.step();
+      if (r.state() != Runner.State.RUNNING) {
+         return;
+      }
+      if (r.isJumping() && r.steps() >= leadHold) {
+         r.release();
+      }
+      if (r.isDucking() && r.steps() >= leadHold) {
+         r.duck(false);
+      }
+      for (Runner.Obstacle o : r.obstacles()) {
+         int need = Ears.need(o);
+         if (need == 0 || o.x + o.w < r.dinoX() + 4) {
+            continue;
+         }
+         if (o.beats < 2 && Ears.stepsToAct(r, o) <= (need == Ears.DUCK ? 0 : lead) && !r.isJumping()) {
+            o.beats = 2;   // pressed for: Play by ear is off in this panel, so its beats are free to mark it
+            leadHold = r.steps() + Ears.holdSteps(r, o);
+            r.duck(need == Ears.DUCK);
+            if (need == Ears.JUMP) {
+               r.press();
+            }
+         }
+         return;
+      }
+   }
+
+   private static long leadHold;
+
+   /** A run of leadKeys up to 1,500 points or a crash, the words it showed in words. */
+   private static RunnerPanel gradedRun(long seed, int lead, List<String> words) throws Exception {
+      RunnerPanel p = panel(seed, null);
+      p.runner().press();
+      p.runner().release();
+      leadHold = 0;
+      while (p.runner().state() == Runner.State.RUNNING && p.runner().score() < 1500) {
+         leadKeys(p, lead);
+         for (Timing.Word w : p.timing().words()) {
+            if (w.age == 1) {
+               words.add(w.text);
+            }
+         }
+      }
+      return p;
+   }
+
    /** The coach after a crash: its fix is checked by playing it with the keys, and its lines and marks. */
    private static void coachChecks() throws Exception {
       assert Coach.seconds(6).equals("0.10 s") && Coach.seconds(1).equals("0.05 s") && Coach.seconds(60).equals("1.00 s");
@@ -893,6 +1011,7 @@ public final class RunnerCheck {
       // After a crash of your own Whole run joins as the last button, across the third row, and the others stay put.
       RunnerPanel q = new RunnerPanel(Records.load(file), 1, Sounds.silent(false), true, tall);
       q.setSize(Runner.WIDTH, tall);
+      assert Upright.chip(6, 7)[2] == Runner.WIDTH - 2 * Upright.chip(6, 7)[0] : "a seventh button across the third row";
       mouse(q, jumpX, padY, true);
       mouse(q, jumpX, padY, false);
       run(q);
@@ -901,15 +1020,67 @@ public final class RunnerCheck {
       }
       BufferedImage crash = uprightShot(q, tall);
       int[] wholeChip = Upright.chip(6, 7);   // a ghost was kept, so Race your ghost is there too
-      assert wholeChip[2] == Runner.WIDTH - 2 * wholeChip[0] && Upright.chip(4, 7)[0] == Upright.chip(4, 6)[0];
+      assert Upright.chip(4, 7)[0] == Upright.chip(4, 6)[0];
       assert crash.getRGB(wholeChip[0] + 20, wholeChip[1] + 8) == RunnerPanel.INK.getRGB() : "Whole run is drawn filled";
-      mouse(q, wholeChip[0] + 300, wholeChip[1] + 20, true);
-      mouse(q, wholeChip[0] + 300, wholeChip[1] + 20, false);
+      // In the browser Send run shares the third row with it, half each.
+      q.linked("https://example.com/DinoGame/index.html", null);
+      BufferedImage sendShot = uprightShot(q, tall);
+      int[] sendChip = Upright.chip(7, 8);
+      assert Upright.chip(6, 8)[2] == sendChip[2] && sendChip[0] + sendChip[2] == Runner.WIDTH - Upright.chip(6, 8)[0]
+         && sendChip[1] == wholeChip[1] && sendChip[2] > 300 : "Whole run and Send run share the third row";
+      assert sendShot.getRGB(sendChip[0] + 20, sendChip[1] + 8) == RunnerPanel.INK.getRGB() : "Send run is drawn filled";
+      if (java.awt.GraphicsEnvironment.isHeadless()) {   // never the real clipboard
+         mouse(q, sendChip[0] + 100, sendChip[1] + 20, true);
+         mouse(q, sendChip[0] + 100, sendChip[1] + 20, false);
+         assert q.crashLines()[1].equals("Could not copy the link.") : "Send run is tapped";
+      }
+      mouse(q, wholeChip[0] + 100, wholeChip[1] + 20, true);
+      mouse(q, wholeChip[0] + 100, wholeChip[1] + 20, false);
       assert q.picture() != null : "Whole run shows the run";
-      uprightShot(q, tall);
+      // Laid out for half the screen's width and drawn twice its size: the rows fit, and the ribbon fills the band.
+      RunPicture wp = q.picture();
+      int[] wend = wp.at(wp.you.end());
+      assert wend[1] == wp.rows - 1 && wend[0] <= Runner.WIDTH / 2 - 10 && wp.rowHeight() >= 150 / wp.shrink + 4 : wp.rows + " rows at 1/" + wp.shrink;
+      BufferedImage whole = uprightShot(q, tall);
+      int ribbon = count(whole, RunPicture.TRAIL.getRGB(), Upright.BAND);
+      assert ribbon > 1200 && ribbon == count(whole, RunPicture.TRAIL.getRGB(), tall) : "the ribbon, twice its size, in the band: " + ribbon;
       mouse(q, jumpX, padY, true);
       mouse(q, jumpX, padY, false);
       assert q.picture() == null && q.runner().state() == Runner.State.RUNNING : "RUN AGAIN closes it and runs";
+
+      // Two players race in the close-up too: P1 at twice its size, the scores over it.
+      File duoFile = File.createTempFile("dinogame", ".txt");
+      duoFile.delete();
+      duoFile.deleteOnExit();
+      RunnerPanel d = new RunnerPanel(Records.load(duoFile), 1, Sounds.silent(false), true, tall);
+      d.setSize(Runner.WIDTH, tall);
+      uprightShot(d, tall);   // the buttons are placed as they are drawn
+      int[] twoChip = Upright.chip(2, 5);
+      mouse(d, twoChip[0] + 20, twoChip[1] + 20, true);
+      mouse(d, twoChip[0] + 20, twoChip[1] + 20, false);
+      assert d.duel() != null : "Two players";
+      BufferedImage duo = uprightShot(d, tall);
+      int p1 = count(duo, RunnerPanel.DINO.getRGB(), Upright.BAND) - count(duo, RunnerPanel.DINO.getRGB(), Upright.SKY);
+      assert p1 == 4 * small : "P1 in close-up: " + p1 + " pixels, " + small + " at its own size";
+      assert count(duo, RunnerPanel.P2.getRGB(), Upright.BAND) - count(duo, RunnerPanel.P2.getRGB(), Upright.SKY) > 2 * small : "and P2";
+      mouse(d, 100, 400, true);
+      mouse(d, 100, 400, false);
+      assert d.duel().running() : "a tap on the left half starts both";
+      for (int i = 0; i < 30; i++) {
+         d.step();
+      }
+      uprightShot(d, tall);
+
+      // The evolving bots race at the game's own size along the band's bottom, every eye in sight; the badge, the
+      // record and the chart fill the sky above at twice their size.
+      int[] evolveChip = Upright.chip(2, 3);
+      mouse(d, evolveChip[0] + 20, evolveChip[1] + 20, true);
+      mouse(d, evolveChip[0] + 20, evolveChip[1] + 20, false);
+      assert d.evolution() != null : "Evolve a bot";
+      BufferedImage evo = uprightShot(d, tall);
+      assert evo.getRGB(40, 30) == RunnerPanel.INK.getRGB() && evo.getRGB(40, 60) == RunnerPanel.INK.getRGB() : "the badge, twice its size";
+      int leadPixels = count(evo, RunnerPanel.DINO.getRGB(), Upright.BAND);
+      assert leadPixels > small / 2 && leadPixels < 3 * small && count(evo, RunnerPanel.DINO.getRGB(), Upright.BAND - RunnerPanel.STRIP) == 0 : "the race at its own size, at the bottom: " + leadPixels + " pixels, " + small + " at its own size";
 
       // The words between runs are broken to fit the screen.
       java.awt.FontMetrics fm = shot.createGraphics().getFontMetrics(new java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.PLAIN, 24));
@@ -919,7 +1090,279 @@ public final class RunnerCheck {
       for (String line : lines) {
          assert fm.stringWidth(line) <= 400 : line;
       }
-      System.out.println("upright phone: the close-up, its camera, the pads, the buttons, the bot's eye and the whole run");
+      System.out.println("upright phone: the close-up, its camera, the pads, the buttons, the bot's eye, the whole run, two players and the bots");
+   }
+
+   /**
+    * Send run (C), in the browser only: its link carries the run (course, score and keys), and a page opened with
+    * it races that run at once, says whose it is, and lets it go on G; your own ghost stays yours.
+    */
+   private static void friendChecks() throws Exception {
+      String page = "https://example.com/DinoGame/index.html";
+      File sfile = File.createTempFile("dinogame", ".txt");
+      sfile.delete();
+      RunnerPanel sp = new RunnerPanel(Records.load(sfile), 11);
+      sp.runner().press();
+      runYou(sp);
+      assert sp.runLink() == null : "the desktop makes no links";
+      sp.linked(page, null);
+      String link = sp.runLink();
+      assert link.startsWith(page + "?race=") && link.indexOf(',') < 0 && link.indexOf('%') < 0 : link;
+      Ghost sent = Ghost.fromLink(link + "&embed");
+      assert sent != null && sent.encode().equals(Records.load(sfile).ghost.encode()) : "the link carries the run";
+      assert Ghost.fromLink(page + "?embed&race=1.2.9.3") == null && Ghost.fromLink(page + "?embed") == null
+         && Ghost.fromLink(page + "?trace=1.2") == null && Ghost.fromLink(page + "?race=x") == null : "damaged links race nothing";
+      if (java.awt.GraphicsEnvironment.isHeadless()) {   // never the real clipboard
+         key(sp, java.awt.event.KeyEvent.VK_C, true);
+         assert sp.crashLines()[1].equals("Could not copy the link.") && sp.crashLines()[0].startsWith("New best") : String.join("|", sp.crashLines());
+      }
+      sp.setBot(true);
+      assert sp.runLink() == null : "not once the bot has played";
+      sfile.delete();
+
+      // The friend's side: their run is raced at once, its score at the top left; a run without keys loses to it.
+      File ffile = File.createTempFile("dinogame", ".txt");
+      ffile.delete();
+      RunnerPanel fp = new RunnerPanel(Records.load(ffile), 99);
+      fp.linked(page, sent);
+      fp.runner().press();
+      fp.step();
+      assert fp.ghost() == sent && fp.runner().course() == sent.course : "a friend's link races their run";
+      run(fp);
+      assert fp.crashLines()[1].equals("Their run goes on to " + sent.score + ". Watch where it jumps.") : fp.crashLines()[1];
+      Ghost mine = Records.load(ffile).ghost;
+      assert mine != null && mine.score == fp.runner().score() && mine.score < sent.score : "your own ghost is your run";
+      // Beating their run says so and asks for yours back.
+      RunnerPanel bp = new RunnerPanel(Records.load(ffile), 98);
+      bp.linked(page, mine);
+      bp.runner().press();
+      runYou(bp);
+      int beat = bp.runner().score() - mine.score;
+      assert beat > 0 && bp.crashLines()[1].equals("You beat their run by " + beat + ". Press C to send yours back.") : bp.crashLines()[1];
+      // G lets their run go: new courses, and G again races your own ghost.
+      fp.toggleRace();
+      fp.runner().press();
+      fp.step();
+      assert fp.ghost() == null && fp.runner().course() != sent.course : "G leaves their run";
+      fp.toggleRace();
+      fp.runner().press();
+      fp.step();
+      assert fp.ghost() != null && fp.ghost().score == mine.score && fp.ghost() != sent :"G again races your own ghost";
+      ffile.delete();
+      System.out.println("friend's link: Send run carries the run, and a page opened with it races it (" + link.length() + " characters for " + sent.score + ")");
+   }
+
+   /**
+    * Race the bot (V): a bot plays each new course before you start, and runs beside you as a ghost; the rounds are counted.
+    */
+   private static void rivalChecks() throws Exception {
+      // A bot's run is a ghost: replayed from its keys it crashes with the same score; past the finish it runs into the next obstacle.
+      Brain strong = Brain.decode("144,146,65,117,120,299");
+      long t0 = System.nanoTime();
+      Ghost long1 = Ghost.ofBot(strong, 1);
+      long ms = (System.nanoTime() - t0) / 1_000_000;
+      assert long1.score >= Evolution.FINISH && long1.encode().equals(Ghost.ofBot(strong, 1).encode()) : long1.score;
+      Ghost replay = long1.copy();
+      replay.start();
+      while (replay.runner().state() == Runner.State.RUNNING) {
+         replay.step();
+      }
+      assert replay.runner().score() == long1.score : "the bot's ghost replays to its score";
+
+      File file = File.createTempFile("dinogame", ".txt");
+      file.delete();
+      RunnerPanel p = new RunnerPanel(Records.load(file), 21);
+      key(p, java.awt.event.KeyEvent.VK_V, true);
+      p.runner().press();
+      p.step();
+      long course = p.runner().course();
+      Ghost bot = p.ghost();
+      assert bot != null && bot.course == course && bot.score == Ghost.ofBot(Brain.original(), course).score
+         : "with no champion, the original bot races you on this course";
+      run(p);   // no keys: the first cactus ends it, and the bot runs on
+      String[] lines = p.crashLines();
+      assert lines[1].equals("The bot runs on to " + bot.score + ". Rounds: you 0, the bot 1.") : lines[1];
+      assert Records.load(file).ghost != null : "your run still counts for your best and your ghost";
+      // The next run is a new course, played by the bot again.
+      for (int i = 0; i < 30; i++) {
+         p.step();
+      }
+      key(p, java.awt.event.KeyEvent.VK_SPACE, true);
+      key(p, java.awt.event.KeyEvent.VK_SPACE, false);
+      p.step();
+      assert p.runner().course() != course && p.ghost() != bot && p.ghost().course == p.runner().course() : "a new course each run";
+      runYou(p);
+      int mine = p.runner().score();
+      int theirs = p.ghost().score;
+      String expect = mine > theirs ? "You beat the bot by " + (mine - theirs) + ". Rounds: you 1, the bot 1."
+         : mine == theirs ? "A dead heat with the bot. Rounds: you 0, the bot 1."
+         : "The bot runs on to " + theirs + ". Rounds: you 0, the bot 2.";
+      assert p.crashLines()[1].equals(expect) : p.crashLines()[1] + " / " + expect;
+      // V again: no bot; P leaves it too.
+      key(p, java.awt.event.KeyEvent.VK_V, true);
+      p.runner().press();
+      p.step();
+      assert p.ghost() == null : "V again races nobody";
+      key(p, java.awt.event.KeyEvent.VK_V, true);
+      p.togglePlayers();
+      p.togglePlayers();
+      p.runner().press();
+      p.step();
+      assert p.ghost() == null : "P leaves the bot race";
+      file.delete();
+
+      // From Evolve a bot, V leaves the evolution and races the saved champion.
+      File cfile = File.createTempFile("dinogame", ".txt");
+      cfile.delete();
+      Records rec = Records.load(cfile);
+      rec.champion = strong;
+      RunnerPanel cp = new RunnerPanel(rec, 22);
+      key(cp, java.awt.event.KeyEvent.VK_E, true);
+      assert cp.evolution() != null;
+      key(cp, java.awt.event.KeyEvent.VK_V, true);
+      cp.runner().press();
+      cp.step();
+      assert cp.evolution() == null && cp.ghost() != null
+         && cp.ghost().encode().equals(Ghost.ofBot(strong, cp.runner().course()).encode()) : "V races the champion";
+      cfile.delete();
+      System.out.println("race the bot: the champion's run to " + long1.score + " was played in " + ms + " ms; the rounds count");
+   }
+
+   /**
+    * Rewind (R): after a crash of your own the run goes back about 3 s to a moment on the ground, exactly as it was
+    * then, waits through a count-in and runs on; a rewound run is practice and keeps no record.
+    */
+   /** Where your runs ended: each run of your own leaves a cross in the sand (the last 10 kept), your best a flag. */
+   private static void endsChecks() throws Exception {
+      File file = File.createTempFile("dinogame", ".txt");
+      file.delete();
+      RunnerPanel p = new RunnerPanel(Records.load(file), 13);
+      p.runner().press();
+      runYou(p);
+      int score = p.runner().score();
+      assert Records.load(file).ends.equals(List.of(score)) : "a run of your own is kept: " + Records.load(file).ends;
+      key(p, java.awt.event.KeyEvent.VK_R, true);
+      run(p);
+      assert Records.load(file).ends.size() == 1 : "a rewound run is practice";
+      p.setBot(true);
+      for (int i = 0; i < 400 && p.runner().state() != Runner.State.RUNNING; i++) {
+         p.step();
+      }
+      run(p);
+      assert Records.load(file).ends.size() == 1 : "the bot's run is not yours";
+      Records r = Records.load(file);
+      for (int i = 1; i <= 12; i++) {
+         r.ended(i);
+      }
+      assert Records.load(file).ends.size() == Records.ENDS && Records.load(file).ends.get(0) == 3 : "the last 10";
+      Files.writeString(file.toPath(), "best=12\nends=8,x\n");
+      assert Records.load(file).ends.isEmpty() : "a damaged line is skipped";
+
+      // Drawn on the course: the latest cross solid, an older one fainter, and the best's flag in the dinosaur's teal.
+      Files.writeString(file.toPath(), "best=12\nends=8,12\n");
+      RunnerPanel q = new RunnerPanel(Records.load(file), 13);
+      q.runner().press();
+      for (int i = 0; i < 5; i++) {
+         q.step();
+      }
+      q.setSize(Runner.WIDTH, RunnerPanel.HEIGHT);
+      BufferedImage shot = new BufferedImage(Runner.WIDTH, RunnerPanel.HEIGHT, BufferedImage.TYPE_INT_RGB);
+      Graphics2D g = shot.createGraphics();
+      q.paint(g);
+      g.dispose();
+      int last = RunnerPanel.endX(q.runner(), 12);
+      int older = RunnerPanel.endX(q.runner(), 8);
+      int cross = Runner.GROUND + 9;
+      assert last > Runner.WIDTH / 2 && last < Runner.WIDTH - 20 && older < last - 100 : "on screen ahead: " + older + ", " + last;
+      assert shot.getRGB(last, cross) == RunnerPanel.MUTED.getRGB() : "the last run's cross";
+      int faint = shot.getRGB(older, cross);
+      assert faint != RunnerPanel.MUTED.getRGB() && faint != RunnerPanel.SAND.getRGB() : "an older one, fainter";
+      assert shot.getRGB(last + 3, Runner.GROUND - RunnerPanel.END_FLAG + 5) == RunnerPanel.DINO.getRGB() : "the best's flag";
+      q.setBot(true);
+      g = shot.createGraphics();
+      q.paint(g);
+      g.dispose();
+      assert shot.getRGB(last + 3, Runner.GROUND - RunnerPanel.END_FLAG + 5) != RunnerPanel.DINO.getRGB() : "not while the bot plays";
+      file.delete();
+      System.out.println("ends: a run of your own leaves a cross where it ended, the last 10 kept; the best a flag");
+   }
+
+   private static void rewindChecks() throws Exception {
+      File file = File.createTempFile("dinogame", ".txt");
+      file.delete();
+      RunnerPanel p = new RunnerPanel(Records.load(file), 13);
+      p.runner().press();
+      runYou(p);
+      Runner r = p.runner();
+      int crash = (int) r.steps();
+      int score = r.score();
+      Ghost whole = Ghost.of(r);
+      assert crash > 400 && Records.load(file).best == score : "a run of your own: " + score;
+      key(p, java.awt.event.KeyEvent.VK_R, true);
+      int at = (int) r.steps();
+      assert r.state() == Runner.State.RUNNING && at <= crash - 180 && at > crash - 300 && !r.isJumping() && !r.isDucking()
+         : "back to step " + at + " of " + crash;
+      // Exactly where the run was then: the same distance, speed and obstacles as the run played again to that step.
+      whole.start();
+      while (whole.runner().steps() < at) {
+         whole.step();
+      }
+      assert whole.runner().distance() == r.distance() && whole.runner().speed() == r.speed()
+         && whole.runner().obstacles().size() == r.obstacles().size() && whole.runner().obstacles().get(0).x == r.obstacles().get(0).x;
+      // The count-in: the run stands still and a jump does nothing, then it runs on.
+      key(p, java.awt.event.KeyEvent.VK_SPACE, true);
+      key(p, java.awt.event.KeyEvent.VK_SPACE, false);
+      for (int i = 0; i < 90; i++) {
+         p.step();
+      }
+      assert r.steps() == at && !r.isJumping() : "still during the count-in";
+      p.step();
+      assert r.steps() == at + 1;
+      // Played with no keys it crashes; practice keeps no record, and says so.
+      run(p);
+      assert p.crashLines()[1].equals("Rewound once: practice, so it counts for no record.") : p.crashLines()[1];
+      Records kept = Records.load(file);
+      assert kept.best == score && kept.ghost.score == score : "the record and the ghost stay the run before the rewind";
+      p.linked("https://example.com/DinoGame/index.html", null);
+      assert p.runLink() == null : "a rewound run cannot be sent";
+      // The rewound run's keys play again into the same run, so the whole run, the coach and the replay still hold.
+      Ghost again = Ghost.of(r);
+      again.start();
+      while (again.runner().state() == Runner.State.RUNNING) {
+         again.step();
+      }
+      assert again.runner().steps() == r.steps() && again.runner().score() == r.score() : "the rewound run plays again";
+      // The button beside the round arrow rewinds it too, once Space could run again; a second rewind is counted.
+      for (int i = 0; i < 30; i++) {
+         p.step();
+      }
+      p.setSize(Runner.WIDTH, RunnerPanel.HEIGHT);
+      BufferedImage shot = new BufferedImage(Runner.WIDTH, RunnerPanel.HEIGHT, BufferedImage.TYPE_INT_RGB);
+      Graphics2D g = shot.createGraphics();
+      p.paint(g);
+      g.dispose();
+      assert shot.getRGB(Runner.WIDTH / 2 + 30, 155) == RunnerPanel.INK.getRGB() : "the Rewind button, filled";
+      mouse(p, Runner.WIDTH / 2 + 30, 147, true);
+      mouse(p, Runner.WIDTH / 2 + 30, 147, false);
+      assert r.state() == Runner.State.RUNNING && !r.isJumping() : "a click on Rewind rewinds, and is no jump";
+      run(p);
+      assert p.crashLines()[1].startsWith("Rewound 2 times") : p.crashLines()[1];
+      // A new run is a run again: it counts.
+      for (int i = 0; i < 30; i++) {
+         p.step();
+      }
+      key(p, java.awt.event.KeyEvent.VK_SPACE, true);
+      key(p, java.awt.event.KeyEvent.VK_SPACE, false);
+      p.step();
+      run(p);
+      assert !p.crashLines()[1].startsWith("Rewound") : p.crashLines()[1];
+      // Not after the bot's run.
+      p.setBot(true);
+      int bot = (int) r.steps();
+      key(p, java.awt.event.KeyEvent.VK_R, true);
+      assert r.state() == Runner.State.CRASHED && r.steps() == bot : "the bot's run is not rewound";
+      file.delete();
+      System.out.println("rewind: from step " + crash + " back to " + at + ", exactly as it was; practice keeps no record");
    }
 
    private static BufferedImage uprightShot(RunnerPanel p, int tall) {

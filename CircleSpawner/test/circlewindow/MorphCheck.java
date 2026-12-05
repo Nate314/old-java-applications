@@ -146,6 +146,12 @@ public class MorphCheck {
       // Color buttons: each strip runs from its colors' start to their end.
       check(CircleCreatorWindow.shade("Blue", 0).equals(CircleCreatorWindow.shade("Blue", 1)), "blue is one color");
       check(!CircleCreatorWindow.shade("Rainbow", 0).equals(CircleCreatorWindow.shade("Rainbow", 1)), "the rainbow changes");
+      // Where the creator window stands: at the side only when that gives the shape a much bigger square.
+      check(CircleCreatorWindow.atSide(800, 366, 380, 203), "a phone on its side puts the controls at the left");
+      check(CircleCreatorWindow.atSide(800, 366, 620, 324), "and the drawing pad too");
+      check(!CircleCreatorWindow.atSide(390, 776, 380, 203), "an upright phone keeps them on top");
+      check(!CircleCreatorWindow.atSide(1920, 1040, 380, 203), "so does a desktop screen");
+      check(!CircleCreatorWindow.atSide(1366, 728, 380, 203), "and a laptop's");
 
       System.out.println("MorphCheck: all checks passed");
    }

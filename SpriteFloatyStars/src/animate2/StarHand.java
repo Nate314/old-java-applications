@@ -59,6 +59,7 @@ final class StarHand extends MouseAdapter {
          return;
       }
       if (this.pen() != null) {
+         this.pen().endStroke();
          return;
       }
       Orbits orbits = this.orbits();

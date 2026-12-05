@@ -14,6 +14,8 @@ public final class Face implements ActionListener {
    /** How far a marked sticker shrinks on each side, so the black face shows around it as a ring. */
    private static final int MARK_INSET = 7;
    private int marked = 0;
+   /** Shapes' mark on a square of the net, in px. */
+   private final int markSize;
 
    public Face(Cube cube, String colorName, JButton[] buttons, int[] layout, int cellWidth, int cellHeight) {
       this.cube = cube;
@@ -24,6 +26,7 @@ public final class Face implements ActionListener {
          this.stickers[index] = colorName;
       }
 
+      this.markSize = Math.min(cellWidth, cellHeight) * 2 / 3;
       this.panel.setLayout(null);
       this.panel.setBounds(0, 0, cellWidth * 3, cellHeight * 3);
 
@@ -69,7 +72,14 @@ public final class Face implements ActionListener {
 
    public final void refresh() {
       for (int index = 0; index < 9; index++) {
-         this.buttons[index].setBackground(this.cube.palette.colorFor(this.stickers[index]));
+         JButton button = this.buttons[index];
+         java.awt.Color color = this.cube.palette.colorFor(this.stickers[index]);
+         button.setBackground(color);
+         // Set only when it changes: in the browser each set draws a new icon, and a long Mix refreshes often.
+         javax.swing.Icon icon = this.cube.shapes ? ColorMarks.icon(this.stickers[index], color, this.markSize) : null;
+         if (button.getIcon() != icon) {
+            button.setIcon(icon);
+         }
       }
    }
 

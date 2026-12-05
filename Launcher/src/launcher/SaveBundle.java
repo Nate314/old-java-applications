@@ -36,7 +36,7 @@ public final class SaveBundle {
       FILES.put("RubiksCube2D", List.of(".rubikscube-levels.txt"));
       FILES.put("MusicTheoryExpert", List.of(".musictheory-drills.txt", ".musictheory-songwriter.txt"));
       FILES.put("NumberGuess", List.of(".numberguess-record.txt"));
-      FILES.put("SpriteFloatyStars", List.of(".spritefloatystars-nights.txt", ".spritefloatystars-message.txt"));
+      FILES.put("SpriteFloatyStars", List.of(".spritefloatystars-nights.txt", ".spritefloatystars-message.txt", ".spritefloatystars-picture.txt"));
       FILES.put("GroupCreator", List.of(".groupcreator-class.txt"));
       FILES.put("Clock", List.of(".clock.txt"));
       FILES.put("ScreenSaver", List.of(".screensaver.txt"));

@@ -30,6 +30,21 @@ final class Ghost {
       return new Ghost(runner.course(), runner.score(), inputs);
    }
 
+   /**
+    * brain's run on course (as an evolving bot plays it), kept as a ghost to race. Past the evolution's finish line it
+    * stops playing and runs on into the next obstacle, so every run ends.
+    */
+   static Ghost ofBot(Brain brain, long course) {
+      Evolution.Dino d = new Evolution.Dino(brain, course);
+      while (d.running()) {
+         d.step();
+      }
+      while (d.runner.state() == Runner.State.RUNNING) {
+         d.runner.step();
+      }
+      return of(d.runner);
+   }
+
    /** The same run, with a Runner of its own, so playing it does not move this one. */
    Ghost copy() {
       return new Ghost(this.course, this.score, this.inputs);
@@ -45,14 +60,7 @@ final class Ghost {
    /** One step of the run, with the keys pressed before it (nothing once it has crashed). */
    void step() {
       while (this.next < this.inputs.length && this.inputs[this.next] / 4 == this.runner.steps()) {
-         int input = this.inputs[this.next++] % 4;
-         if (input == Runner.PRESS) {
-            this.runner.press();
-         } else if (input == Runner.RELEASE) {
-            this.runner.release();
-         } else {
-            this.runner.duck(input == Runner.DUCK);
-         }
+         this.runner.key(this.inputs[this.next++] % 4);
       }
       this.runner.step();
    }
@@ -69,6 +77,27 @@ final class Ghost {
       }
       return s.toString();
    }
+
+   /**
+    * A link to page that races this run: its encoded form after ?race=, with dots for commas, so it needs no escaping.
+    * shortcut: a 2,000 point run makes a link of about 2 KB; pack the steps as differences if links get too long to send.
+    */
+   String link(String page) {
+      return page + "?" + LINK + this.encode().replace(',', '.');
+   }
+
+   /** The run a link (or a page's address) carries after race=, or null when it has none or it is damaged. */
+   static Ghost fromLink(String address) {
+      int at = address.indexOf(LINK);
+      if (at < 0 || at > 0 && "?&".indexOf(address.charAt(at - 1)) < 0) {
+         return null;
+      }
+      String code = address.substring(at + LINK.length());
+      int end = code.indexOf('&') >= 0 ? code.indexOf('&') : code.indexOf('#');
+      return decode((end < 0 ? code : code.substring(0, end)).replace('.', ','));
+   }
+
+   private static final String LINK = "race=";
 
    /** The ghost encode wrote, or null when the text is damaged. */
    static Ghost decode(String text) {

@@ -24,6 +24,7 @@ public class DeskCheck {
       check(!Arrays.equals(a.stock("CRM").path, new Market(2, symbols, none, first).stock("CRM").path), "each day differs");
       double pushed = 0;
       int pushes = 0;
+      int reports = 0;
       for (int day = 1; day <= 200; day++) {
          Market market = new Market(day, symbols, none, first);
          for (Market.Stock stock : market.stocks()) {
@@ -40,6 +41,16 @@ public class DeskCheck {
          for (Market.Headline headline : market.news(symbols)) {
             check(headline.minute >= last, "headlines in time order");
             last = headline.minute;
+            Market.Stock about = headline.symbol == null ? null : market.stock(headline.symbol);
+            if (about != null && about.report == headline.minute) {
+               // A report: 10:30 AM to 2:30 PM on a quarter hour, and the price jumps 3% to 7% its way that minute.
+               reports++;
+               double jump = Math.log(about.path[headline.minute] / about.path[headline.minute - 1]) * (headline.up ? 1 : -1);
+               check(headline.length == 1 && headline.minute >= 60 && headline.minute <= 300 && headline.minute % 15 == 0,
+                  "a report at " + Market.clock(headline.minute));
+               check(jump > 0.025 && jump < 0.075, "a report jumps its way, 3% to 7%: " + jump);
+               continue;
+            }
             // The chart shades each headline's push over its length: 15 to 45 minutes for a stock, 30 to 60 for the market.
             check(headline.symbol == null ? headline.length >= 30 && headline.length <= 60 : headline.length >= 15 && headline.length <= 45,
                "a headline's push length: " + headline.length);
@@ -50,11 +61,23 @@ public class DeskCheck {
             }
          }
       }
+      check(reports > 100 && reports < 200, "about one stock in four reports on a day: " + reports + " of 600");
+      Market reporting = new Market(1, symbols, none, first);
+      for (Market.Stock stock : reporting.stocks()) {
+         check(stock.report == -1 || stock.path[stock.report - 1] == a.stock(stock.symbol).path[stock.report - 1], "a report replays the same");
+      }
       check(pushes > 100 && pushed / pushes > 0.004, "news moves its stock its way over the shaded minutes, on average: " + pushed / pushes);
       Market quiet = new Market(3, symbols, none, first);
       quiet.minute = Market.CLOSE;
       for (Market.Headline headline : quiet.news(Arrays.asList("CRM"))) {
          check(headline.symbol == null || headline.symbol.equals("CRM"), "news only about the stocks shown");
+      }
+      // The browser's Random.nextInt(bound) differs, so the market draws through below(), the JDK's way on both.
+      java.util.Random jdk = new java.util.Random(7);
+      java.util.Random ours = new java.util.Random(7);
+      for (int i = 0; i < 3000; i++) {
+         int bound = 3 + 2 * (i % 150);
+         check(Market.below(ours, bound) == jdk.nextInt(bound), "below() is the JDK's nextInt(" + bound + ")");
       }
       check(Market.clock(0).equals("9:30 AM") && Market.clock(150).equals("12:00 PM") && Market.clock(390).equals("4:00 PM"), "clock");
 
@@ -88,7 +111,8 @@ public class DeskCheck {
          desk.tick();
       }
       // The trade buttons' notes ask the desk what a trade would do; it must match what the trade then does.
-      check(desk.canSell("CRM", 1) == 0 && desk.sell("CRM", 1) == 0, "can sell none before holding any");
+      // Holding none, a sell sells short, up to the net worth's worth of shares.
+      check(desk.canSell("CRM", Integer.MAX_VALUE) == (int) Math.floor(Portfolio.START / desk.market.price("CRM")), "holding none, can short the net worth's worth");
       int covers = desk.portfolio.affordable(desk.market.price("CRM"));
       check(desk.canBuy("CRM", Integer.MAX_VALUE) == covers && desk.canBuy("CRM", 10) == 10, "can buy what the cash covers");
       check(desk.buy("CRM", 10) == 10, "desk buy");
@@ -261,6 +285,152 @@ public class DeskCheck {
       check(lines.orders.isEmpty(), "orders last the day");
       ordered.delete();
 
+      // A trailing stop: 1% under the high since it was put, never back down, reloaded trailing, and it sells all when reached.
+      File trailed = File.createTempFile("stockchecker-trail", ".txt");
+      trailed.delete();
+      Desk trailer = Desk.load(trailed, Arrays.asList("CRM"), first);
+      trailer.tick();
+      check(trailer.setTrail("CRM", 0.01) == null && trailer.stop("CRM") == null, "no trailing stop with nothing held");
+      trailer.buy("CRM", 10);
+      Desk.Order trail = trailer.setTrail("CRM", 0.01);
+      check(trail != null && !trail.buy && !trail.above && trailer.stop("CRM") == trail, "holding, a trailing stop sells below");
+      check(Desk.load(trailed, Arrays.asList("CRM"), first).stop("CRM").trail == 0.01, "a trailing stop reloads trailing");
+      double high = trailer.market.price("CRM");
+      double level = trail.price;
+      Portfolio.Trade stopped = null;
+      while (stopped == null && !trailer.tick()) {
+         if (!trailer.fills.isEmpty()) {
+            stopped = trailer.fills.get(0);
+            break;
+         }
+         high = Math.max(high, trailer.market.price("CRM"));
+         check(trail.price >= level, "a trailing stop never falls back");
+         check(trail.price == Math.round(high * 0.99 * 100) / 100.0, "it stays 1% under the high: " + trail.price + " for " + high);
+         level = trail.price;
+      }
+      check(stopped != null && stopped.shares == -10 && stopped.price <= level, "the trailing stop sells all at or under it");
+      check(trail.steps.size() > 1, "it stepped up on the way: " + trail.steps.size());
+      // Over a short it trails above, falling with the price.
+      Desk shortTrail = Desk.load(null, Arrays.asList("CRM"), first);
+      shortTrail.tick();
+      shortTrail.sell("CRM", 10);
+      Desk.Order guard = shortTrail.setTrail("CRM", 0.02);
+      check(guard != null && guard.buy && guard.above, "short, a trailing stop covers above");
+      double trough = shortTrail.market.price("CRM");
+      for (int i = 0; i < 60 && shortTrail.orders.contains(guard); i++) {
+         double was = guard.price;
+         shortTrail.tick();
+         trough = Math.min(trough, shortTrail.market.price("CRM"));
+         check(guard.price <= was && (!shortTrail.orders.contains(guard) || guard.price == Math.round(trough * 1.02 * 100) / 100.0),
+            "a short's trailing stop follows the low down: " + guard.price + " for " + trough);
+      }
+      trailed.delete();
+
+      // Closed stakes: each sale or cover with where its stake began, the average paid, and what it made on it.
+      Portfolio trips = new Portfolio();
+      trips.holdings.put("CRM", new Portfolio.Holding());
+      trips.holdings.get("CRM").shares = 5;
+      trips.holdings.get("CRM").cost = 500;
+      trips.markOpen();
+      trips.buy("CRM", 5, 120, 30);
+      trips.sell("CRM", 4, 130, 60);
+      trips.sell("CRM", 6, 100, 90);
+      trips.sellShort("CRM", 10, 100, 120);
+      trips.buy("CRM", 10, 90, 150);
+      trips.buy("TSN", 1, 50, 160);
+      List<double[]> made = trips.trips("CRM");
+      check(made.size() == 3, "three closing trades: " + made.size());
+      check(Arrays.equals(made.get(0), new double[] {0, 60, 110, -4, 80, 0}), "a part sale of a stake held from the open: " + Arrays.toString(made.get(0)));
+      check(Arrays.equals(made.get(1), new double[] {0, 90, 110, -6, -60, 1}), "the rest, at a loss, closing it");
+      check(Arrays.equals(made.get(2), new double[] {120, 150, 100, 10, 100, 1}), "a cover from the minute it was shorted: " + Arrays.toString(made.get(2)));
+      check(trips.trips("TSN").isEmpty() && new Portfolio().trips("CRM").isEmpty(), "no sale, no trip");
+
+      // Selling short: the money comes in now, the shares are owed, and the gain is what the price fell.
+      Portfolio shorts = new Portfolio();
+      check(shorts.sellShort("CRM", 10, 80, 5) == 10 && shorts.shares("CRM") == -10 && shorts.cash == Portfolio.START + 800, "short 10");
+      check(shorts.sellShort("CRM", 5, 70, 6) == 5 && Math.abs(shorts.holdings.get("CRM").cost / -15 - 76.67) < 0.01, "short more averages: "
+         + shorts.holdings.get("CRM").cost);
+      Market flat = new Market(1, Arrays.asList("CRM"), none, first);
+      check(Math.abs(shorts.owed(flat) - 15 * flat.price("CRM")) < 1e-6, "owed at the price now");
+      check(Math.abs(shorts.worth(flat) - (Portfolio.START + 1150 - 15 * flat.price("CRM"))) < 1e-6, "a short counts against net worth");
+      check(shorts.sell("CRM", 1, 70, 7) == 0, "a short has nothing to sell");
+      check(shorts.buy("CRM", 100, 60, 8) == 15 && shorts.shares("CRM") == 0 && !shorts.holdings.containsKey("CRM"), "a buy covers no more than owed");
+      check(Math.abs(shorts.cash - (Portfolio.START + 1150 - 900)) < 0.01, "covering lower keeps the fall: " + shorts.cash);
+      check(shorts.buy("CRM", 2, 60, 9) == 2 && shorts.sellShort("CRM", 1, 60, 10) == 0, "no short while holding");
+      shorts.sell("CRM", 2, 60, 11);
+      shorts.sellShort("CRM", 4, 50, 12);
+      check(shorts.heldSince("CRM") == 12, "a short is held from its sale");
+      shorts.buy("CRM", 1, 40, 13);
+      check(shorts.shares("CRM") == -3 && Math.abs(shorts.holdings.get("CRM").cost + 150) < 1e-6, "a part cover keeps the average");
+      File shorted = File.createTempFile("stockchecker-short", ".txt");
+      shorted.delete();
+      Desk bear = Desk.load(shorted, Arrays.asList("CRM", "NFLX"), first);
+      for (int i = 0; i < 60; i++) {
+         bear.tick();
+      }
+      Desk.Order low = bear.setOrder("CRM", bear.market.price("CRM") * 0.9);
+      check(low != null && low.buy, "holding none, a line is a buy");
+      int room = bear.canSell("CRM", Integer.MAX_VALUE);
+      check(bear.sell("CRM", Integer.MAX_VALUE) == room && bear.portfolio.shares("CRM") == -room, "short max shorts the room");
+      check(bear.orders.isEmpty(), "shorting drops the buy lines put while holding none");
+      check(bear.canSell("CRM", 1) == 0 && bear.canSell("NFLX", 1) == 0 && bear.sell("NFLX", 1) == 0, "no room past the net worth");
+      check(bear.canBuy("CRM", Integer.MAX_VALUE) == room, "a buy covers what is owed");
+      Desk.Order cover = bear.setOrder("CRM", bear.market.price("CRM") * 1.5);
+      check(cover != null && cover.buy && cover.above, "short, a line above is a stop that covers");
+      Desk back = Desk.load(shorted, Arrays.asList("CRM"), first);
+      check(back.portfolio.shares("CRM") == -room && back.orders.size() == 1, "a short and its line survive a reload");
+      check(bear.buy("CRM", 1) == 1 && bear.orders.size() == 1, "a part cover keeps the line");
+      bear.buy("CRM", Integer.MAX_VALUE);
+      check(bear.portfolio.shares("CRM") == 0 && bear.orders.isEmpty(), "covering all drops the lines, so none turns into a buy");
+      shorted.delete();
+
+      // Try again: the same day from the open, everyone back to what they held then, the market and the rivals the same.
+      File tryFile = File.createTempFile("stockchecker-again", ".txt");
+      tryFile.deleteOnExit();
+      Desk replay = Desk.load(tryFile, Arrays.asList("CRM", "NFLX"), first);
+      replay.market.minute = Market.CLOSE;
+      replay.nextDay();
+      check(!replay.canTryAgain() && !replay.tryAgain(), "no try again while the market is open");
+      double openCash = replay.portfolio.cash;
+      String halOpen = holdingsOf(replay.rivals.get(Rival.HAL).portfolio);
+      while (replay.market.minute < 100) {
+         replay.tick();
+      }
+      replay.buy("CRM", 10);
+      replay.sell("NFLX", 3);
+      while (!replay.market.closed()) {
+         replay.tick();
+      }
+      double tried = Math.round(replay.portfolio.worth(replay.market) * 100) / 100.0;
+      double[] triedLine = replay.portfolio.worthToday(replay.market);
+      String rivalsTried = rivalTrades(replay);
+      check(replay.canTryAgain() && replay.tryAgain(), "try again after the close");
+      check(replay.market.day == 2 && replay.market.minute == 0 && !replay.market.closed(), "the same day, from the open");
+      check(replay.portfolio.cash == openCash && replay.portfolio.trades.isEmpty() && replay.portfolio.holdings.isEmpty(), "your open is back");
+      check(holdingsOf(replay.rivals.get(Rival.HAL).portfolio).equals(halOpen) && rivalTrades(replay).isEmpty(), "the rivals' open is back");
+      check(replay.tries.equals(Arrays.asList(tried)) && replay.ghost.trades.size() == 2, "the try is kept as the ghost");
+      check(replay.portfolio.closes.size() == 1, "a try adds no close");
+      Desk reread = Desk.load(tryFile, Arrays.asList("CRM", "NFLX"), first);
+      check(reread.tries.equals(replay.tries) && reread.ghost.trades.size() == 2 && reread.ghost.shares("NFLX") == -3, "tries and the ghost survive a reload");
+      while (!replay.market.closed()) {
+         replay.tick();
+      }
+      check(rivalTrades(replay).equals(rivalsTried), "the rivals trade the same on a try again");
+      double[] ghostLine = replay.ghost.worthToday(replay.market);
+      for (int m = 0; m <= Market.CLOSE; m++) {
+         check(Math.abs(ghostLine[m] - triedLine[m]) < 0.01, "the ghost's line is the last try's at minute " + m);
+      }
+      Desk second = Desk.load(tryFile, Arrays.asList("CRM", "NFLX"), first);
+      check(second.canTryAgain() && second.tryAgain() && second.tries.size() == 2 && second.ghost.trades.isEmpty(), "a third try after a reload");
+      second.market.minute = Market.CLOSE;
+      second.nextDay();
+      check(second.tries.isEmpty() && second.ghost == null && second.market.day == 3, "the next day forgets the tries");
+      try (java.io.Writer oldDesk = new java.io.FileWriter(tryFile)) {
+         oldDesk.write("day=1\nminute=390\ncash=9000\nhold=CRM:10:1000\ntrade=100:CRM:10:100\n");
+      }
+      check(!Desk.load(tryFile, Arrays.asList("CRM"), first).canTryAgain(), "an old desk saved mid-day after trading cannot try again");
+      tryFile.delete();
+
       // Money text.
       check(Money.dollars(10234.5).equals("$10,234.50"), Money.dollars(10234.5));
       check(Money.dollars(-0.004).equals("$0.00") && Money.change(-12).equals("-$12.00") && Money.change(5).equals("+$5.00"), "change");
@@ -309,6 +479,22 @@ public class DeskCheck {
          "time labels: " + DeskPanel.timeLabel(30) + ", " + DeskPanel.timeLabel(60) + ", " + DeskPanel.timeLabel(390));
 
       System.out.println("DeskCheck passed");
+   }
+
+   private static String holdingsOf(Portfolio portfolio) {
+      StringBuilder out = new StringBuilder();
+      portfolio.holdings.forEach((symbol, holding) -> out.append(symbol).append(holding.shares).append('@').append(holding.cost).append(' '));
+      return out.append(portfolio.cash).toString();
+   }
+
+   private static String rivalTrades(Desk desk) {
+      StringBuilder out = new StringBuilder();
+      for (Rival rival : desk.rivals) {
+         for (Portfolio.Trade trade : rival.portfolio.trades) {
+            out.append(rival.name).append(trade.minute).append(trade.symbol).append(trade.shares).append('@').append(trade.price).append(' ');
+         }
+      }
+      return out.toString();
    }
 
    private static void check(boolean ok, String what) {

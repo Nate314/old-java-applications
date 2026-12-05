@@ -111,6 +111,8 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
    /** A single page whose text is at least this tall has room for a second row under the contents. */
    private static final int ROOMY_HEIGHT = 440;
    private static final int GLOW_MS = 2400;
+   /** A verse a friend sent glows longer, so it is found on a page opened for the first time. */
+   private static final int FRIEND_GLOW_MS = 8000;
    /** How far a dragged page must be turned to go over when let go. */
    static final double TURN_OVER = 0.2;
    /** The leather either side of the book, where the thumb index's tabs stand out from the page edges. */
@@ -182,11 +184,21 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
    private int goPick;
    /** The first of Go to's click areas in {@link #hits}. */
    private int goHitsFrom;
+   /** Set by the first real key press: until then Go to brings its own keypad, as a phone raises no keyboard. */
+   private boolean keyboard;
    /** Places left by Go to, newest first, to go back to. */
    private final List<Passage> goneFrom = new ArrayList<>();
    /** The verse Go to landed on, glowing while its page first shows; 0 for none. */
    private int foundVerse;
    private long foundAt;
+   private int glowMs = GLOW_MS;
+   /** The page's address in the browser, for SEND's links; null on the desktop, which has no link to make. */
+   private String page;
+   /** The verse last highlighted in the open chapter, which SEND sends; 0 for none (then the page's first verse). */
+   private int picked;
+   /** Where SEND's words go: the clipboard (the browser's, in the browser). */
+   java.util.function.Consumer<String> copy = text -> Toolkit.getDefaultToolkit().getSystemClipboard()
+         .setContents(new java.awt.datatransfer.StringSelection(text), null);
    private final Timer glowTimer;
    private final PageTurn pageTurn = new PageTurn(this);
    /** Where a press on the open book began (it clicks on release unless it drags), or null. */
@@ -196,6 +208,21 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
    private double dragged = Double.NaN;
    /** While a dragged page is not yet let go over, the place it turned to is not saved or counted as read. */
    private boolean trying;
+   /** The pen (W): a press on the page writes instead of turning it or highlighting a verse. */
+   private boolean pen;
+   private int penKind;
+   /** The stroke being drawn, as panel x, y pairs, or null. */
+   private int[] drawing;
+   private int drawn;
+   /** The words on the open pages a stroke can belong to, as {verse, word, x, top, the page's left and right text edges}, found while painting. */
+   private final List<int[]> anchors = new ArrayList<>();
+   /** Read on (O): a gold band moves down the lines at the reader's pace and the page turns by itself. */
+   private boolean readingOn;
+   /** The band's line among {@link Layout#readingLines} of the open pages. */
+   private int readLine;
+   /** The open pages the band is on (their setting and first page); another resets the band to the top. */
+   private String readKey = "";
+   private final Timer readTimer;
 
    public ReaderPanel(Shelf shelf) {
       this.shelf = shelf;
@@ -209,13 +236,15 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
       });
       this.flashTimer.setRepeats(false);
       this.glowTimer = new Timer(40, e -> {
-         if (System.currentTimeMillis() - this.foundAt > GLOW_MS) {
+         if (System.currentTimeMillis() - this.foundAt > this.glowMs) {
             this.foundVerse = 0;
             ((Timer) e.getSource()).stop();
          }
          this.repaint();
       });
       this.learn = new LearnView(this, shelf);
+      this.readTimer = new Timer(1000, e -> this.advance());
+      this.readTimer.setRepeats(false);
 
       MouseAdapter mouse = new MouseAdapter() {
          @Override
@@ -252,6 +281,7 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
       this.addKeyListener(new KeyAdapter() {
          @Override
          public void keyPressed(KeyEvent e) {
+            ReaderPanel.this.keyboard = true;
             ReaderPanel.this.key(e.getKeyCode(), e.getKeyChar());
          }
       });
@@ -281,6 +311,7 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
       this.shelf.chapter = number;
       this.landAtEnd = atEnd;
       this.justMarked = 0;
+      this.picked = 0;
       this.foundVerse = 0;
       this.view = View.READ;
       this.loadError = null;
@@ -511,13 +542,221 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
       this.say(this.shelf.night ? "Night pages: light ink on dark paper (D: day)" : "Day pages (D: night)");
    }
 
+   // ---- The pen: writing in the margins ----
+
+   /** Whether a press on the page writes: the pen is out over the open pages. */
+   private boolean writing() {
+      return this.pen && this.view == View.READ && this.goTo == null;
+   }
+
+   /** Whether (x, y) is on a button, a ribbon or a running-head link (anything but a verse's words). */
+   private boolean onButton(int x, int y) {
+      for (Hit hit : this.hits) {
+         if (hit.verse == 0 && hit.area.contains(x, y)) {
+            return true;
+         }
+      }
+      return false;
+   }
+
+   /** Whether the toolbar has room for the pen beside the place it shows (else the pen is at the foot of the page). */
+   private boolean penInBar() {
+      return this.getWidth() >= 860;
+   }
+
+   private void togglePen() {
+      this.pen = !this.pen;
+      this.drawing = null;
+      if (this.pen) {
+         this.view = View.READ;
+         this.say("Pen: write on the page, and it stays by its verse", 4000);
+      } else {
+         this.say("Pen put down: tap a verse to highlight it again");
+      }
+   }
+
+   private void pickPen(int kind) {
+      this.penKind = kind;
+      this.say(Ink.PENS[kind] + (kind == 2 ? ": run it over the words" : " pen"));
+   }
+
+   /** Keeps the stroke just drawn with the word nearest where it began; a tap that drew nothing is dropped. */
+   private void finishStroke() {
+      int[] xy = java.util.Arrays.copyOf(this.drawing, this.drawn);
+      this.drawing = null;
+      int[] anchor = Ink.nearest(this.anchors, xy[0], xy[1], this.lineHeight());
+      if (xy.length < 4 || anchor == null) {
+         this.repaint();
+         return;
+      }
+      int side = Ink.Stroke.sideOf(xy[0], anchor[4], anchor[5]);
+      this.shelf.ink.add(Ink.Stroke.drawn(this.shelf.book, this.shelf.chapter, anchor[0], anchor[1], this.penKind, side, Ink.from(side, anchor), anchor[3], this.lineHeight(), xy));
+      this.shelf.save();
+      this.repaint();
+   }
+
+   /** Rubs out the last stroke written on the open pages. */
+   private void undoStroke() {
+      for (int i = this.chapterShown() ? this.shelf.ink.size() - 1 : -1; i >= 0; i--) {
+         Ink.Stroke s = this.shelf.ink.get(i);
+         if (s.book == this.shelf.book && s.chapter == this.shelf.chapter && this.anchorOf(s) != null) {
+            this.shelf.ink.remove(i);
+            this.shelf.save();
+            this.repaint();
+            return;
+         }
+      }
+      this.say("Nothing written on these pages");
+   }
+
+   /** The anchor a stroke is drawn from on the open pages: its word, or its verse's last word; null when not shown. */
+   private int[] anchorOf(Ink.Stroke s) {
+      int[] last = null;
+      for (int[] a : this.anchors) {
+         if (a[0] == s.verse) {
+            if (a[1] == s.word) {
+               return a;
+            }
+            last = a[1] < s.word && (last == null || a[1] > last[1]) ? a : last;
+         }
+      }
+      // A word the verse has no longer (another translation) falls back to its last word, if that is on these pages.
+      return last != null && s.verse < this.wordsIn.length && last[1] == this.wordsIn[s.verse] - 1 ? last : null;
+   }
+
+   /** How many anchor words each verse of the open chapter has, by verse number. */
+   private int[] wordsIn = new int[1];
+
+   // ---- Read on: the band glides down the page at your pace, and the page turns by itself ----
+
+   /** The shortest a line is held, so a line of one or two words can still be read. */
+   static final int LINE_MIN_MS = 700;
+   static final int PACE_STEP = 20;
+
+   /** How long the band rests on a line of this many words at a pace in words a minute. */
+   static int lineMillis(int words, int pace) {
+      return Math.max(LINE_MIN_MS, words * 60000 / Math.max(1, pace));
+   }
+
+   private void toggleReadOn() {
+      this.readingOn = !this.readingOn;
+      this.readKey = "";
+      this.readTimer.stop();
+      if (this.readingOn) {
+         this.pen = false;
+         this.drawing = null;
+         this.view = View.READ;
+         this.say("Reading on at " + this.shelf.pace + " words a minute: the page turns by itself (O: stop)", 4000);
+         this.syncReading();
+      } else {
+         this.say("Read on stopped (O: read on again)");
+      }
+   }
+
+   private void pace(int step) {
+      this.shelf.pace = Math.max(Shelf.MIN_PACE, Math.min(Shelf.MAX_PACE, this.shelf.pace + step * PACE_STEP));
+      this.shelf.save();
+      this.say(this.shelf.pace + " words a minute");
+   }
+
+   /** Whether the band can move: the open pages are set and showing, with no pen, Go to or other view over them. */
+   private boolean readable() {
+      return this.readingOn && this.view == View.READ && this.goTo == null && !this.pen && this.chapterShown()
+         && this.pages != null && this.spread >= 0 && Double.isNaN(this.dragged);
+   }
+
+   /** Puts the band at the top of pages newly open (turned by hand, another chapter, size or window), timing its first line. */
+   private void syncReading() {
+      if (!this.readable()) {
+         // Waiting (a chapter on its way, the pen out, another view): look again shortly.
+         this.readTimer.setInitialDelay(500);
+         this.readTimer.restart();
+         return;
+      }
+      String key = this.pagesKey + "#" + this.spread + "#" + this.perView();
+      if (!key.equals(this.readKey)) {
+         this.readKey = key;
+         this.readLine = 0;
+         this.restartLine();
+      }
+   }
+
+   private void restartLine() {
+      int[][] rows = Layout.readingLines(this.pages, this.spread, this.perView());
+      this.readTimer.setInitialDelay(lineMillis(this.readLine < rows.length ? rows[this.readLine][2] : 0, this.shelf.pace));
+      this.readTimer.restart();
+   }
+
+   /** The band's next line; past the open pages' last, the page turns (into the next chapter too). */
+   private void advance() {
+      if (!this.readingOn) {
+         return;   // a tick queued before stop
+      }
+      String key = this.readKey;
+      this.syncReading();
+      if (!this.readable() || !key.equals(this.readKey)) {
+         return;
+      }
+      if (this.readLine + 1 < Layout.readingLines(this.pages, this.spread, this.perView()).length) {
+         this.readLine++;
+         this.restartLine();
+         this.repaint();
+         return;
+      }
+      int ordinal = Books.ordinal(this.shelf.book, this.shelf.chapter);
+      int spread = this.spread;
+      this.next();
+      if (ordinal == Books.ordinal(this.shelf.book, this.shelf.chapter) && spread == this.spread) {
+         this.readingOn = false;   // the end of Revelation
+         this.repaint();
+         return;
+      }
+      this.syncReading();
+   }
+
    private void toggleMark(int verse) {
       boolean on = this.shelf.toggleMark(this.shelf.book, this.shelf.chapter, verse);
       this.shelf.save();
       String name = Books.NAMES[this.shelf.book] + " " + this.shelf.chapter + ":" + verse;
       boolean learning = this.shelf.memory.find(this.shelf.book, this.shelf.chapter, verse) != null;
       this.justMarked = on && !learning ? verse : 0;
-      this.say(on ? "Highlighted " + name + (learning ? "" : " (L: learn it by heart)") : "Highlight removed: " + name, on ? 3200 : 2600);
+      this.picked = on ? verse : 0;
+      String hint = this.page != null ? (learning ? " (SEND: to a friend)" : " (L: by heart, SEND: to a friend)") : learning ? "" : " (L: learn it by heart)";
+      this.say(on ? "Highlighted " + name + hint : "Highlight removed: " + name, on ? 3200 : 2600);
+      this.repaint();
+   }
+
+   /**
+    * F, or SEND at the foot of the page (in the browser): copies the verse last highlighted, or else the page's first,
+    * in quotes with where it is and a link that opens the book at it for a friend.
+    */
+   private void send() {
+      if (this.page == null || this.view != View.READ || !this.chapterShown()) {
+         return;
+      }
+      int verse = this.picked > 0 ? this.picked : this.shelf.verse;
+      int i = 0;
+      while (i < this.chapter.verseNumbers.length - 1 && this.chapter.verseNumbers[i] < verse) {
+         i++;
+      }
+      Passage sent = new Passage(this.shelf.book, this.shelf.chapter, this.chapter.verseNumbers[i]);
+      try {
+         this.copy.accept(sent.message(this.chapter.verses[i], this.chapter.translation, this.page));
+         this.say("Link copied: paste it to a friend, and " + sent.name() + " opens for them", 4000);
+      } catch (RuntimeException e) {
+         this.say("Could not copy the link");   // the clipboard is busy
+      }
+   }
+
+   /** In the browser: the page's address, for SEND, and a verse a friend sent (?verse=), opened at once and glowing longer. */
+   void openLink(String address) {
+      this.page = address;
+      Passage sent = Passage.fromLink(address);
+      if (sent != null) {
+         this.goTo(sent);
+         this.glowMs = FRIEND_GLOW_MS;
+         this.say("From a friend: " + sent.name() + " (Go to ↩ goes back)", 8000);
+      }
       this.repaint();
    }
 
@@ -579,6 +818,11 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
    /** A press on the open book waits to see whether it drags a page; anywhere else it clicks at once. */
    private void press(int x, int y) {
       this.pageTurn.settle();
+      if (this.writing() && y < this.getHeight() - BAR && this.chapterShown() && this.edgeBook(x, y) < 0 && !this.onButton(x, y)) {
+         this.drawing = new int[]{x, y};
+         this.drawn = 2;
+         return;
+      }
       if (this.view == View.READ && this.goTo == null && y < this.getHeight() - BAR) {
          this.pressedAt = new java.awt.Point(x, y);
       } else {
@@ -588,6 +832,19 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
 
    /** Dragging sideways over the book takes hold of a page, which follows the finger until it is let go. */
    private void drag(int x, int y) {
+      if (this.drawing != null) {
+         int dx = x - this.drawing[this.drawn - 2];
+         int dy = y - this.drawing[this.drawn - 1];
+         if (dx * dx + dy * dy >= 4 && this.drawn < Ink.MAX_POINTS * 2) {
+            if (this.drawn == this.drawing.length) {
+               this.drawing = java.util.Arrays.copyOf(this.drawing, this.drawn * 2);
+            }
+            this.drawing[this.drawn++] = x;
+            this.drawing[this.drawn++] = y;
+            this.repaint();
+         }
+         return;
+      }
       if (this.pressedAt == null) {
          return;
       }
@@ -625,6 +882,10 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
 
    /** A press that did not drag clicks; a dragged page let go a fifth of the way or more turns over, else falls back. */
    private void release() {
+      if (this.drawing != null) {
+         this.finishStroke();
+         return;
+      }
       java.awt.Point at = this.pressedAt;
       this.pressedAt = null;
       if (at == null) {
@@ -666,8 +927,10 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
          }
       }
       onHit |= this.edgeBook(x, y) >= 0;
-      this.setCursor(Cursor.getPredefinedCursor(onHit ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
-      this.hoverVerse = verse;
+      boolean writes = this.writing() && y < this.getHeight() - BAR && !this.onButton(x, y) && this.edgeBook(x, y) < 0;
+      this.setCursor(Cursor.getPredefinedCursor(writes ? Cursor.CROSSHAIR_CURSOR : onHit ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
+      // With the pen out a verse is written on, not highlighted, so it is not tinted either.
+      this.hoverVerse = this.writing() ? 0 : verse;
       this.repaint();
    }
 
@@ -696,7 +959,19 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
             }
             return;
          case KeyEvent.VK_ESCAPE:
-            this.back();
+            if (this.writing()) {
+               this.togglePen();
+            } else if (this.readingOn && this.view == View.READ) {
+               this.toggleReadOn();
+            } else {
+               this.back();
+            }
+            return;
+         case KeyEvent.VK_UP:
+         case KeyEvent.VK_DOWN:
+            if (this.readingOn) {
+               this.pace(code == KeyEvent.VK_UP ? 1 : -1);
+            }
             return;
          case KeyEvent.VK_ENTER:
             if (this.view == View.READ && this.loadError != null) {
@@ -735,6 +1010,26 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
             break;
          case 'd':
             this.toggleNight();
+            break;
+         case '1':
+         case '2':
+         case '3':
+            this.takeRibbon(c - '1');
+            break;
+         case 'w':
+            this.togglePen();
+            break;
+         case 'f':
+            this.send();
+            break;
+         case 'o':
+            this.toggleReadOn();
+            break;
+         case 'z':
+         case 26: // Ctrl+Z
+            if (this.writing()) {
+               this.undoStroke();
+            }
             break;
          case 'g':
          case '/':
@@ -1388,6 +1683,7 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
             break;
          default:
             this.paintRead(g, sheets, text);
+            this.paintRibbons(g, sheets);
       }
       if (withTurn) {
          this.pageTurn.paint(g, sheets);
@@ -1505,6 +1801,7 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
    }
 
    private void paintRead(Graphics2D g, Rectangle[] sheets, Rectangle[] text) {
+      this.anchors.clear();
       int lh = this.lineHeight();
       int lines = Math.max(1, text[0].height / lh);
       if (!this.chapterShown()) {
@@ -1553,6 +1850,13 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
       }
       int space = bodyMetrics.stringWidth(" ");
       Font altBody = body.deriveFont(Font.ITALIC);
+      this.findAnchors(text, per, beside != null && per == 2, lh);
+      int[] band = null;
+      if (this.readingOn) {
+         this.syncReading();
+         int[][] rows = Layout.readingLines(this.pages, this.spread, per);
+         band = this.readable() && this.readLine < rows.length ? rows[this.readLine] : null;
+      }
       for (int s = 0; s < per; s++) {
          int index = this.spread + s;
          Rectangle area = text[s];
@@ -1562,6 +1866,17 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
          }
          Layout.Page page = this.pages.get(index);
          this.runningHead(g, sheets[s], area, s, per, page);
+         if (band != null && band[0] == s) {
+            // Read on's band, behind the words of the line being read, with a red mark in the margin beside it.
+            int top = area.y + band[1] * lh;
+            g.setColor(new Color(GOLD.getRed(), GOLD.getGreen(), GOLD.getBlue(), this.shelf.night ? 60 : 85));
+            g.fillRoundRect(area.x - 6, top + 2, area.width + 12, lh, 10, 10);
+            g.setColor(RUBRIC);
+            int mx = per == 2 && s == 1 ? area.x + area.width + 9 : area.x - 9;
+            int dir = per == 2 && s == 1 ? -1 : 1;
+            int my = top + 2 + lh / 2;
+            g.fillPolygon(new int[]{mx - dir * 5, mx + dir * 2, mx - dir * 5}, new int[]{my - 5, my, my + 5}, 3);
+         }
          for (Layout.Run run : page.runs) {
             int top = area.y + run.line * lh;
             int base = top + lh * 3 / 4;
@@ -1604,8 +1919,76 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
                   g.drawString(run.text, x, base);
             }
          }
+         if (band != null && s <= band[0]) {
+            // The lines already read soften, so the eye stays on the band and what is below it.
+            int faded = s < band[0] ? area.height : band[1] * lh + 2;
+            g.setColor(new Color(PAPER.getRed(), PAPER.getGreen(), PAPER.getBlue(), 110));
+            g.fillRect(area.x - 4, area.y, area.width + 8, faded);
+         }
       }
-      this.ribbon(g, sheets[per - 1]);
+      this.paintInk(g, sheets, lh);
+   }
+
+   /**
+    * Finds the words on the open pages a stroke can belong to, counting each verse's words (and its number) from the
+    * chapter's first page, so a word keeps its place in its verse on any page. Side by side on two pages, only the
+    * open translation's pages count.
+    */
+   private void findAnchors(Rectangle[] text, int per, boolean pairs, int lh) {
+      this.anchors.clear();
+      int most = 0;
+      for (Layout.Page page : this.pages) {
+         most = Math.max(most, page.lastVerse);
+      }
+      this.wordsIn = new int[most + 2];
+      for (int p = 0; p < this.pages.size(); p += pairs ? 2 : 1) {
+         boolean shown = p >= this.spread && p < this.spread + per;
+         for (Layout.Run run : this.pages.get(p).runs) {
+            if ((run.kind == Layout.WORD || run.kind == Layout.VERSE_NUMBER) && run.verse > 0 && run.verse < this.wordsIn.length) {
+               int word = this.wordsIn[run.verse]++;
+               if (shown) {
+                  Rectangle area = text[p - this.spread];
+                  this.anchors.add(new int[]{run.verse, word, area.x + run.x, area.y + run.line * lh, area.x, area.x + area.width});
+               }
+            }
+         }
+      }
+   }
+
+   /**
+    * The strokes written on the open pages, and the one being drawn, each kept to the page it is on, so a note that
+    * its words have moved away from (a larger text size) runs off the page's edge rather than over the desk.
+    */
+   private void paintInk(Graphics2D g, Rectangle[] sheets, int lh) {
+      for (Ink.Stroke s : Ink.of(this.shelf.ink, this.shelf.book, this.shelf.chapter)) {
+         int[] a = this.anchorOf(s);
+         if (a != null) {
+            this.stroke(g, sheets, s.at(Ink.from(s.side, a), a[3], lh), s.points.length, s.pen, lh);
+         }
+      }
+      if (this.drawing != null) {
+         this.stroke(g, sheets, this.drawing, this.drawn, this.penKind, lh);
+      }
+   }
+
+   /** One pen stroke through n coordinates of xy, on the page its first point is on: thin ink, red ink, or a broad see-through marker. */
+   private void stroke(Graphics2D g0, Rectangle[] sheets, int[] xy, int n, int pen, int lh) {
+      if (n < 4) {
+         return;
+      }
+      Rectangle sheet = sheets[sheets.length == 2 && xy[0] >= sheets[1].x ? 1 : 0];
+      Graphics2D g = (Graphics2D) g0.create();
+      g.clipRect(sheet.x, sheet.y, sheet.width, sheet.height);
+      boolean marker = pen == 2;
+      g.setStroke(new java.awt.BasicStroke(marker ? lh * 0.8f : Math.max(2f, lh / 10f), java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+      g.setColor(marker ? (this.shelf.night ? new Color(216, 180, 94, 80) : new Color(242, 201, 76, 120)) : pen == 1 ? RUBRIC : INK);
+      Path2D path = new Path2D.Double();
+      path.moveTo(xy[0], xy[1]);
+      for (int i = 2; i < n; i += 2) {
+         path.lineTo(xy[i], xy[i + 1]);
+      }
+      g.draw(path);
+      g.dispose();
    }
 
    /** The highlight or hover tint behind a word, and its click area. */
@@ -1616,7 +1999,7 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
          g.fillRect(x - 1, top + 3, run.width + space + 1, lh - 4);
       }
       if (run.verse == this.foundVerse && this.foundAt > 0) {
-         float t = Math.min(1f, (System.currentTimeMillis() - this.foundAt) / (float) GLOW_MS);
+         float t = Math.min(1f, (System.currentTimeMillis() - this.foundAt) / (float) this.glowMs);
          g.setColor(new Color(GOLD.getRed(), GOLD.getGreen(), GOLD.getBlue(), Math.round(200 * (1 - t * t))));
          g.fillRect(x - 1, top + 3, run.width + space + 1, lh - 4);
       }
@@ -1633,22 +2016,65 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
       int x = per == 2 && side == 0 ? area.x : area.x + area.width - fm.stringWidth(ref);
       g.drawString(ref, x, sheet.y + 24);
       String folio = (this.spread + side + 1) + " / " + this.pages.size();
-      g.drawString(folio, area.x + (area.width - fm.stringWidth(folio)) / 2, sheet.y + sheet.height - 14);
+      int folioX = area.x + (area.width - fm.stringWidth(folio)) / 2;
+      g.drawString(folio, folioX, sheet.y + sheet.height - 14);
+      if (!this.penInBar() && side == per - 1) {
+         // A toolbar with no room for the pen leaves it at the foot of the last page, left of the page number and clear of the ribbons' ends.
+         String label = "✎ PEN";
+         int px = folioX - 16 - fm.stringWidth(label);
+         if (px >= sheet.x + 66) {
+            this.headLink(g, label, px, sheet.y + sheet.height - 14, this::togglePen);
+         }
+      }
+      if (this.page != null && side == per - 1) {
+         // SEND sits right of the last page's number, clear of the ribbons' ends; it names the verse highlighted last.
+         String label = "SEND" + (this.picked > 0 ? " " + this.shelf.chapter + ":" + this.picked : "") + " ➚";
+         int sx = folioX + fm.stringWidth(folio) + 16;
+         if (sx + fm.stringWidth(label) <= sheet.x + sheet.width - 66) {
+            this.headLink(g, label, sx, sheet.y + sheet.height - 14, this::send);
+         }
+      }
       String compare = this.shelf.compare.toUpperCase();
+      // The head's free stretch for READ ON: on two pages the left page's, right of its place; on one page between its two ends.
+      int from = per == 2 ? x + fm.stringWidth(ref) : area.x;
+      int to = per == 2 ? area.x + area.width : x;
       if (!compare.isEmpty()) {
          // Side by side, each page names its translation; on one page the second, in italics, follows each verse.
          String tag = per == 2 ? (side == 0 ? this.shelf.translation.toUpperCase() : compare) : this.shelf.translation.toUpperCase() + " + " + compare;
          int tx = per == 2 && side == 0 ? area.x + area.width - fm.stringWidth(tag) : area.x;
-         this.headLink(g, tag + " ⇄", tx, sheet.y + 24);
+         this.headLink(g, tag + " ⇄", tx, sheet.y + 24, this::cycleCompare);
+         from = per == 2 ? from : tx + fm.stringWidth(tag + " ⇄");
+         to = per == 2 ? tx : to;
       } else if (per == 1 || side == 1) {
          String open = this.shelf.translation.toUpperCase();
          g.drawString(open, area.x, sheet.y + 24);
-         this.headLink(g, "⇄ COMPARE", area.x + fm.stringWidth(open + "   "), sheet.y + 24);
+         int cx = area.x + fm.stringWidth(open + "   ");
+         this.headLink(g, "⇄ COMPARE", cx, sheet.y + 24, this::cycleCompare);
+         from = cx + fm.stringWidth("⇄ COMPARE");
+      }
+      if (per == 1) {
+         // The open ribbon hangs over the middle of a single page's head: the larger stretch beside it.
+         int ribbon = sheet.x + sheet.width / 2;
+         if (ribbon - 16 - from >= to - ribbon - 24) {
+            to = ribbon - 16;
+         } else {
+            from = ribbon + 24;
+         }
+      }
+      if (side == 0) {
+         // Read on starts from the first open page's head; the short form on a narrow page with a long place.
+         for (String label : this.readingOn ? new String[]{"■ STOP", "■"} : new String[]{"▸ READ ON", "▸ READ", "▸"}) {
+            int w = fm.stringWidth(label);
+            if (to - from - 20 >= w) {
+               this.headLink(g, label, (from + to - w) / 2, sheet.y + 24, this::toggleReadOn);
+               break;
+            }
+         }
       }
    }
 
-   /** Red running-head text that sets another translation beside the open one (as C does). */
-   private void headLink(Graphics2D g, String label, int x, int base) {
+   /** Red running-head (or foot) text that does what a key does: C sets another translation beside the open one, W takes up the pen. */
+   private void headLink(Graphics2D g, String label, int x, int base, Runnable action) {
       FontMetrics fm = g.getFontMetrics();
       Rectangle r = new Rectangle(x - 4, base - fm.getAscent() - 5, fm.stringWidth(label) + 8, fm.getHeight() + 8);
       g.setColor(this.over(r) ? HOVER : PAPER);
@@ -1656,7 +2082,7 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
       g.setColor(RUBRIC);
       g.drawString(label, x, base);
       g.setColor(MUTED);
-      this.hits.add(new Hit(r, this::cycleCompare, 0));
+      this.hits.add(new Hit(r, action, 0));
    }
 
    /** The facing page after a chapter's last page: what comes next. */
@@ -1727,14 +2153,80 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
       g.drawString(label, r.x + (r.width - fm.stringWidth(label)) / 2, r.y + (r.height + fm.getAscent() - fm.getDescent()) / 2);
    }
 
-   /** The red ribbon bookmark hanging over the top of the page. */
-   private void ribbon(Graphics2D g, Rectangle sheet) {
-      int x = sheet.x + sheet.width / 2 - 7;
-      int y = sheet.y - 4;
-      g.setColor(new Color(0x7d1d22));
-      g.fillPolygon(new int[]{x, x + 14, x + 14, x + 7, x}, new int[]{y, y, y + 36, y + 30, y + 36}, 5);
-      g.setColor(new Color(0xa8323a));
-      g.fillRect(x + 2, y, 4, 32);
+   /** Each ribbon's colour and its sheen, in {@link Shelf#RIBBONS} order. */
+   private static final Color[][] RIBBON_COLORS = {
+      {new Color(0x7d1d22), new Color(0xa8323a)}, {new Color(0x9a7424), new Color(0xcda24c)}, {new Color(0x24533f), new Color(0x3f7f60)}};
+
+   /**
+    * The ribbons: the open one hangs over the top of the page; the others' ends hang out of the page block at the
+    * foot, on the left for a place before this one and on the right for one after. Tapping an end opens its place.
+    */
+   private void paintRibbons(Graphics2D g, Rectangle[] sheets) {
+      Rectangle first = sheets[0];
+      Rectangle last = sheets[sheets.length - 1];
+      int open = this.shelf.ribbon;
+      int top = last.x + last.width / 2 - 7;
+      this.ribbonStrip(g, open, top, last.y - 4, 36);
+      this.hits.add(new Hit(new Rectangle(top - 8, last.y - 4, 30, 44),
+         () -> this.say(Shelf.RIBBONS[open] + " ribbon: your place. Tap another ribbon's end to read there", 3600), 0));
+      long here = Books.ordinal(this.shelf.book, this.shelf.chapter) * 1000L + this.shelf.verse;
+      int foot = first.y + first.height;
+      int lefts = 0;
+      int rights = 0;
+      Rectangle flagAt = null;
+      String flag = null;
+      for (int r = 0; r < Shelf.RIBBONS.length; r++) {
+         if (r == open) {
+            continue;
+         }
+         int[] at = this.shelf.ribbonPlace(r);
+         boolean before = Books.ordinal(at[0], at[1]) * 1000L + at[2] < here;
+         int x = before ? first.x + 14 + 22 * lefts++ : last.x + last.width - 28 - 22 * rights++;
+         // A shadow on the page under the end, as it lies over the foot.
+         g.setColor(new Color(0, 0, 0, 40));
+         g.fillRect(x + 2, foot - 24, 14, 34);
+         this.ribbonStrip(g, r, x, foot - 26, 38);
+         Rectangle area = new Rectangle(x - 8, foot - 34, 30, 48);
+         int ribbon = r;
+         this.hits.add(new Hit(area, () -> this.takeRibbon(ribbon), 0));
+         if (this.over(area)) {
+            flagAt = area;
+            flag = Shelf.RIBBONS[r] + " ribbon: " + new Passage(at[0], at[1], at[2]).name() + " ›";
+         }
+      }
+      if (flag != null) {
+         g.setFont(UI);
+         int w = g.getFontMetrics().stringWidth(flag) + 24;
+         int x = Math.max(first.x + 4, Math.min(last.x + last.width - 4 - w, flagAt.x + flagAt.width / 2 - w / 2));
+         this.pill(g, new Rectangle(x, flagAt.y - 32, w, 30), flag, BUTTON, BUTTON_TEXT);
+      }
+   }
+
+   /** A ribbon of length len hanging down from (x, y), its end cut in a fork. */
+   private void ribbonStrip(Graphics2D g, int r, int x, int y, int len) {
+      g.setColor(RIBBON_COLORS[r][0]);
+      g.fillPolygon(new int[]{x, x + 14, x + 14, x + 7, x}, new int[]{y, y, y + len, y + len - 6, y + len}, 5);
+      g.setColor(RIBBON_COLORS[r][1]);
+      g.fillRect(x + 2, y, 4, len - 4);
+   }
+
+   /** Leaves the open ribbon here and opens another's place, turning toward it when its chapter is already fetched. */
+   private void takeRibbon(int r) {
+      if (r == this.shelf.ribbon) {
+         return;
+      }
+      String left = Shelf.RIBBONS[this.shelf.ribbon].toLowerCase();
+      String place = new Passage(this.shelf.book, this.shelf.chapter, this.shelf.verse).name();
+      int[] at = this.shelf.ribbonPlace(r);
+      boolean forward = Books.ordinal(at[0], at[1]) * 1000L + at[2] > Books.ordinal(this.shelf.book, this.shelf.chapter) * 1000L + this.shelf.verse;
+      this.closeGoTo();
+      this.turn(forward, () -> {
+         this.shelf.takeRibbon(r);
+         this.open(this.shelf.book, this.shelf.chapter, false);
+         this.spread = -1;
+         this.shelf.save();
+      });
+      this.say(Shelf.RIBBONS[r] + " ribbon: " + new Passage(at[0], at[1], at[2]).name() + " (" + left + " keeps " + place + ")", 3600);
    }
 
    private void paintBooks(Graphics2D g, Rectangle[] sheets, Rectangle[] text) {
@@ -2062,6 +2554,92 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
    private void paintBar(Graphics2D g, int w, int h) {
       int y = h - BAR + 10;
       int bh = 34;
+      if (this.writing()) {
+         this.paintPenBar(g, w, y, bh);
+      } else if (this.readingOn && this.view == View.READ) {
+         this.paintReadBar(g, w, y, bh);
+      } else {
+         this.paintButtons(g, w, y, bh);
+      }
+
+      // A passing message floats just above the toolbar.
+      if (this.flash != null) {
+         g.setFont(new Font("SansSerif", Font.BOLD, 12));
+         FontMetrics fm = g.getFontMetrics();
+         String text = fit(fm, this.flash, w - 60);
+         int tw = fm.stringWidth(text) + 28;
+         int ty = h - BAR - 46;
+         g.setColor(new Color(43, 33, 24, 230));
+         g.fillRoundRect(w / 2 - tw / 2, ty, tw, 26, 26, 26);
+         g.setColor(GOLD);
+         g.drawString(text, w / 2 - tw / 2 + 14, ty + 17);
+      }
+      if (this.goTo != null) {
+         this.paintGoTo(g, w, h, y, bh);
+      }
+   }
+
+   /** The pen's toolbar: turn the page, pick a pen, rub out the last stroke, put the pen down. */
+   private void paintPenBar(Graphics2D g, int w, int y, int bh) {
+      boolean wide = w >= TWO_PAGE_WIDTH;
+      int x = this.barButton(g, 14, y, bh, wide ? "‹ Prev" : "‹", this::previous, true);
+      Color[] inks = {INK, RUBRIC, new Color(242, 201, 76)};
+      for (int k = 0; k < Ink.PENS.length; k++) {
+         // Narrower on a phone, so the bar fits a 340 px screen.
+         Rectangle r = new Rectangle(x, y, wide ? 40 : 32, bh);
+         boolean picked = k == this.penKind;
+         g.setColor(picked ? BUTTON_HOVER : BUTTON);
+         g.fillRoundRect(r.x, r.y, r.width, r.height, 10, 10);
+         if (picked) {
+            g.setColor(GOLD);
+            g.drawRoundRect(r.x, r.y, r.width - 1, r.height - 1, 10, 10);
+         }
+         int cx = r.x + r.width / 2;
+         int cy = r.y + r.height / 2;
+         g.setColor(PAPER);
+         g.fillOval(cx - 12, cy - 12, 24, 24);
+         g.setColor(inks[k]);
+         int d = k == 2 ? 16 : 10;
+         g.fillOval(cx - d / 2, cy - d / 2, d, d);
+         int kind = k;
+         this.hits.add(new Hit(r, () -> this.pickPen(kind), 0));
+         x += r.width + (wide ? 6 : 4);
+      }
+      int right = this.barButtonRight(g, w - 14, y, bh, wide ? "Next ›" : "›", this::next, true);
+      right = this.barButtonRight(g, right, y, bh, "Done", this::togglePen, true);
+      right = this.barButtonRight(g, right, y, bh, "Undo", this::undoStroke, true);
+      this.barMiddle(g, x, right, y, Ink.PENS[this.penKind] + (this.penKind == 2 ? "" : " pen"), "write in the margin");
+   }
+
+   /** Read on's toolbar: turn the page by hand, slower and faster, and Done to stop. */
+   private void paintReadBar(Graphics2D g, int w, int y, int bh) {
+      boolean wide = w >= TWO_PAGE_WIDTH;
+      int x = this.barButton(g, 14, y, bh, wide ? "‹ Prev" : "‹", this::previous, true);
+      x = this.barButton(g, x, y, bh, wide ? "Slower" : "−", () -> this.pace(-1), this.shelf.pace > Shelf.MIN_PACE);
+      int right = this.barButtonRight(g, w - 14, y, bh, wide ? "Next ›" : "›", this::next, true);
+      right = this.barButtonRight(g, right, y, bh, "Done", this::toggleReadOn, true);
+      right = this.barButtonRight(g, right, y, bh, wide ? "Faster" : "+", () -> this.pace(1), this.shelf.pace < Shelf.MAX_PACE);
+      this.barMiddle(g, x, right, y, this.shelf.pace + (wide ? " words a minute" : " a minute"), wide ? "reading on: the page turns by itself" : "reading on");
+   }
+
+   /** A toolbar's middle, between its buttons: what is set, and under it what it does (when there is room). */
+   private void barMiddle(Graphics2D g, int x, int right, int y, String top, String sub) {
+      int room = right - x - 12;
+      if (room >= 60) {
+         int mid = (x + right) / 2;
+         g.setFont(new Font("Serif", Font.BOLD, 16));
+         g.setColor(BUTTON_TEXT);
+         top = fit(g.getFontMetrics(), top, room);
+         g.drawString(top, mid - g.getFontMetrics().stringWidth(top) / 2, y + 15);
+         g.setFont(UI_SMALL);
+         g.setColor(new Color(0xb9a888));
+         sub = fit(g.getFontMetrics(), sub, room);
+         g.drawString(sub, mid - g.getFontMetrics().stringWidth(sub) / 2, y + 31);
+      }
+   }
+
+   /** The toolbar's buttons and, in the middle, where you are (which opens Go to). */
+   private void paintButtons(Graphics2D g, int w, int y, int bh) {
       boolean wide = w >= TWO_PAGE_WIDTH;
       boolean reading = this.view == View.READ;
       g.setFont(UI);
@@ -2071,6 +2649,9 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
       if (wide) {
          x = this.barButton(g, x, y, bh, this.view == View.PLAN ? "Close" : "Plan", this::showPlan, true);
          x = this.barButton(g, x, y, bh, this.view == View.LEARN ? "Close" : "By heart", this::showLearn, true);
+      }
+      if (this.penInBar()) {
+         x = this.barButton(g, x, y, bh, "✎ Pen", this::togglePen, true);
       }
       int right = w - 14;
       right = this.barButtonRight(g, right, y, bh, wide ? "Next \u203a" : "\u203a", this::next, reading);
@@ -2113,22 +2694,6 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
       }
       sub = fit(g.getFontMetrics(), sub, room);
       g.drawString(sub, mid - g.getFontMetrics().stringWidth(sub) / 2, y + 31);
-
-      // A passing message floats just above the toolbar.
-      if (this.flash != null) {
-         g.setFont(new Font("SansSerif", Font.BOLD, 12));
-         FontMetrics fm = g.getFontMetrics();
-         String text = fit(fm, this.flash, w - 60);
-         int tw = fm.stringWidth(text) + 28;
-         int ty = h - BAR - 46;
-         g.setColor(new Color(43, 33, 24, 230));
-         g.fillRoundRect(w / 2 - tw / 2, ty, tw, 26, 26, 26);
-         g.setColor(GOLD);
-         g.drawString(text, w / 2 - tw / 2 + 14, ty + 17);
-      }
-      if (this.goTo != null) {
-         this.paintGoTo(g, w, h, y, bh);
-      }
    }
 
    // ---- Go to ----
@@ -2208,6 +2773,7 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
       this.spread = -1;
       this.foundVerse = passage.verse;
       this.foundAt = 0;
+      this.glowMs = GLOW_MS;
       this.shelf.save();
       this.repaint();
    }
@@ -2258,8 +2824,11 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
       int rowH = 30;
       int pw = Math.min(field.width, 440);
       int px = field.x + (field.width - pw) / 2;
+      int top = y - 10 - (this.keyboard ? 0 : this.paintKeypad(g, px, y - 8, pw, h >= 500 ? 38 : 30, !options.isEmpty()) + 8);
+      // Choices that would rise into the top 28 px (an installed app's Menu tab) are left out.
+      options = options.subList(0, Math.max(Math.min(1, options.size()), Math.min(options.size(), (top - 30 - 28) / rowH)));
       int rows = Math.max(1, options.size());
-      Rectangle panel = new Rectangle(px, y - 10 - rows * rowH - 30, pw, rows * rowH + 30);
+      Rectangle panel = new Rectangle(px, top - rows * rowH - 30, pw, rows * rowH + 30);
       g.setColor(new Color(0, 0, 0, 70));
       g.fillRoundRect(panel.x + 2, panel.y + 4, panel.width, panel.height, 14, 14);
       g.setColor(PAPER);
@@ -2292,6 +2861,46 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
          g.drawString(note, row.x + row.width - 10 - g.getFontMetrics().stringWidth(note), row.y + 20);
          this.hits.add(new Hit(row, () -> this.goTo(p), 0));
       }
+   }
+
+   /**
+    * Go to's keypad, standing on {@code bottom}: digits, letters, the colon, a key that takes a letter back and Go.
+    * A key that could no longer spell a passage is dimmed and does nothing, so a tap only ever leads somewhere.
+    * Returns its height.
+    */
+   private int paintKeypad(Graphics2D g, int x, int bottom, int width, int keyH, boolean canGo) {
+      String typed = this.goTo.toString();
+      int rows = Passage.KEYS.length;
+      int height = rows * keyH + 10;
+      Rectangle pad = new Rectangle(x, bottom - height, width, height);
+      g.setColor(new Color(0, 0, 0, 70));
+      g.fillRoundRect(pad.x + 2, pad.y + 4, pad.width, pad.height, 14, 14);
+      g.setColor(LEATHER_LIGHT);
+      g.fillRoundRect(pad.x, pad.y, pad.width, pad.height, 14, 14);
+      this.hits.add(new Hit(pad, () -> { }, 0));
+      int keyW = (width - 10) / 10;
+      int left = x + (width - keyW * 10) / 2;
+      for (int r = 0; r < rows; r++) {
+         String row = Passage.KEYS[r];
+         for (int k = 0; k < row.length(); k++) {
+            char c = row.charAt(k);
+            boolean go = c == '>';
+            Rectangle key = new Rectangle(left + k * keyW + 2, pad.y + 5 + r * keyH + 2, (go ? 2 : 1) * keyW - 4, keyH - 4);
+            boolean live = c == '<' ? !typed.isEmpty() : go ? canGo : Passage.leads(typed, c, this.shelf.book);
+            g.setColor(!live ? LEATHER : go ? RUBRIC : this.over(key) ? HOVER : PAPER);
+            g.fillRoundRect(key.x, key.y, key.width, key.height, 8, 8);
+            String label = go ? "Go" : c == '<' ? "⌫" : String.valueOf(Character.toUpperCase(c));
+            g.setFont(UI);
+            g.setColor(!live ? MUTED : go ? ON_RUBRIC : INK);
+            label = fit(g.getFontMetrics(), label, key.width - 2);
+            g.drawString(label, key.x + (key.width - g.getFontMetrics().stringWidth(label)) / 2, key.y + key.height / 2 + 5);
+            if (live) {
+               int code = go ? KeyEvent.VK_ENTER : c == '<' ? KeyEvent.VK_BACK_SPACE : 0;
+               this.hits.add(new Hit(key, () -> this.goToKey(code, c), 0));
+            }
+         }
+      }
+      return height;
    }
 
    /** Toolbar subtitles from longest to shortest; the longest that fits is shown. */

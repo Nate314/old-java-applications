@@ -147,6 +147,15 @@ public class ProgressionCheck {
 		song.setKey(1, false);
 		song.addNote(5, 59, 1);
 		check(song.notesAt(5).get(0)[1] == 59, "a note added in G stays where it was played");
+		// Drawing on the piano roll: a click snaps to the key and a click on a note takes it out, in any key.
+		check(song.nearestInKey(66.4, 60, 81) == 66 && song.nearestInKey(65, 60, 81) == 64 && song.nearestInKey(90, 60, 81) == 81,
+				"in G the roll snaps to F#, to E for F (a tie goes down), and stays in range");
+		check(!song.removeNote(5, 60) && song.notesAt(5).size() == 1, "only the note there at that pitch is taken out");
+		song.setKey(6, false);
+		int moved = song.notesAt(5).get(0)[1];
+		check(song.removeNote(5, moved) && song.notesAt(5).isEmpty(), "a note is taken out where it sounds after a key change");
+		song.setKey(1, false);
+		song.addNote(5, 59, 1);
 
 		// Saving and loading.
 		File file = File.createTempFile("songwriter", ".txt");
@@ -195,7 +204,102 @@ public class ProgressionCheck {
 			huge.append("ABAB");
 		}
 		check(Progression.fromCode(huge.toString()) == null, "a code longer than the tab writes is refused");
+		checkTunes();
+		checkFit();
 		System.out.println("ProgressionCheck passed");
+	}
+
+	/** Write a tune: in every preset, key and many seeds, the tune fills each bar, beats on chord notes, the rest in key. */
+	private static void checkTunes() {
+		for (Preset preset : Preset.values()) {
+			for (int position = 0; position < 12; position++) {
+				for (int seed = 0; seed < 40; seed++) {
+					Progression song = new Progression();
+					song.apply(preset);
+					song.setKey(position, preset.minor());
+					song.addNote(3, 61, 2); // a played melody is replaced
+					song.compose(new java.util.Random(seed * 31 + position));
+					java.util.List<int[]> notes = song.melody();
+					notes.sort((a, b) -> a[0] - b[0]);
+					int[] scale = pitchClasses(song.scale());
+					int end = 0, previous = -1;
+					for (int[] note : notes) {
+						String where = preset + " key " + position + " seed " + seed + " slot " + note[0];
+						check(note[0] == end, "one note after another, no gaps: " + where);
+						int bar = note[0] / Progression.EIGHTHS;
+						check((note[0] + note[2] - 1) / Progression.EIGHTHS == bar, "no note crosses a bar line: " + where);
+						check(note[1] >= Progression.TUNE_LOW && note[1] <= Progression.TUNE_HIGH, "in range: " + where);
+						check(Arrays.binarySearch(scale, Math.floorMod(note[1], 12)) >= 0, "in the key: " + where);
+						if (note[0] % 2 == 0) {
+							check(Arrays.binarySearch(pitchClasses(song.triad(song.degree(bar))), Math.floorMod(note[1], 12)) >= 0,
+									"a chord note on the beat: " + where);
+						}
+						check(previous < 0 || Math.abs(note[1] - previous) <= 12, "no leap past an octave: " + where);
+						previous = note[1];
+						end += note[2];
+					}
+					check(end == song.size() * Progression.EIGHTHS, "fills every bar: " + preset + " " + position + " " + seed);
+					int[] last = notes.get(notes.size() - 1);
+					check(Math.floorMod(last[1] - song.triad(song.degree(song.size() - 1))[0], 12) == 0 && last[2] >= 4,
+							"ends long on the last chord's root: " + preset + " " + position + " " + seed);
+					check(Progression.fromCode(song.code()).code().equals(song.code()), "a written tune can be sent");
+				}
+			}
+		}
+		Progression empty = new Progression();
+		empty.clear();
+		empty.compose(new java.util.Random(1));
+		check(empty.melody().isEmpty(), "no chords, no tune");
+	}
+
+	/** Fit chords: arpeggios find their chords, in major and minor; bars with no notes keep theirs. */
+	private static void checkFit() {
+		int[][] arpeggios = { { 60, 64, 67, 72 }, { 65, 69, 72, 77 }, { 67, 71, 74, 79 } };
+		for (boolean minor : new boolean[] { false, true }) {
+			Progression song = new Progression();
+			song.setKey(0, minor); // C major, or A minor with the same notes
+			song.clear();
+			for (int bar = 0; bar < 4; bar++) {
+				song.add(2);
+			}
+			int shift = minor ? -3 : 0; // A C E, D F A, E G B in A minor
+			for (int bar = 0; bar < 3; bar++) {
+				for (int k = 0; k < 4; k++) {
+					song.addNote(bar * 8 + k * 2, arpeggios[bar][k] + shift, 2);
+				}
+			}
+			song.addNote(24, 72 + shift, 8);
+			check(Arrays.equals(song.fitChords(), new int[] { 1, 4, 5, 1 }), (minor ? "i iv v i" : "I IV V I") + ": " + Arrays.toString(song.fitChords()));
+		}
+		Progression quiet = new Progression();
+		quiet.setKey(0, false);
+		quiet.clear();
+		for (int degree : new int[] { 2, 6, 3, 4 }) {
+			quiet.add(degree);
+		}
+		check(Arrays.equals(quiet.fitChords(), new int[] { 2, 6, 3, 4 }), "no melody, no change");
+		quiet.addNote(0, 60, 2);
+		quiet.addNote(2, 64, 2);
+		quiet.addNote(4, 67, 4);
+		quiet.addNote(40, 62, 8); // past the last chord: not heard, not fitted
+		check(Arrays.equals(quiet.fitChords(), new int[] { 1, 6, 3, 4 }), "only the bar with notes changes: " + Arrays.toString(quiet.fitChords()));
+		quiet.clear();
+		check(quiet.fitChords().length == 0, "no chords, nothing to fit");
+		for (Preset preset : Preset.values()) {
+			for (int seed = 0; seed < 20; seed++) {
+				Progression song = new Progression();
+				song.apply(preset);
+				song.compose(new java.util.Random(seed));
+				int[] fit = song.fitChords();
+				check(fit.length == song.size(), "a chord a bar: " + preset);
+				for (int bar = 0; bar < fit.length; bar++) {
+					int[] chord = pitchClasses(song.triad(fit[bar]));
+					for (int[] note : song.notesAt(bar * Progression.EIGHTHS)) {
+						check(Arrays.binarySearch(chord, Math.floorMod(note[1], 12)) >= 0, "a written tune's downbeat is in its fitted chord: " + preset + " " + seed + " bar " + bar);
+					}
+				}
+			}
+		}
 	}
 
 	private static int[] pitchClasses(int[] chord) {

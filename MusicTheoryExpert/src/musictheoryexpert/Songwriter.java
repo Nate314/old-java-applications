@@ -40,8 +40,6 @@ import synthesizer.MySynthesizer;
 @SuppressWarnings("serial")
 public final class Songwriter extends JPanel {
 	private static final String CHORD_KEYS = "1234567";
-	/** Typed melody keys, as on a piano and as in the Chord finder: A is C, W is C#, S is D, up to ; (E an octave up). */
-	private static final String PIANO_KEYS = "awsedftgyhujkolp;";
 	private static final Color OUT_OF_KEY = new Color(150, 153, 162);
 	private static final Color IN_KEY_BLACK = new Color(78, 84, 108);
 	private static final Color MELODY_BLACK = new Color(40, 140, 76);
@@ -81,6 +79,10 @@ public final class Songwriter extends JPanel {
 	private final Set<Integer> keysDown = new HashSet<>();
 	/** The note held by the mouse, or -1. */
 	private int mouseNote = -1;
+	/** A note being drawn on the piano roll, {slot, pitch, length, picked up (1) or new (0), moved (1), slot pressed}, or null. */
+	private int[] drawing;
+	/** The roll's grid while a note is drawn, kept so the rows hold still under the pointer. */
+	private double[] drawGrid;
 	private int keysTop;
 
 	// Where things were last drawn, for the mouse.
@@ -90,9 +92,18 @@ public final class Songwriter extends JPanel {
 	private Rectangle playButton = new Rectangle(), slower = new Rectangle(), faster = new Rectangle();
 	private Rectangle styleButton = new Rectangle(), voicingButton = new Rectangle(), clearButton = new Rectangle();
 	private Rectangle melodyButton = new Rectangle(), melodyRoll = new Rectangle();
-	private Rectangle sheetButton = new Rectangle(), sheetArea = new Rectangle();
+	private Rectangle sheetButton = new Rectangle(), sheetArea = new Rectangle(), capoButton = new Rectangle();
+	/** The guitar chart's capo fret, 0 for none. */
+	private int capo;
 	private Rectangle sendButton = new Rectangle(), keepButton = new Rectangle(), mineButton = new Rectangle();
-	private Rectangle midiButton = new Rectangle();
+	private Rectangle midiButton = new Rectangle(), tuneButton = new Rectangle(), fitButton = new Rectangle();
+	private final java.util.Random random = new java.util.Random();
+	/** The melody is one Write a tune wrote, so another may take its place without asking. */
+	private boolean tuneWritten;
+	/** Write a tune said it would write over a played melody; pressed again, it does. */
+	private boolean replaceAsked;
+	/** The chords Fit chords replaced and the ones it wrote, so pressed again it can put them back; or null. */
+	private int[] beforeFit, fitted;
 	private int circleX, circleY, radius;
 	private Object hover;
 
@@ -124,7 +135,9 @@ public final class Songwriter extends JPanel {
 			public void mousePressed(MouseEvent event) {
 				requestFocusInWindow();
 				int key = keyAt(event.getX(), event.getY());
-				if (key >= 0) {
+				if (melodyMode && !sheet && melodyRoll.contains(event.getPoint())) {
+					startDrawing(event.getX(), event.getY());
+				} else if (key >= 0) {
 					setMelodyMode(true);
 					mouseNote = key;
 					press(key);
@@ -135,9 +148,19 @@ public final class Songwriter extends JPanel {
 
 			@Override
 			public void mouseReleased(MouseEvent event) {
+				if (drawing != null) {
+					endDrawing();
+				}
 				if (mouseNote >= 0) {
 					letGo(mouseNote);
 					mouseNote = -1;
+				}
+			}
+
+			@Override
+			public void mouseDragged(MouseEvent event) {
+				if (drawing != null) {
+					dragDrawing(event.getX(), event.getY());
 				}
 			}
 
@@ -318,6 +341,7 @@ public final class Songwriter extends JPanel {
 		}
 		player.liveOff(note);
 		if (start[0] >= 0 && player.isPlaying()) {
+			tuneWritten = false;
 			song.addNote((int) start[0], note, Math.round((System.currentTimeMillis() - start[1]) / (float) player.eighthMillis()));
 			changed();
 		} else {
@@ -325,9 +349,170 @@ public final class Songwriter extends JPanel {
 		}
 	}
 
+	// ---- drawing on the piano roll ----
+
+	/** The roll's grid: {left, top, column width, row height, lowest note, highest note, columns}. */
+	private double[] rollGrid() {
+		if (drawing != null) {
+			return drawGrid;
+		}
+		Rectangle r = melodyRoll;
+		int columns = Math.max(1, song.size()) * Progression.EIGHTHS;
+		// Where Write a tune writes, and wider for notes played outside it.
+		int low = Progression.TUNE_LOW, high = Progression.TUNE_HIGH;
+		for (int[] note : song.melody()) {
+			if (note[0] < columns) {
+				low = Math.min(low, note[1]);
+				high = Math.max(high, note[1]);
+			}
+		}
+		return new double[] { r.x + 4, r.y + 4, (r.width - 8) / (double) columns, (r.height - 8) / (double) (high - low + 1), low, high, columns };
+	}
+
+	private int slotAt(double[] grid, int x) {
+		return Math.max(0, Math.min((int) grid[6] - 1, (int) Math.floor((x - grid[0]) / grid[2])));
+	}
+
+	/** The pitch under {@code y}, between rows: the row of note n runs from n to n + 1. */
+	private static double pitchAt(double[] grid, int y) {
+		return grid[5] + 1 - (y - grid[1]) / grid[3];
+	}
+
+	/** Whether {@code pitch} (from {@link #pitchAt}) is on the row of {@code note}, with at least 6 px to spare for a finger. */
+	private static boolean onRow(double[] grid, int note, double pitch) {
+		double spare = Math.max(0.5, 6 / grid[3]);
+		return pitch >= note - spare && pitch < note + 1 + spare;
+	}
+
+	/** A press on the roll: picks up the note under it, or starts a new eighth note of the key there, and sounds it. */
+	private void startDrawing(int x, int y) {
+		double[] grid = rollGrid();
+		int slot = slotAt(grid, x);
+		double pitch = pitchAt(grid, y);
+		int[] found = null;
+		for (int[] note : song.melody()) {
+			if (slot >= note[0] && slot < note[0] + note[2] && onRow(grid, note[1], pitch)) {
+				found = note;
+			}
+		}
+		if (found != null) {
+			song.removeNote(found[0], found[1]);
+			drawing = new int[] { found[0], found[1], found[2], 1, 0, slot };
+		} else {
+			drawing = new int[] { slot, song.nearestInKey(pitch - 0.5, (int) grid[4], (int) grid[5]), 1, 0, 0, slot };
+		}
+		drawGrid = grid;
+		notice = "";
+		player.liveOn(drawing[1]);
+		repaint();
+	}
+
+	/** Dragging a drawn note: up and down picks its note of the key (heard as it changes), right makes it longer. */
+	private void dragDrawing(int x, int y) {
+		double[] grid = drawGrid;
+		int slot = slotAt(grid, x);
+		double pitch = pitchAt(grid, y);
+		if (!onRow(grid, drawing[1], pitch)) {
+			int note = song.nearestInKey(pitch - 0.5, (int) grid[4], (int) grid[5]);
+			if (note != drawing[1]) {
+				player.liveOff(drawing[1]);
+				player.liveOn(note);
+				drawing[1] = note;
+			}
+			drawing[4] = 1;
+		}
+		if (slot != drawing[5]) {
+			drawing[4] = 1;
+		}
+		if (drawing[4] == 1) {
+			drawing[2] = Math.max(1, Math.min(Math.min(Progression.LONGEST_NOTE, (int) grid[6] - drawing[0]), slot - drawing[0] + 1));
+		}
+		repaint();
+	}
+
+	/** Lets go: a note picked up and not moved is taken out; any other joins the melody where it was drawn. */
+	private void endDrawing() {
+		player.liveOff(drawing[1]);
+		if (drawing[3] == 1 && drawing[4] == 0) {
+			notice = "Note taken out. Click the roll to draw one, drag up or down for its note, right to hold it.";
+		} else {
+			song.addNote(drawing[0], drawing[1], drawing[2]);
+		}
+		drawing = null;
+		tuneWritten = false;
+		changed();
+	}
+
 	public void eraseMelody() {
 		song.clearMelody();
 		notice = "Melody erased. Play the loop and the keys again to write a new one.";
+		changed();
+	}
+
+	/** Writes a tune over the chords (asking first before it writes over one played by hand) and plays it. */
+	public void writeTune() {
+		if (song.size() == 0) {
+			notice = "Add a chord first, then write a tune over it.";
+			repaint();
+			return;
+		}
+		if (!song.melody().isEmpty() && !tuneWritten && !replaceAsked) {
+			replaceAsked = true;
+			setMelodyMode(true);
+			notice = "Write a tune again (Q) to write over your melody.";
+			repaint();
+			return;
+		}
+		song.compose(random);
+		tuneWritten = true;
+		setMelodyMode(true);
+		notice = "A new tune! Write a tune (Q) again for another.";
+		if (!player.isPlaying()) {
+			player.play(song);
+		}
+		changed();
+	}
+
+	/** Puts the chords that fit the melody best in place of the bars' chords, and plays them; pressed again, puts them back. */
+	public void fitChords() {
+		boolean hasNotes = false;
+		for (int[] note : song.melody()) {
+			hasNotes |= note[0] < song.size() * Progression.EIGHTHS;
+		}
+		if (song.size() == 0 || !hasNotes) {
+			notice = song.size() == 0 ? "Add a chord first, then play a melody over it." : "Draw or play a melody first, then fit chords to it.";
+			repaint();
+			return;
+		}
+		setMelodyMode(true); // first: it clears the notice
+		int[] now = song.degrees();
+		int[] put;
+		if (beforeFit != null && java.util.Arrays.equals(now, fitted)) {
+			put = beforeFit;
+			beforeFit = null;
+			notice = "Your chords are back.";
+		} else {
+			put = song.fitChords();
+			if (java.util.Arrays.equals(now, put)) {
+				notice = "These chords already fit your melody best.";
+				repaint();
+				return;
+			}
+			beforeFit = now;
+			fitted = put;
+			StringBuilder names = new StringBuilder();
+			for (int degree : put) {
+				names.append(names.length() == 0 ? "" : " ").append(song.numeral(degree));
+			}
+			notice = "Chords to fit your melody: " + names + ". Fit chords again to put yours back.";
+		}
+		for (int i = 0; i < put.length; i++) {
+			song.set(i, put[i]);
+		}
+		selected = -1;
+		if (!player.isPlaying()) {
+			player.play(song);
+		}
 		changed();
 	}
 
@@ -348,6 +533,7 @@ public final class Songwriter extends JPanel {
 	}
 
 	private void changed() {
+		replaceAsked = false;
 		if (!visiting) {
 			song.save(file);
 		}
@@ -429,6 +615,7 @@ public final class Songwriter extends JPanel {
 		player.stop();
 		song = Progression.load(file);
 		visiting = false;
+		tuneWritten = false;
 		selected = -1;
 		heardDegree = 0;
 		notice = "Back to your own song.";
@@ -448,11 +635,19 @@ public final class Songwriter extends JPanel {
 			setSheet(!sheet);
 			return true;
 		}
+		if (sheet && !melodyMode && code == KeyEvent.VK_G) {
+			nextCapo();
+			return true;
+		}
 		if (melodyMode && piano >= 0 && key != KeyEvent.CHAR_UNDEFINED) {
 			// A held key repeats; only its first press counts.
 			if (keysDown.add(code)) {
 				press(typedBase + piano);
 			}
+		} else if (code == KeyEvent.VK_Q && event.isShiftDown()) {
+			fitChords();
+		} else if (code == KeyEvent.VK_Q) {
+			writeTune();
 		} else if (code == KeyEvent.VK_N) {
 			send();
 		} else if (code == KeyEvent.VK_B) {
@@ -512,6 +707,8 @@ public final class Songwriter extends JPanel {
 			send();
 		} else if (target == midiButton) {
 			saveMidi();
+		} else if (target == capoButton) {
+			nextCapo();
 		} else if (target == keepButton) {
 			keep();
 		} else if (target == mineButton) {
@@ -526,6 +723,10 @@ public final class Songwriter extends JPanel {
 			nextVoicing();
 		} else if (target == clearButton) {
 			clearChords();
+		} else if (target == tuneButton) {
+			writeTune();
+		} else if (target == fitButton) {
+			fitChords();
 		} else if (target == melodyButton) {
 			setMelodyMode(!melodyMode);
 		} else if (chordButtons.contains(target)) {
@@ -546,7 +747,47 @@ public final class Songwriter extends JPanel {
 				}
 			}
 			repaint();
+		} else if (sheet) {
+			for (Map.Entry<Integer, Rectangle> entry : LeadSheet.chart(sheetArea, song).entrySet()) {
+				if (entry.getValue().equals(target)) {
+					hearOnGuitar(entry.getKey());
+				}
+			}
 		}
+	}
+
+	/** A click on the sheet's guitar chart: says how the chord is fingered and, while the loop is still, plays that shape. */
+	private void hearOnGuitar(int degree) {
+		int[] frets = LeadSheet.shape(song, degree, capo);
+		heardDegree = degree;
+		notice = frets == null ? "" : capo == 0 ? song.chordName(degree) + " on guitar: " + Guitar.text(frets) + ", low E string first."
+				: song.chordName(degree) + " with capo " + capo + ": the " + LeadSheet.shapeName(song, degree, capo) + " shape, "
+						+ Guitar.text(frets) + " from the capo, low E string first.";
+		if (frets != null && !player.isPlaying()) {
+			player.preview(Guitar.notes(frets).stream().mapToInt(note -> note + capo).toArray(), song.bassOf(degree));
+		}
+		repaint();
+	}
+
+	/**
+	 * The sheet's Capo button (G): from no capo, straight to the capo that makes the song's guitar shapes easiest;
+	 * after that a fret higher each press, round to none.
+	 */
+	private void nextCapo() {
+		if (song.size() == 0) {
+			notice = "Add a chord first, then pick a capo for it.";
+			repaint();
+			return;
+		}
+		int best = LeadSheet.bestCapo(song);
+		capo = capo == 0 && best > 0 ? best : (capo + 1) % LeadSheet.CAPOS;
+		StringBuilder shapes = new StringBuilder();
+		for (int degree : LeadSheet.chart(sheetArea, song).keySet()) {
+			shapes.append(shapes.length() == 0 ? "" : " ").append(LeadSheet.shapeName(song, degree, capo));
+		}
+		notice = capo == 0 ? "No capo: the chart shows the chords as they sound." + (best > 0 ? " Capo " + best + " is easiest." : "")
+				: "Capo on fret " + capo + (capo == best ? ", the easiest" : "") + ": play " + shapes + " and it sounds in " + song.keyName() + ".";
+		repaint();
 	}
 
 	private static boolean same(Object a, Object b) {
@@ -564,12 +805,16 @@ public final class Songwriter extends JPanel {
 		int width = getWidth(), height = getHeight();
 		if (width < NARROW) {
 			layOutNarrow(width, height);
-			return;
-		}
-		if (low()) {
+		} else if (low()) {
 			layOutLow(width, height);
-			return;
+		} else {
+			layOutWide(width, height);
 		}
+		// Over the sheet, Capo ends the row of Back to the circle and Save MIDI, at the sheet's right.
+		capoButton = new Rectangle(sheetArea.x + sheetArea.width - 8 - 150, sheetButton.y, 150, sheetButton.height);
+	}
+
+	private void layOutWide(int width, int height) {
 		radius = Math.max(90, Math.min(140, Math.min((width - 380) / 2, (height - HEADER - 200) / 2)));
 		circleX = 18 + radius;
 		circleY = HEADER + 14 + radius;
@@ -602,8 +847,11 @@ public final class Songwriter extends JPanel {
 			presetButtons.add(new Rectangle(x + (i % 3) * (pw + gap), row + 112 + (i / 3) * 36, pw, 30));
 		}
 		// In melody mode the melody's piano roll takes the famous progressions' place.
-		melodyRoll = new Rectangle(x, row + 112, w, 66);
 		keysTop = Math.max(row + 112 + 36 + 76, height - 96);
+		// Down to the line over the keyboard, so its rows are tall enough to draw notes on.
+		melodyRoll = new Rectangle(x, row + 112, w, Math.max(66, keysTop - 36 - row - 112));
+		tuneButton = new Rectangle(x + w - 124, melodyRoll.y - 27, 124, 23);
+		fitButton = new Rectangle(tuneButton.x - 6 - 124, tuneButton.y, 124, 23);
 		sheetArea = new Rectangle(8, HEADER + 6, width - 16, keysTop - 40 - HEADER);
 		// Under the circle; over the sheet, in its lower left corner.
 		// Save MIDI sits beside it: the two share the circle's width.
@@ -651,8 +899,10 @@ public final class Songwriter extends JPanel {
 		for (int i = 0; i < Preset.values().length; i++) {
 			presetButtons.add(new Rectangle(x + (i % 3) * (pw + gap), row + 70 + (i / 3) * 36, pw, 30));
 		}
-		melodyRoll = new Rectangle(x, row + 70, w, 66);
 		keysTop = Math.max(row + 70 + 66 + 34, height - 120);
+		melodyRoll = new Rectangle(x, row + 70, w, Math.max(66, keysTop - 36 - row - 70));
+		tuneButton = new Rectangle(x + w - 108, melodyRoll.y - 26, 108, 22);
+		fitButton = new Rectangle(tuneButton.x - 6 - 96, tuneButton.y, 96, 22);
 		sheetArea = new Rectangle(8, HEADER + 6, width - 16, keysTop - 40 - HEADER);
 		sheetButton = sheet ? new Rectangle(16, sheetArea.y + sheetArea.height - 42, 190, 34) : new Rectangle(colX, HEADER + 104, colW, 34);
 		// The header's buttons side by side: Send song, Save MIDI, and for a friend's song Keep it and Mine.
@@ -707,7 +957,9 @@ public final class Songwriter extends JPanel {
 		for (int i = 0; i < presets; i++) {
 			presetButtons.add(new Rectangle(x + i * (pw + gap), row + 42, pw, Math.max(24, Math.min(34, floor - row - 44))));
 		}
-		melodyRoll = new Rectangle(x, row + 54, w, Math.max(20, floor - row - 54));
+		melodyRoll = new Rectangle(x, row + 56, w, Math.max(20, floor - row - 56));
+		tuneButton = new Rectangle(x + w - 112, row + 38, 112, 16);
+		fitButton = new Rectangle(tuneButton.x - 6 - 100, tuneButton.y, 100, 16);
 		sheetArea = new Rectangle(8, 2, width - 16, floor - 2); // from the top, so no heading shows over it
 		int half = radius - 3;
 		sheetButton = sheet ? new Rectangle(16, sheetArea.y + sheetArea.height - 38, 190, 30) : new Rectangle(12, circleY + radius + 6, half, 30);
@@ -730,6 +982,20 @@ public final class Songwriter extends JPanel {
 
 	private Object targetAt(int x, int y) {
 		layOut();
+		if (sheet) {
+			// Over the sheet only its buttons, its guitar chords and the header's buttons answer (not the hidden circle).
+			for (Rectangle box : visiting ? new Rectangle[] { sheetButton, midiButton, capoButton, sendButton, keepButton, mineButton } : new Rectangle[] { sheetButton, midiButton, capoButton, sendButton }) {
+				if (box.contains(x, y)) {
+					return box;
+				}
+			}
+			for (Rectangle box : LeadSheet.chart(sheetArea, song).values()) {
+				if (box.contains(x, y)) {
+					return box;
+				}
+			}
+			return null;
+		}
 		double dx = x - circleX, dy = y - circleY;
 		double distance = Math.sqrt(dx * dx + dy * dy);
 		if (distance <= radius && distance >= radius * 0.36) {
@@ -737,19 +1003,14 @@ public final class Songwriter extends JPanel {
 			int position = Math.floorMod((int) Math.floor(degrees / 30), 12);
 			return distance >= radius * 0.66 ? 100 + position : 200 + position;
 		}
-		if (sheet) {
-			// Over the sheet only its button and the header's buttons answer.
-			for (Rectangle box : visiting ? new Rectangle[] { sheetButton, midiButton, sendButton, keepButton, mineButton } : new Rectangle[] { sheetButton, midiButton, sendButton }) {
-				if (box.contains(x, y)) {
-					return box;
-				}
-			}
-			return null;
-		}
 		List<Rectangle> all = new ArrayList<>(chordButtons);
 		all.addAll(slots.subList(0, Math.min(slots.size(), song.size() + (selected >= 0 ? 1 : 0))));
 		if (!melodyMode) {
 			all.addAll(presetButtons);
+		} else {
+			all.add(tuneButton);
+			all.add(fitButton);
+			all.add(melodyRoll);
 		}
 		all.add(melodyButton);
 		all.add(playButton);
@@ -797,7 +1058,7 @@ public final class Songwriter extends JPanel {
 		if (sheet) {
 			Preset preset = song.matchingPreset();
 			String title = visiting ? "A friend's song" : preset != null && song.melody().isEmpty() ? preset.title() : "Your song";
-			LeadSheet.paint(g, sheetArea, song, title, playing, beat);
+			LeadSheet.paint(g, sheetArea, song, title, playing, beat, capo);
 		}
 		paintSheetButton(g);
 		paintInfo(g, keysTop - 14);
@@ -1095,35 +1356,56 @@ public final class Songwriter extends JPanel {
 		int bars = Math.max(1, song.size());
 		int columns = bars * Progression.EIGHTHS;
 		notes.removeIf(note -> note[0] >= columns); // past the last chord: kept, but not played until there are chords there
+		if (drawing != null) {
+			notes.add(drawing);
+		}
 		g.setColor(SOFT);
 		g.setFont(new Font("SansSerif", Font.BOLD, 13));
 		g.drawString("Melody (R)", r.x, r.y - 8);
-		String count = notes.isEmpty() ? "No notes yet" : (notes.size() == 1 ? "1 note" : notes.size() + " notes") + ". Backspace erases it";
+		String count = notes.isEmpty() ? "No notes yet" : (notes.size() == 1 ? "1 note" : notes.size() + " notes") + ". Click one to take it out";
 		g.setColor(DIM);
 		g.setFont(new Font("SansSerif", Font.PLAIN, 12));
-		count = Look.fit(g, count, r.width - 90);
-		g.drawString(count, r.x + r.width - g.getFontMetrics().stringWidth(count), r.y - 8);
+		int countEnd = fitButton.x - 10;
+		if (g.getFontMetrics().stringWidth(count) > countEnd - r.x - 90 && count.contains(".")) {
+			count = count.substring(0, count.indexOf('.')); // no room for the tip: the count alone
+		}
+		count = Look.fit(g, count, countEnd - r.x - 90);
+		g.drawString(count, countEnd - g.getFontMetrics().stringWidth(count), r.y - 8);
+		// Write a tune: gold, as the chords' suggestions are, at the heading's end.
+		Rectangle t = tuneButton;
+		g.setColor(hover == t ? GOLD.brighter() : GOLD);
+		g.fillRoundRect(t.x, t.y, t.width, t.height, 10, 10);
+		g.setColor(BACKGROUND);
+		String tune = t.width > 120 ? "Write a tune  Q" : "Write a tune";
+		g.setFont(Look.fitFont(g, tune, Font.BOLD, 13, t.width - 12));
+		g.drawString(tune, t.x + (t.width - g.getFontMetrics().stringWidth(tune)) / 2, t.y + t.height / 2 + 5);
+		// Fit chords, its other way round: gold outlined, beside it.
+		Rectangle f = fitButton;
+		g.setColor(hover == f ? CARD_HOVER : CARD);
+		g.fillRoundRect(f.x, f.y, f.width, f.height, 10, 10);
+		g.setColor(GOLD);
+		g.drawRoundRect(f.x, f.y, f.width - 1, f.height - 1, 10, 10);
+		String fit = "Fit chords";
+		g.setFont(Look.fitFont(g, fit, Font.BOLD, 13, f.width - 12));
+		g.drawString(fit, f.x + (f.width - g.getFontMetrics().stringWidth(fit)) / 2, f.y + f.height / 2 + 5);
 		g.setColor(CARD);
 		g.fillRoundRect(r.x, r.y, r.width, r.height, 10, 10);
-		int low = Integer.MAX_VALUE, high = Integer.MIN_VALUE;
-		for (int[] note : notes) {
-			low = Math.min(low, note[1]);
-			high = Math.max(high, note[1]);
-		}
-		if (low > high) {
-			low = 60 + song.tonic();
-			high = low + 12;
-		}
-		// At least an octave tall, centered on the notes.
-		while (high - low < 12) {
-			high++;
-			if (high - low < 12) {
-				low--;
+		double[] grid = rollGrid();
+		double column = grid[2], row = grid[3];
+		int left = (int) grid[0], top = (int) grid[1], high = (int) grid[5];
+		if (row >= 3) {
+			// The key's notes as lanes, its home note brighter: a click snaps to them.
+			Set<Integer> inKey = new HashSet<>();
+			for (int note : song.scale()) {
+				inKey.add(Math.floorMod(note, 12));
+			}
+			for (int note = (int) grid[4]; note <= high; note++) {
+				if (inKey.contains(note % 12)) {
+					g.setColor(note % 12 == Math.floorMod(song.tonic(), 12) ? CARD_HOVER.brighter() : CARD_HOVER);
+					g.fillRect(left, top + (int) ((high - note) * row), r.width - 8, Math.max(1, (int) row - 1));
+				}
 			}
 		}
-		double column = (r.width - 8) / (double) columns;
-		int left = r.x + 4, top = r.y + 4, rows = high - low + 1;
-		double row = (r.height - 8) / (double) rows;
 		if (playing >= 0) {
 			g.setColor(SELECTED);
 			g.fillRect(left + (int) (playing * 8 * column), r.y + 2, (int) (8 * column), r.height - 4);
@@ -1135,8 +1417,8 @@ public final class Songwriter extends JPanel {
 			int bx = left + (int) (bar * 8 * column);
 			g.drawLine(bx, r.y + 4, bx, r.y + r.height - 4);
 		}
-		g.setColor(RIGHT);
 		for (int[] note : notes) {
+			g.setColor(note == drawing ? GOLD : RIGHT);
 			int nx = left + (int) (note[0] * column);
 			int nw = Math.max(3, (int) (Math.min(note[2], columns - note[0]) * column) - 1);
 			int ny = top + (int) ((high - note[1]) * row);
@@ -1145,8 +1427,8 @@ public final class Songwriter extends JPanel {
 		if (notes.isEmpty()) {
 			g.setColor(SOFT);
 			g.setFont(new Font("SansSerif", Font.PLAIN, 13));
-			String hint = player.isPlaying() ? "Play the keys now: every note is written into the loop."
-					: "Press Play (Space), then play the keys over the chords.";
+			String hint = player.isPlaying() ? "Draw a note here, or play the keys: each joins the loop."
+					: "Draw a note here, or press Play and play the keys.";
 			hint = Look.fit(g, hint, r.width - 16);
 			g.drawString(hint, r.x + (r.width - g.getFontMetrics().stringWidth(hint)) / 2, r.y + r.height / 2 + 5);
 		}
@@ -1182,6 +1464,22 @@ public final class Songwriter extends JPanel {
 			g.setFont(new Font("SansSerif", Font.PLAIN, 11));
 			g.drawString("B", b.x + b.width - 18, b.y + 21);
 		}
+		if (!sheet || song.size() == 0) {
+			return;
+		}
+		// Capo (G): gold while it offers an easier capo than the one on.
+		b = capoButton;
+		int best = LeadSheet.bestCapo(song);
+		boolean offer = capo == 0 && best > 0;
+		g.setColor(offer ? hover == b ? GOLD.brighter() : GOLD : hover == b ? CARD_HOVER : SELECTED);
+		g.fillRoundRect(b.x, b.y, b.width, b.height, 12, 12);
+		g.setColor(offer ? BACKGROUND : TEXT);
+		label = offer ? "Try capo " + best : capo == 0 ? "Capo: none" : "Capo " + capo + (capo == best ? ", easiest" : "");
+		g.setFont(Look.fitFont(g, label, Font.BOLD, 14, b.width - 36));
+		g.drawString(label, b.x + 12, b.y + b.height / 2 + 5);
+		g.setColor(offer ? BACKGROUND : DIM);
+		g.setFont(new Font("SansSerif", Font.PLAIN, 11));
+		g.drawString("G", b.x + b.width - 18, b.y + b.height / 2 + 4);
 	}
 
 	private void paintSmallButton(Graphics2D g, Rectangle b, String label) {
@@ -1244,7 +1542,7 @@ public final class Songwriter extends JPanel {
 			line = notice;
 			color = GOLD;
 		} else if (sheet && !melodyMode && !player.isPlaying()) {
-			line = "Your song as sheet music: Space plays it, 1 to 7 add chords, R and the keys write a melody, I goes back.";
+			line = "Your song as sheet music: click a guitar chord to hear it, Space plays, 1 to 7 add chords, R writes a melody, I goes back.";
 		} else if (melodyMode && !player.isPlaying()) {
 			line = "Melody: type A W S E D F T G Y H U J K (C" + (typedBase / 12 - 1)
 					+ " up), Z / X: octave, or click the keys. Grey keys are not in " + song.keyName() + ".";
@@ -1260,7 +1558,7 @@ public final class Songwriter extends JPanel {
 		} else if (song.size() == 0) {
 			line = "Pick chords from the key above, or a famous progression, then press Play.";
 		} else {
-			line = "Space plays your progression round and round, with a bass line. Click the keys below (or R) to add a melody.";
+			line = "Space plays your progression round and round, with a bass line. Click the keys below (or R) to add a melody, or Q to have one written.";
 		}
 		g.setColor(color);
 		int room = low() ? (visiting ? keepButton.x : sendButton.x) - 28 : getWidth() - 32;

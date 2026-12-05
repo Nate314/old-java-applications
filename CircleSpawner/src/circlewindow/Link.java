@@ -2,15 +2,16 @@ package circlewindow;
 
 /**
  * A shape as a short code for a link (?shape=): its shape letter, its colors letter, then the word or the drawing.
- * Every character is one a link keeps as it is: a word's space, ? and : become _, ~ and *; each 20 x 20 frame of a
+ * Every character is one a link keeps as it is: a word's space, ? and : become _, ~ and *, and the / between the
+ * words of a message n (lower case never comes up in a word, and %2F would be read as letters); each 20 x 20 frame of a
  * drawing is 67 characters of 6 lit-or-not cells each (A-Z a-z 0-9 - _), the frames joined by '.'. A frame with
  * paints in it is ~ and 200 characters of 2 cells each, 3 bits a cell (its ink, see DrawPad).
  */
 final class Link {
    private static final String SHAPES = "CRHSWKD";   // Circle, Ring, Heart, Star, Word, clocK, Draw
    private static final String COLORS = "RBS";       // Rainbow, Blue, Sunset
-   private static final String WORD_FROM = " ?:";
-   private static final String WORD_TO = "_~*";
+   private static final String WORD_FROM = " ?:/";
+   private static final String WORD_TO = "_~*n";
    private static final String DIGITS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
    private static final int CELLS = DrawPad.CELLS * DrawPad.CELLS;
    /** Starts a frame that has paints in it. */
@@ -18,7 +19,7 @@ final class Link {
 
    final String shape;
    final String colors;
-   /** The word for a Word, the drawing (as DrawPad.text()) for a Draw, otherwise null. */
+   /** The word (or message, '/' between its words) for a Word, the drawing (as DrawPad.text()) for a Draw, otherwise null. */
    final String word;
    final String drawing;
 
@@ -35,7 +36,7 @@ final class Link {
       out.append(SHAPES.charAt(Math.max(0, indexOf(Shapes.ALL, shape))));
       out.append(COLORS.charAt(Math.max(0, indexOf(CircleCreatorWindow.COLOR_NAMES, colors))));
       if (Shapes.WORD.equals(shape)) {
-         for (char c : Shapes.cleanWord(word).toCharArray()) {
+         for (char c : String.join("/", Shapes.words(word)).toCharArray()) {
             int at = WORD_FROM.indexOf(c);
             out.append(at < 0 ? c : WORD_TO.charAt(at));
          }
@@ -85,7 +86,7 @@ final class Link {
             int to = WORD_TO.indexOf(c);
             word.append(to < 0 ? c : WORD_FROM.charAt(to));
          }
-         String clean = Shapes.cleanWord(word.toString());
+         String clean = String.join("/", Shapes.words(word.toString()));
          return clean.isEmpty() ? null : new Link(shape, colors, clean, null);
       }
       if (Shapes.DRAW.equals(shape)) {

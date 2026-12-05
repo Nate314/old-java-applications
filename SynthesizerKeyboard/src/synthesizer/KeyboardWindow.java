@@ -78,6 +78,19 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
    /** The key and MIDI note Listen is sounding, or -1. */
    private int listenKey = -1;
    private int listenMidi;
+   /**
+    * An In time run of the lesson's song (see Timing), under way or just over, or null; {@code timingRun} changes when
+    * one starts or stops, so its pending timers do nothing. {@code timingStart} is when its first note lands, and
+    * {@code timingNote} the note on the keys (-1 in the count-in, the song's length once over).
+    */
+   private Timing timing;
+   private int timingRun;
+   private long timingStart;
+   private int timingNote;
+   /** In time counts in with a bar of clicks, on the General MIDI drum channel as the looper's are. */
+   private static final int COUNT_IN = 4;
+   private static final int CLICK_CHANNEL = 9;
+   private static final int CLICK_NOTE = 76;
    private final Microphone microphone = new Microphone(new Microphone.Ears() {
       @Override
       public void listening() {
@@ -133,6 +146,29 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
    private static final int ROOMY_HEIGHT = 640;
    /** Whether the window fills a tall screen, so the looper's lanes open inside it and it does not grow for them. */
    private boolean roomy;
+   /**
+    * Duet (W, or its pill over the rising notes): in free play the keyboard answers each phrase you play (see Duet).
+    * {@code call} holds the phrase so far (null before its first note); {@code duetRun} changes with each note and
+    * when an answer stops, so pending timers do nothing; {@code answerKey} is the key the answer is sounding, or -1.
+    */
+   private boolean duet;
+   private Tune.Recorder call;
+   private int duetRun;
+   private boolean answering;
+   private int answerKey = -1;
+   private int answerMidi;
+   /** A phrase is over once no key has been played or held for this long. */
+   private static final int PAUSE_MILLIS = 900;
+   /** The answer's channel, clear of the keys (0), the looper's layers (1 to 4), the backing (5) and the click (9). */
+   private static final int DUET_CHANNEL = 6;
+   private static final int DUET_VELOCITY = 92;
+   /**
+    * By ear (E, or its button): the lesson's song in phrases with its notes hidden (see Echo), or null. Each phrase
+    * is played by Duet's player, in the keys' own sound, its notes rising in lilac; you play it back and your notes rise in blue.
+    */
+   private Echo echo;
+   /** The pause after a phrase played back (or a wrong note) before the next phrase (or the same one again) plays. */
+   private static final int ECHO_GAP_MILLIS = 700;
 
    /** {@code friendCode} is the code of a tune a friend sent (null for none); {@code page} as in the field. */
    public KeyboardWindow(String page, String friendCode) {
@@ -173,6 +209,8 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
             int key = KeyboardWindow.this.piano.keyAt(event.getX(), event.getY());
             if (KeyboardWindow.this.piano.backingAt(event.getX(), event.getY())) {
                KeyboardWindow.this.toggleBacking();
+            } else if (KeyboardWindow.this.piano.duetAt(event.getX(), event.getY())) {
+               KeyboardWindow.this.toggleDuet();
             } else if (key >= 0) {
                KeyboardWindow.this.press(MOUSE, key);
                this.held = key;
@@ -249,7 +287,9 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
       this.updateTitle();
       this.refresh();
       this.setVisible(true);
-      if (friendCode != null) {
+      if (friendCode != null && friendCode.startsWith(Loop.LINK)) {
+         this.openFriendsBand(friendCode);
+      } else if (friendCode != null) {
          this.openFriendsTune(friendCode);
       }
    }
@@ -276,6 +316,22 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
       later(700, this::listen);
    }
 
+   /** Opens the looper on the band a friend sent (their layers, sounds, tempo and mutes) and plays it. */
+   private void openFriendsBand(String code) {
+      Loop friends = Loop.fromLink(code);
+      if (friends == null) {
+         this.bar.setNotice("That band link is not complete");
+         return;
+      }
+      this.looper.adopt(friends);
+      this.startLooper();
+      later(700, () -> {
+         if (this.looping && !this.looper.playing()) {
+            this.looper.togglePlay();
+         }
+      });
+   }
+
    private void keepTune(Song song) {
       this.tune = song;
       Tune.save(this.tuneFile, song);
@@ -286,6 +342,7 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
       this.startSong(-1);
       this.recorder = new Tune.Recorder();
       this.bar.setRecording(true, null);
+      this.refresh();
    }
 
    /** Ends the recording; a tune of two notes or more becomes the sixth song and its link goes to the clipboard. */
@@ -304,15 +361,29 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
 
    /** Puts the tune's link (or code, on the desktop) on the clipboard and says so. */
    private void copyTune() {
-      if (this.tune == null) {
-         return;
+      if (this.tune != null) {
+         this.copy(Tune.encode(this.tune), false);
       }
-      String what = this.page == null ? "Code" : "Link";
+   }
+
+   /** Puts the loop's link (or code) on the clipboard, so a friend hears the band and can play over it. */
+   private void copyBand() {
+      if (this.looper.loop().layers().isEmpty()) {
+         this.bar.setNotice("Send: record first");
+      } else {
+         this.copy(this.looper.loop().link(), true);
+      }
+   }
+
+   /** Puts the link to {@code code} (the code alone on the desktop) on the clipboard and says so. */
+   private void copy(String code, boolean band) {
+      String kind = this.page == null ? "Code" : "Link";
       try {
-         Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(Tune.message(this.page, this.tune)), null);
-         this.bar.setNotice(what + " copied: send it to a friend");
+         Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(Tune.message(this.page, code)), null);
+         // The looper's headline leaves less room for a notice, so the band's is short.
+         this.bar.setNotice(band ? "Band " + kind.toLowerCase() + " copied" : kind + " copied: send it to a friend");
       } catch (RuntimeException e) {
-         this.bar.setNotice("Could not copy the " + what.toLowerCase() + ": " + Tune.encode(this.tune));   // headless, or the clipboard is busy
+         this.bar.setNotice("Could not copy the " + kind.toLowerCase() + ": " + code);   // headless, or the clipboard is busy
       }
    }
 
@@ -329,7 +400,9 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
       // On a tall filled screen the keys keep their shape under the lanes, and the notes played still rise over them.
       this.piano.setRising(this.roomy);
       this.loopView.setLooper(this.looper);
-      this.bar.setNotice(this.looper.loop().layers().isEmpty() ? null : "Your loop is back: P plays it");
+      this.bar.setNotice(this.looper.adopted() ? "A friend's band"
+         : this.looper.loop().layers().isEmpty() ? null : "Your loop is back: P plays it");
+      this.refresh();
    }
 
    /** Stops the loop and goes back to the songs; the loop is kept for next time. */
@@ -339,13 +412,17 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
          this.setSize(this.getWidth(), this.getHeight() - LoopView.HEIGHT + PianoPanel.FALL);
       }
       this.looping = false;
+      this.piano.setFits(0);
       this.piano.setRising(true);
       this.bar.setLooper(null);
       this.loopView.setLooper(null);
       this.bar.setNotice(null);
+      this.refresh();
    }
 
    private void loopChanged() {
+      int step = this.looper.step();
+      this.piano.setFits(this.looping && step >= 0 ? this.looper.loop().fits(step) : 0);
       this.bar.repaint();
       this.loopView.repaint();
    }
@@ -361,6 +438,8 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
          this.looper.togglePlay();
       } else if (button == LessonBar.LOOP_RECORD) {
          this.recordLayer();
+      } else if (button == LessonBar.LOOP_BAND) {
+         this.band();
       } else if (button == LessonBar.LOOP_SLOWER || button == LessonBar.LOOP_FASTER) {
          this.looper.changeTempo(button == LessonBar.LOOP_SLOWER ? -Loop.TEMPO_STEP : Loop.TEMPO_STEP);
       } else if (button == LessonBar.LOOP_CLICK) {
@@ -374,6 +453,8 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
          this.bar.setNotice("Every layer is gone: Space to start again");
       } else if (clear) {
          this.bar.setNotice(this.looper.loop().layers().isEmpty() ? "No layers to clear" : "Clear again to delete every layer");
+      } else if (button == LessonBar.LOOP_SEND) {
+         this.copyBand();
       } else if (button == LessonBar.LOOP_SONGS) {
          this.stopLooper();
       }
@@ -386,6 +467,19 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
          return;
       }
       this.looper.record();
+   }
+
+   /** Starts an empty loop as a band (bass and chords) and plays it; on a band already, the next groove. */
+   private void band() {
+      int groove = Groove.of(this.looper.loop());
+      if (groove < 0 && !this.looper.loop().layers().isEmpty()) {
+         // Short notices: the strip drops one that does not fit beside the headline.
+         this.bar.setNotice("Band: Clear first");
+         return;
+      }
+      int next = (groove + 1) % Groove.COUNT;
+      this.looper.replace(Groove.layers(next));
+      this.bar.setNotice(Groove.name(next) + ": " + Groove.chords(next));
    }
 
    /** A click on a lane: a layer's lane mutes or unmutes it, the empty lane records the next layer. */
@@ -409,6 +503,8 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
          }
       } else if (keyCode == KeyEvent.VK_P) {
          this.loopButton(LessonBar.LOOP_PLAY);
+      } else if (keyCode == KeyEvent.VK_E) {
+         this.loopButton(LessonBar.LOOP_BAND);
       } else if (keyCode == KeyEvent.VK_MINUS) {
          this.loopButton(LessonBar.LOOP_SLOWER);
       } else if (keyCode == KeyEvent.VK_EQUALS || keyCode == KeyEvent.VK_PLUS) {
@@ -419,6 +515,8 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
          this.loopButton(LessonBar.LOOP_UNDO);
       } else if (keyCode == KeyEvent.VK_DELETE) {
          this.loopButton(LessonBar.LOOP_CLEAR);
+      } else if (keyCode == KeyEvent.VK_ENTER) {
+         this.loopButton(LessonBar.LOOP_SEND);
       } else if (keyCode == KeyEvent.VK_O || keyCode == KeyEvent.VK_ESCAPE) {
          this.loopButton(LessonBar.LOOP_SONGS);
       } else if (keyCode >= KeyEvent.VK_1 && keyCode < KeyEvent.VK_1 + Loop.MAX_LAYERS) {
@@ -490,8 +588,228 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
 
    /** Shows the lesson state on the bar and lights the next key. */
    private void refresh() {
-      this.bar.show(this.lesson, this.listenNote, this.newBest);
-      this.piano.setHint(this.lesson == null || this.listenNote >= 0 ? -1 : this.lesson.expectedKey());
+      this.bar.setEcho(this.echo, this.answering);
+      this.bar.show(this.lesson, this.listenNote, this.newBest, this.timing, this.timingNote);
+      this.piano.setHint(this.timing != null ? this.timingKey() : this.lesson == null || this.listenNote >= 0 || this.echo != null ? -1 : this.lesson.expectedKey());
+      this.piano.setDuet(!this.freePlay() ? -1 : !this.duet ? 0 : this.answering ? 2 : 1);
+   }
+
+   /** Whether the keys are in free play: no lesson, no recording, no looper. */
+   private boolean freePlay() {
+      return this.lesson == null && this.recorder == null && !this.looping;
+   }
+
+   /** Turns Duet on or off; on, a lesson gives way to free play. */
+   private void toggleDuet() {
+      this.duet = !this.duet || this.lesson != null;
+      this.stopAnswer();
+      this.call = null;
+      if (this.duet && this.lesson != null) {
+         this.startSong(-1);
+      }
+      this.bar.setNotice(this.duet ? "Duet on: play, then stop" : null);
+      this.refresh();
+   }
+
+   /** Duet: a note of your phrase; an answer under way gives way to you. */
+   private void duetNote(int key) {
+      this.stopAnswer();
+      if (this.call == null || this.call.full()) {
+         this.call = new Tune.Recorder();
+      }
+      this.call.press(key, System.currentTimeMillis());
+      this.waitForPause();
+   }
+
+   /** Duet: answers the phrase once nothing has been played or held for PAUSE_MILLIS. */
+   private void waitForPause() {
+      int run = ++this.duetRun;
+      later(PAUSE_MILLIS, () -> {
+         if (run != this.duetRun || !this.duet || !this.freePlay() || !this.heldNotes.isEmpty() || this.call == null) {
+            return;
+         }
+         Song answer = Duet.answer(this.call.song("Duet"));
+         this.call = null;
+         if (answer == null) {
+            this.bar.setNotice("Duet: play two notes or more");
+            return;
+         }
+         // The answer takes a sound of its own family, so the two players tell apart (Vibraphone, or Organ beside Bells).
+         this.midiPlayer.setInstrument(DUET_CHANNEL, this.instrument / 8 % 4 == 1 ? 16 : 11);
+         this.answering = true;
+         this.refresh();
+         this.answerStep(run, answer, 0);
+      });
+   }
+
+   private void answerStep(int run, Song answer, int note) {
+      if (run != this.duetRun) {
+         return;
+      }
+      if (note >= answer.length()) {
+         this.stopAnswer();
+         return;
+      }
+      int millis = (int)(answer.beats(note) * BEAT_MILLIS);
+      this.answerKey = answer.key(note);
+      this.answerMidi = this.midiNote(this.answerKey);
+      this.midiPlayer.noteOn(DUET_CHANNEL, this.answerMidi, DUET_VELOCITY);
+      this.piano.setPartner(this.answerKey, true);
+      later(millis * 85 / 100, () -> {
+         if (run == this.duetRun) {
+            this.endAnswerNote();
+         }
+      });
+      later(millis, () -> this.answerStep(run, answer, note + 1));
+   }
+
+   private void endAnswerNote() {
+      if (this.answerKey >= 0) {
+         this.midiPlayer.noteOff(DUET_CHANNEL, this.answerMidi);
+         if (!this.isHeld(this.answerKey)) {
+            this.piano.setPartner(this.answerKey, false);
+         }
+      }
+      this.answerKey = -1;
+   }
+
+   /** Stops the answer (if one plays) and its pending notes; your turn again. */
+   private void stopAnswer() {
+      this.duetRun++;
+      this.endAnswerNote();
+      if (this.answering) {
+         this.answering = false;
+         this.refresh();
+      }
+   }
+
+   /** By ear (E, or its button): starts the lesson's song (the first in free play) by ear; during a run, back to its lesson. */
+   private void byEar() {
+      boolean running = this.echo != null && !this.echo.finished();
+      this.startSong(Math.max(0, this.songIndex()));
+      if (!running) {
+         this.startEcho();
+      }
+   }
+
+   /** Starts the lesson's song by ear from its first phrase: the falling notes give way to the rising ones. */
+   private void startEcho() {
+      this.startSong(this.songIndex());
+      this.echo = new Echo(this.lesson.song());
+      this.piano.setSong(null);
+      this.playPhrase();
+   }
+
+   /** By ear: plays the phrase to learn in the keys' sound, its keys going down and its notes rising in lilac. */
+   private void playPhrase() {
+      this.stopAnswer();
+      this.midiPlayer.setInstrument(DUET_CHANNEL, this.instrument);
+      this.answering = true;
+      this.answerStep(this.duetRun, this.echo.phraseSong(), 0);
+      this.refresh();
+   }
+
+   /** By ear: key {@code key}, pressed or heard; a key during the phrase stops it, as your turn has begun. */
+   private void echoPlayed(int key) {
+      if (this.echo.finished()) {
+         return;
+      }
+      this.stopAnswer();
+      Echo run = this.echo;
+      int result = run.press(key);
+      if (result == Echo.WRONG) {
+         this.piano.miss(key);
+         this.bar.setNotice("Not quite: listen again");
+      } else if (result == Echo.PHRASE_DONE && run.finished()) {
+         if (run.stars() == 3) {
+            this.fanfare();
+         }
+      } else if (result == Echo.PHRASE_DONE) {
+         this.bar.setNotice("Got it!");
+      }
+      if (result != Echo.RIGHT && !run.finished()) {
+         int phrase = run.phrase();
+         // Heard again only if you have not started the phrase over yourself meanwhile.
+         later(ECHO_GAP_MILLIS, () -> {
+            if (this.echo == run && run.phrase() == phrase && run.position() == run.phraseStart() && !this.answering) {
+               this.playPhrase();
+            }
+         });
+      }
+   }
+
+   /** In time: the key of the note on the keys now, or -1 in the count-in and once the run is over. */
+   private int timingKey() {
+      return this.timingNote >= 0 && this.timingNote < this.timing.song().length() ? this.timing.song().key(this.timingNote) : -1;
+   }
+
+   /**
+    * In time (P, or its button): the song plays its backing at tempo after a bar of clicks and does not wait, and
+    * each note played is judged by when it lands (see Timing). During a run, P stops it.
+    */
+   private void inTime() {
+      boolean running = this.timing != null && this.timingNote < this.timing.song().length();
+      this.startSong(Math.max(0, this.songIndex()));
+      if (running) {
+         return;
+      }
+      Song song = this.lesson.song();
+      Timing run = new Timing(song, BEAT_MILLIS);
+      this.timing = run;
+      this.timingNote = -1;
+      this.timingStart = System.currentTimeMillis() + COUNT_IN * BEAT_MILLIS;
+      int id = this.timingRun;
+      this.piano.run(run, COUNT_IN, BEAT_MILLIS);
+      for (int beat = 0; beat < COUNT_IN; beat++) {
+         int velocity = beat == 0 ? 110 : 80;
+         later(beat * BEAT_MILLIS, () -> {
+            if (id == this.timingRun) {
+               this.midiPlayer.noteOn(CLICK_CHANNEL, CLICK_NOTE, velocity);
+               later(80, () -> this.midiPlayer.noteOff(CLICK_CHANNEL, CLICK_NOTE));
+            }
+         });
+      }
+      for (int note = 0; note <= song.length(); note++) {
+         int step = note;
+         // The run is over once a late press on the last note could no longer count.
+         later((int)(this.timingStart - System.currentTimeMillis() + run.at(note)) + (note == song.length() ? Timing.CLOSE_MILLIS : 0),
+            () -> this.timingStep(id, step));
+      }
+      this.refresh();
+   }
+
+   /** In time: note {@code note} lands on the keys (its chord with it), or the run is over for the song's length. */
+   private void timingStep(int id, int note) {
+      if (id != this.timingRun) {
+         return;
+      }
+      this.timingNote = note;
+      this.piano.setNext(note);
+      if (note < this.timing.song().length()) {
+         this.backChord(note);
+      } else {
+         this.stopBacking();
+         this.bar.setNotice(null);
+         if (this.timing.stars() == 3) {
+            this.fanfare();
+         }
+      }
+      this.refresh();
+   }
+
+   /** In time: judges key {@code key}, pressed or heard now; presses in the count-in before the first note's reach do not count. */
+   private void timed(int key) {
+      long millis = System.currentTimeMillis() - this.timingStart;
+      if (this.timingNote >= this.timing.song().length() || millis < -Timing.CLOSE_MILLIS) {
+         return;
+      }
+      int note = this.timing.press(key, millis);
+      if (note < 0) {
+         this.piano.miss(key);
+      } else {
+         this.piano.repaint();
+         this.bar.setNotice(this.timing.grade(note) == Timing.ON_TIME ? "On time!" : millis < this.timing.at(note) ? "Early" : "Late");
+      }
    }
 
    /** Starts sounding key {@code key}, held by {@code holder} (a key code or MOUSE), and counts it in the lesson. */
@@ -536,6 +854,7 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
       this.microphone.stop();
       this.looper.stop();
       this.stopBacking();
+      this.stopAnswer();
       super.dispose();
    }
 
@@ -578,7 +897,9 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
          return;
       }
       int key = Math.floorMod(midi, 12);
-      if (key == 0 && this.lesson != null && this.lesson.expectedKey() == 12) {
+      int expected = this.echo != null && !this.echo.finished() ? this.echo.song().key(this.echo.position())
+         : this.timing != null ? this.timingKey() : this.lesson != null ? this.lesson.expectedKey() : -1;
+      if (key == 0 && expected == 12) {
          key = 12;
       }
       this.played(key);
@@ -601,8 +922,15 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
          this.finder.add(key);
          this.bar.setFound(this.finder.song(), this.finder.inKey());
          this.piano.setFound(this.finder.song() != null);
+         if (this.duet) {
+            this.duetNote(key);
+         }
       }
-      if (this.lesson != null && !this.lesson.finished()) {
+      if (this.echo != null) {
+         this.echoPlayed(key);
+      } else if (this.timing != null) {
+         this.timed(key);
+      } else if (this.lesson != null && !this.lesson.finished()) {
          if (this.lesson.press(key)) {
             this.backChord(this.lesson.position() - 1);
             this.piano.follow(this.lesson.position(), FOLLOW_MILLIS);
@@ -643,11 +971,20 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
             this.piano.setPressed(key, false);
          }
       }
+      // Duet: the pause that ends a phrase counts from the last key let go.
+      if (this.duet && this.call != null && this.heldNotes.isEmpty()) {
+         this.waitForPause();
+      }
    }
 
    /** Starts song {@code index} of the menu from its first note, or free play for -1. */
    private void startSong(int index) {
       this.stopListening();
+      this.stopAnswer();
+      this.call = null;
+      this.echo = null;
+      this.timing = null;
+      this.timingRun++;
       this.bar.setNotice(null);
       Song song = index < 0 ? null : this.menu()[index];
       // The song just heard in free play, in its own key, carries on after the notes played.
@@ -667,17 +1004,25 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
       this.refresh();
    }
 
-   /** A lesson's button in the strip (see LessonBar.lessonChipAt): what L, R, T, Space and 0 do, for a mouse or a finger. */
+   /** A lesson's button in the strip (see LessonBar.lessonChipAt): what L, P, E, R, T, Space and 0 do, for a mouse or a finger. */
    private void lessonButton(int chip) {
-      boolean done = this.lesson.finished();
-      if (chip == 2) {
+      boolean done = this.lesson.finished() || this.timing != null && this.timingNote >= this.timing.song().length()
+         || this.echo != null && this.echo.finished();
+      if (chip == 4) {
          this.startSong(-1);
+      } else if (chip == 1) {
+         this.inTime();
+      } else if (chip == 2) {
+         this.byEar();
       } else if (chip == 0 && !done) {
          this.listen();
-      } else if (chip == 1 && done && this.lesson.song().id() == null) {
+      } else if (chip == 3 && done && this.lesson.song().id() == null) {
          this.startRecording();
+      } else if (this.echo != null && (chip == 0 || !done)) {
+         // Again, or Restart, by ear.
+         this.startEcho();
       } else {
-         this.startSong(chip == 1 && done ? (this.songIndex() + 1) % this.menu().length : this.songIndex());
+         this.startSong(chip == 3 && done ? (this.songIndex() + 1) % this.menu().length : this.songIndex());
       }
    }
 
@@ -693,7 +1038,11 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
 
    /** Plays the current song (the first one in free play) to the visitor, lighting each key; any piano key takes over. */
    private void listen() {
-      if (this.lesson == null || this.lesson.finished()) {
+      if (this.echo != null && !this.echo.finished()) {
+         this.playPhrase();
+         return;
+      }
+      if (this.lesson == null || this.lesson.finished() || this.timing != null) {
          this.startSong(Math.max(0, this.songIndex()));
       }
       this.stopListening();
@@ -872,10 +1221,18 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
          this.startSong(keyCode - KeyEvent.VK_1);
       } else if (keyCode == KeyEvent.VK_0) {
          this.startSong(-1);
+      } else if (keyCode == KeyEvent.VK_R && this.echo != null) {
+         this.startEcho();
       } else if (keyCode == KeyEvent.VK_R && this.lesson != null) {
          this.startSong(this.songIndex());
       } else if (keyCode == KeyEvent.VK_L) {
          this.listen();
+      } else if (keyCode == KeyEvent.VK_P) {
+         this.inTime();
+      } else if (keyCode == KeyEvent.VK_W) {
+         this.toggleDuet();
+      } else if (keyCode == KeyEvent.VK_E) {
+         this.byEar();
       }
       this.updateTitle();
 

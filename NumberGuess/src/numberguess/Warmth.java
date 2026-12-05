@@ -25,6 +25,10 @@ public final class Warmth {
 	private final List<Integer> guesses = new ArrayList<>();
 	private final List<Read> reads = new ArrayList<>();
 	private int low = 1, high = MAX;
+	/** For each guess: the best guess there was with the most it risked, the most this guess risked, and how many fitted after. */
+	private final List<int[]> bests = new ArrayList<>();
+	private final List<Integer> risks = new ArrayList<>(), lefts = new ArrayList<>();
+	private Warmth bestPlay;
 
 	public Warmth(Random random) {
 		this(random.nextInt(MAX) + 1);
@@ -46,6 +50,8 @@ public final class Warmth {
 		if (last != null && last == guess) {
 			return Read.REPEAT;
 		}
+		bests.add(best());
+		risks.add(risk(guess));
 		guesses.add(guess);
 		Read read;
 		if (guess == number) {
@@ -68,6 +74,7 @@ public final class Warmth {
 			}
 		}
 		reads.add(read);
+		lefts.add(left());
 		return read;
 	}
 
@@ -79,6 +86,89 @@ public final class Warmth {
 	/** True if {@code n} fits every answer: inside what is left, and not a guess already made. */
 	public boolean isPossible(int n) {
 		return isFound() ? n == number : n >= low && n <= high && !guesses.contains(n);
+	}
+
+	/**
+	 * Which way each number that fits now would answer {@code guess}, against the last guess: -1 warmer, 1 colder, 0 just
+	 * as close. Call only after a first guess.
+	 */
+	public int side(int guess, int n) {
+		return Integer.signum(Math.abs(guess - n) - Math.abs(previous() - n));
+	}
+
+	/** How many numbers that fit now each answer to {@code guess} would leave: warmer, colder and just as close. */
+	public int[] split(int guess) {
+		int[] parts = new int[3];
+		for (int n = 1; n <= MAX; n++) {
+			if (n != guess && isPossible(n)) {
+				int side = side(guess, n);
+				parts[side < 0 ? 0 : side > 0 ? 1 : 2]++;
+			}
+		}
+		return parts;
+	}
+
+	/** The most of the numbers that fit now that {@code guess} could leave, over every answer it could get (finding it leaves none). */
+	public int risk(int guess) {
+		if (previous() == null) {
+			return left() - (isPossible(guess) ? 1 : 0);
+		}
+		int[] parts = split(guess);
+		return Math.max(parts[0], Math.max(parts[1], parts[2]));
+	}
+
+	/**
+	 * The guess that risks the fewest numbers left, nearest the middle of what is left when several do: {guess, its risk}.
+	 * It looks one guess ahead, so it is not always the shortest plan (it never needs more than 10; par is 8).
+	 */
+	public int[] best() {
+		int[] best = { 0, Integer.MAX_VALUE };
+		Integer last = previous();
+		for (int g = 1; g <= MAX; g++) {
+			int risk = last != null && last == g ? Integer.MAX_VALUE : risk(g);
+			if (risk < best[1] || risk == best[1] && Math.abs(2 * g - low - high) < Math.abs(2 * best[0] - low - high)) {
+				best = new int[] { g, risk };
+			}
+		}
+		return best;
+	}
+
+	/** Guess {@code i} (from 0) read against the best guess there was. */
+	public Codebreak.Coach coach(int i) {
+		int best = bests.get(i)[1];
+		return risks.get(i) <= best ? Codebreak.Coach.SHARP : path().get(i + 1) <= best ? Codebreak.Coach.LUCKY : Codebreak.Coach.COSTLY;
+	}
+
+	/** The best guess before guess {@code i} (from 0) and the most it risked. */
+	public int[] bestBefore(int i) {
+		return bests.get(i);
+	}
+
+	/** The most guess {@code i} (from 0) risked. */
+	public int risked(int i) {
+		return risks.get(i);
+	}
+
+	/** How many numbers fitted before the first guess and after each one, with 0 once it is found. */
+	public List<Integer> path() {
+		List<Integer> path = new ArrayList<>(lefts);
+		path.add(0, MAX);
+		if (isFound()) {
+			path.set(path.size() - 1, 0);
+		}
+		return path;
+	}
+
+	/** This number found from the same first guess by taking the best guess every time after it. */
+	public Warmth bestPlay() {
+		if (bestPlay == null) {
+			bestPlay = new Warmth(number);
+			bestPlay.guess(guesses.get(0));
+			while (!bestPlay.isOver()) {
+				bestPlay.guess(bestPlay.best()[0]);
+			}
+		}
+		return bestPlay;
 	}
 
 	/** How many numbers still fit every answer. */

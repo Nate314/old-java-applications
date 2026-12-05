@@ -66,6 +66,36 @@ public final class MoveHistory {
       return new String[]{last[0], inverse(last[1]), last[2]};
    }
 
+   /**
+    * Which of these layer turns, made in order from {@code start} (stickers as {@link Patterns} numbers them), went
+    * round a loop: the cube came back later to the position before it, so it and the turns after it up to there got
+    * nowhere. A longer way that never comes back is not a loop.
+    */
+   static boolean[] loops(int[] start, List<Integer> turns) {
+      boolean[] loop = new boolean[turns.size()];
+      List<String> path = new ArrayList<>();
+      path.add(java.util.Arrays.toString(start));
+      // by.get(k): the turn that left path.get(k).
+      List<Integer> by = new ArrayList<>();
+      int[] state = start;
+      for (int i = 0; i < turns.size(); i++) {
+         state = Patterns.apply(state, java.util.Collections.singletonList(turns.get(i)));
+         String now = java.util.Arrays.toString(state);
+         int back = path.indexOf(now);
+         if (back < 0) {
+            path.add(now);
+            by.add(i);
+            continue;
+         }
+         loop[i] = true;
+         while (by.size() > back) {
+            loop[by.remove(by.size() - 1)] = true;
+            path.remove(path.size() - 1);
+         }
+      }
+      return loop;
+   }
+
    /** The key that undoes {@code key} on the same square: W and S, A and D. */
    public static String inverse(String key) {
       switch (key) {

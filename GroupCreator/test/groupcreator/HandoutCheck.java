@@ -47,10 +47,10 @@ public class HandoutCheck {
       check(Handout.read(crowd.toString()) == null, "201 names are not a class");
 
       // The message: a line per group, and the link where there is a page.
-      String text = Handout.message(null, 3, round, true);
+      String text = Handout.message(null, 3, round, true, new Topics());
       check(text.startsWith("Round 3\nGroup 1: Alice (Leader), Bob (Scribe), Carol (Timer)\nGroup 2: "), "the lines: " + text);
       check(!text.contains("http") && !text.contains("---"), "no link without a page");
-      String sent = Handout.message("https://example.org/GroupCreator/index.html", 3, round, false);
+      String sent = Handout.message("https://example.org/GroupCreator/index.html", 3, round, false, new Topics());
       check(sent.contains("Group 1: Alice, Bob, Carol\n"), "no roles when they are hidden");
       check(sent.endsWith("Find your name: https://example.org/GroupCreator/index.html?groups=" + Handout.code(3, round, false) + "\n"),
          "the link ends the message: " + sent);

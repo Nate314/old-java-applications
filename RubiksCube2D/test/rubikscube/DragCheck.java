@@ -21,6 +21,11 @@ public final class DragCheck {
    private static int square;
 
    public static void main(String[] args) throws Exception {
+      // A failed assert must end the run: the view's Swing timer keeps the event thread, and so the JVM, alive.
+      Thread.setDefaultUncaughtExceptionHandler((thread, e) -> {
+         e.printStackTrace();
+         System.exit(1);
+      });
       view = new CubeView3D(new Cube(null, new JButton[6][9], 50, 50), (f, s) -> {
          face = f;
          square = s;
@@ -31,6 +36,14 @@ public final class DragCheck {
          }
       });
       view.setSize(550, 352);
+      // Only this check's ticks() move the view: its own 16 ms timer ticking on the event thread raced them, and on a
+      // busy machine finished the turn before "the turn goes on from where the drag left it" could see it.
+      Field timerField = CubeView3D.class.getDeclaredField("timer");
+      timerField.setAccessible(true);
+      javax.swing.Timer timer = (javax.swing.Timer) timerField.get(view);
+      for (java.awt.event.ActionListener l : timer.getActionListeners()) {
+         timer.removeActionListener(l);
+      }
       paint();
       // The top-left square of the side most toward the viewer.
       int best = 0;
@@ -121,7 +134,11 @@ public final class DragCheck {
       Thread.sleep(150);
       ticks(1);
       assert white() > plain + 150 : "an arrow round the layer while a key, mix or Solve turns it: " + plain + " -> " + white();
-      ticks(30);
+      // Tick only until the turn ends: a fixed 30 ticks on a busy machine outlasted the turn plus ARC_FADE.
+      for (int i = 0; i < 200 && !((List<?>) get("pending")).isEmpty(); i++) {
+         ticks(1);
+         Thread.sleep(10);
+      }
       assert get("arcTurn") != null : "the arrow stays a moment after the turn";
       Thread.sleep(CubeView3D.ARC_FADE + 50);
       ticks(2);

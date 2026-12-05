@@ -12,6 +12,8 @@ public class Main extends JFrame {
    /** Whether the screen is a phone's (upright or on its side): the window fills it and the tabs sit at the bottom. */
    boolean phone;
 
+   /** The page's address in the browser (to build Send's links), or null on the desktop. */
+   String page;
    ClockState state;
    final Chime chime = new Chime();
    /** The quarter chimes, on a bell of their own so the timer's alarm can cut them short. */
@@ -135,6 +137,15 @@ public class Main extends JFrame {
    }
 
    public static void main(String[] args) {
-      SwingUtilities.invokeLater(() -> new Main(true));
+      // The browser build passes its page's address (<body data-args-page>), with ?call= when a friend sent a time.
+      String page = args.length > 0 && args[0].startsWith("http") ? args[0] : null;
+      SwingUtilities.invokeLater(() -> {
+         Main clock = new Main(true);
+         clock.page = page;
+         Call call = Call.from(page);
+         if (call != null) {
+            clock.clockPanel.openCall(call);
+         }
+      });
    }
 }

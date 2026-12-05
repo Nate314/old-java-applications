@@ -38,6 +38,36 @@ public class ReaderCheck {
       for (String famous : Passage.FAMOUS) {
          check(Passage.parse(famous, -1) != null, "well known place " + famous);
       }
+      // Go to's keypad: every key of "1cor13:4" stays lit on the way; letters go dark once a number follows the name,
+      // and a letter no book has after the ones typed is dark.
+      String keys = String.join("", Passage.KEYS);
+      String way = "1cor13:4";
+      for (int i = 0; i < way.length(); i++) {
+         check(keys.indexOf(way.charAt(i)) >= 0 && Passage.leads(way.substring(0, i), way.charAt(i), 41), "keypad lights " + way.substring(0, i + 1));
+      }
+      check(Passage.parse(way, 41).name().equals("1 Corinthians 13:4"), "keypad: typed on the keypad");
+      check(!Passage.leads("john 3", 'a', 41) && Passage.leads("john 3", ':', 41) && Passage.leads("jo", 'h', -1), "keypad: letters only in the name");
+      check(!Passage.leads("jn", 'q', 41) && !Passage.leads("", ':', -1) && Passage.leads("", '5', 41), "keypad: dark keys");
+      check(keys.chars().allMatch(c -> c == '<' || c == '>' || c == ':' || Character.isLetterOrDigit(c)), "keypad: keys Go to takes");
+      // SEND: a verse's link reads back as the same verse in every book, from a page with its own query or as an app.
+      String site = "https://example.org/BibleDownloader/index.html";
+      for (int b = 0; b < Books.IDS.length; b++) {
+         Passage v = new Passage(b, Books.CHAPTERS[b], 3);
+         String sent = v.message("Words.", "web", site + "?embed&full#x");
+         String link = sent.substring(sent.indexOf("https://"));
+         Passage back = Passage.fromLink(link);
+         check(back != null && back.name().equals(v.name()) && link.startsWith(site + "?verse="), "send: link to " + v.name() + " is " + link);
+         check(Passage.fromLink(site + "?embed&full&" + link.substring(link.indexOf("verse="))) != null, "send: in an app's address " + v.name());
+      }
+      check(Passage.fromLink(site + "?verse=1Corinthians.13.4#top").name().equals("1 Corinthians 13:4")
+            && Passage.fromLink(site + "?verse=jn.3.16").name().equals("John 3:16"), "send: a typed link");
+      check(new Passage(Books.find("JHN"), 3, 16).message("For God so loved the world.", "kjv", site).equals(
+            "“For God so loved the world.” John 3:16 (KJV). Read it in an open Bible: " + site + "?verse=John.3.16"), "send: the words copied");
+      for (String bad : new String[]{"?verse=John.3", "?verse=Nobook.3.16", "?verse=John.3.0", "?verse=John.0.1", "?verse=John.22.1",
+            "?verse=John.x.1", "?verse=John.3.16.1", "?verses=John.3.16", "?verse=", "?verse=John.3.16x", ""}) {
+         check(Passage.fromLink(site + bad) == null, "send: damaged link " + bad);
+      }
+      check(Passage.fromLink(null) == null, "send: no address");
       check(BibleApi.url("kjv", Books.find("JHN"), 3).equals("https://bible-api.com/data/kjv/JHN/3"), "chapter address");
 
       // The parser reads the verse and text fields, with escapes, and folds whitespace.
@@ -79,6 +109,22 @@ public class ReaderCheck {
          }
       }
       check(words == 400 + 2 + 2, "every word placed once: " + words);
+      // Read on: the band's lines are every line with words, in order down each page and page by page, title passed over.
+      int readWords = 0;
+      for (int p = 0; p < pages.size(); p += 2) {
+         int[][] rows = Layout.readingLines(pages, p, 2);
+         for (int i = 0; i < rows.length; i++) {
+            readWords += rows[i][2];
+            check(rows[i][2] > 0 && rows[i][1] >= 0 && rows[i][1] < 14, "read on: a line with words");
+            check(i == 0 || rows[i][0] > rows[i - 1][0] || rows[i][0] == rows[i - 1][0] && rows[i][1] > rows[i - 1][1], "read on: lines in order");
+         }
+         check(rows.length > 0 && rows[0][0] == 0 && rows[rows.length - 1][0] == Math.min(1, pages.size() - 1 - p), "read on: both open pages");
+      }
+      check(readWords == words, "read on: every word read once: " + readWords);
+      check(Layout.readingLines(pages, 0, 1)[0][1] == Layout.TITLE_LINES, "read on starts under the book's title");
+      check(Layout.readingLines(pages, pages.size() - 1, 2)[0][0] == 0, "read on: a last page with nothing beside it");
+      check(ReaderPanel.lineMillis(12, 180) == 4000 && ReaderPanel.lineMillis(12, 400) == 1800 && ReaderPanel.lineMillis(1, 180) == ReaderPanel.LINE_MIN_MS,
+         "read on: a line's time at a pace");
       for (Layout.Page page : pages) {
          for (int i = 0; i < page.runs.size(); i++) {
             check(page.runs.get(i).kind != Layout.VERSE_NUMBER || page.runs.get(i + 1).line == page.runs.get(i).line,
@@ -249,6 +295,7 @@ public class ReaderCheck {
       shelf.size = 2;
       shelf.compare = "asv";
       shelf.night = true;
+      shelf.pace = 240;
       shelf.markRead(Books.find("PSA"), 23);
       shelf.markRead(Books.find("REV"), 22);
       check(shelf.toggleMark(Books.find("JHN"), 3, 16), "highlight on");
@@ -258,15 +305,78 @@ public class ReaderCheck {
       check(again.translation.equals("kjv") && again.book == Books.find("PSA") && again.chapter == 23 && again.verse == 4 && again.size == 2, "place kept");
       check(again.compare.equals("asv") && Shelf.load(new File(file.getPath() + ".missing")).compare.isEmpty(), "side by side kept");
       check(again.night && !Shelf.load(new File(file.getPath() + ".missing")).night, "night pages kept, day by default");
+      check(again.pace == 240 && Shelf.load(new File(file.getPath() + ".missing")).pace == 180, "read on's pace kept, 180 by default");
       check(again.readCount() == 2 && again.isRead(Books.find("REV"), 22) && again.readCount(Books.find("PSA")) == 1, "read chapters kept");
       check(again.isMarked(Books.find("JHN"), 3, 16) && again.markCount() == 2, "highlights kept");
       int[] next = again.nextMark(Books.find("JHN"), 3, 16);
       check(next[0] == Books.find("GEN"), "next highlight wraps to Genesis");
       check(!again.toggleMark(Books.find("JHN"), 3, 16) && again.markCount() == 1, "highlight off");
-      java.nio.file.Files.write(file.toPath(), "junk\nat=ZZZ.9.9\nsize=x\nread=LUK.99,JHN.1\nmarks=bad\n".getBytes("UTF-8"));
+      java.nio.file.Files.write(file.toPath(), "junk\nat=ZZZ.9.9\nsize=x\npace=9999\nread=LUK.99,JHN.1\nmarks=bad\n".getBytes("UTF-8"));
       Shelf damaged = Shelf.load(file);
-      check(damaged.book == Books.find("LUK") && damaged.isRead(Books.find("JHN"), 1) && damaged.readCount() == 1 && damaged.markCount() == 0,
+      check(damaged.book == Books.find("LUK") && damaged.isRead(Books.find("JHN"), 1) && damaged.readCount() == 1 && damaged.markCount() == 0
+         && damaged.pace == Shelf.MAX_PACE,
          "damaged lines skipped");
+
+      // Three ribbons: each keeps its own place, the open one the reading place, across a reload.
+      Shelf ribbons = Shelf.load(new File(file.getPath() + ".missing"));
+      check(ribbons.ribbon == 0 && ribbons.ribbonPlace(1)[0] == Books.find("PSA") && ribbons.ribbonPlace(2)[0] == Books.find("GEN"),
+         "ribbons start at the reading place, Psalms 1 and Genesis 1");
+      ribbons.book = Books.find("JHN");
+      ribbons.chapter = 3;
+      ribbons.verse = 16;
+      ribbons.takeRibbon(1);
+      check(ribbons.ribbon == 1 && ribbons.book == Books.find("PSA") && ribbons.chapter == 1 && ribbons.verse == 1, "taking the gold ribbon opens Psalms 1");
+      ribbons.chapter = 23;
+      ribbons.verse = 4;
+      check(java.util.Arrays.equals(ribbons.ribbonPlace(0), new int[]{Books.find("JHN"), 3, 16})
+         && java.util.Arrays.equals(ribbons.ribbonPlace(1), new int[]{Books.find("PSA"), 23, 4}), "the red ribbon keeps John 3:16, the gold one follows the reading");
+      ribbons = Shelf.load(file);
+      ribbons.book = Books.find("PSA");
+      ribbons.chapter = 23;
+      ribbons.verse = 4;
+      ribbons.takeRibbon(2);
+      ribbons.chapter = 3;
+      ribbons.verse = 5;
+      ribbons.save();
+      Shelf ribbonsAgain = Shelf.load(file);
+      check(ribbonsAgain.ribbon == 2 && ribbonsAgain.book == Books.find("GEN") && ribbonsAgain.chapter == 3 && ribbonsAgain.verse == 5
+         && java.util.Arrays.equals(ribbonsAgain.ribbonPlace(1), new int[]{Books.find("PSA"), 1, 1}), "ribbons kept across a reload");
+      ribbonsAgain.takeRibbon(0);
+      check(ribbonsAgain.book == Books.find("PSA") && ribbonsAgain.chapter == 23 && ribbonsAgain.verse == 4
+         && java.util.Arrays.equals(ribbonsAgain.ribbonPlace(2), new int[]{Books.find("GEN"), 3, 5}), "the ribbon left keeps its place");
+      java.nio.file.Files.write(file.toPath(), "ribbon=9\nribbons=ZZZ.1.1,REV.99.2\n".getBytes("UTF-8"));
+      Shelf badRibbons = Shelf.load(file);
+      check(badRibbons.ribbon == 2 && badRibbons.ribbonPlace(0)[0] == Books.find("LUK") && badRibbons.ribbonPlace(1)[1] == 22,
+         "damaged ribbons: a book that is no book skipped, a chapter past the last kept to it");
+
+      // The pen: a stroke kept by the word it began at, following that word to another place and text size.
+      int luke = Books.find("LUK");
+      Ink.Stroke stroke = Ink.Stroke.drawn(luke, 1, 46, 3, 1, Ink.WORD, 100, 200, 20, new int[]{90, 210, 120, 190, 150, 230});
+      check(java.util.Arrays.equals(stroke.at(100, 200, 20), new int[]{90, 210, 120, 190, 150, 230}), "a stroke drawn where its anchor is comes back to the same points");
+      check(java.util.Arrays.equals(stroke.at(300, 50, 40), new int[]{280, 70, 340, 30, 400, 110}), "a stroke follows its anchor and scales with the line height");
+      List<int[]> anchors = java.util.Arrays.asList(new int[]{46, 0, 100, 200}, new int[]{46, 1, 160, 200}, new int[]{47, 0, 100, 220});
+      check(Ink.nearest(anchors, 40, 228, 20)[0] == 47 && Ink.nearest(anchors, 170, 205, 20)[1] == 1 && Ink.nearest(new java.util.ArrayList<>(), 1, 1, 20) == null,
+         "a stroke in the margin belongs to the word on its line");
+      // Its side: a note begun in the right margin keeps to the right of the text when the text grows (round 100: it
+      // was measured from the left edge, so at A+ it landed on the facing page), a mark over a word stays on the word.
+      int[] inkSmall = {46, 3, 150, 200, 100, 400}, inkBig = {46, 3, 260, 50, 100, 400};
+      check(Ink.Stroke.sideOf(90, 100, 400) == Ink.LEFT && Ink.Stroke.sideOf(420, 100, 400) == Ink.RIGHT && Ink.Stroke.sideOf(200, 100, 400) == Ink.WORD,
+         "a stroke's side is the margin or the words it began in");
+      Ink.Stroke margin = Ink.Stroke.drawn(luke, 1, 46, 3, 0, Ink.RIGHT, Ink.from(Ink.RIGHT, inkSmall), 200, 20, new int[]{410, 205, 430, 215});
+      Ink.Stroke mark = Ink.Stroke.drawn(luke, 1, 46, 3, 2, Ink.WORD, Ink.from(Ink.WORD, inkSmall), 200, 20, new int[]{150, 210, 170, 210});
+      check(margin.at(Ink.from(margin.side, inkBig), 50, 30)[0] > 400 && margin.at(Ink.from(margin.side, inkBig), 50, 30)[2] < 450
+         && mark.at(Ink.from(mark.side, inkBig), 50, 30)[0] == 260, "at a larger text size a margin note stays in its margin and a mark on its word");
+      file.delete();
+      Shelf inked = Shelf.load(file);
+      inked.ink.add(stroke);
+      inked.ink.add(Ink.Stroke.drawn(Books.find("JHN"), 3, 16, 0, 2, Ink.RIGHT, 0, 0, 20, new int[]{0, 0, 40, 0}));
+      inked.save();
+      Shelf inkedAgain = Shelf.load(file);
+      check(inkedAgain.ink.size() == 2 && inkedAgain.ink.get(0).line().equals(stroke.line()) && inkedAgain.ink.get(1).pen == 2 && inkedAgain.ink.get(1).side == Ink.RIGHT
+         && Ink.of(inkedAgain.ink, luke, 1).size() == 1, "strokes kept across a reload, in the order drawn");
+      java.nio.file.Files.write(file.toPath(), ("ink.LUK.1.46=0,1:1 2 3 4\nink.ZZZ.1.1=0,0:1 2 3 4\nink.LUK.99.1=0,0:1 2 3 4\n"
+         + "ink.LUK.1.2=0,7:1 2 3 4\nink.LUK.1.2=0,0:1 2 3\nink.LUK.1.2=0,0:1 2\nink.LUK.1.2=x,0:1 2 3 4\n").getBytes("UTF-8"));
+      check(Shelf.load(file).ink.size() == 1, "damaged strokes skipped: no book, no chapter, no pen, odd or too few points, no word");
       file.delete();
 
       // Reading plans: every chapter falls on exactly one day, in order, and the days cover the plan.

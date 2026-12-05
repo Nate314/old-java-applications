@@ -88,6 +88,25 @@ public class Tank
         tripleShots = ricochetTicks = turboTicks = 0;
     }
 
+    /** A still copy of the tank as it looks now, for the replay (it paints the same; its controls are never read). */
+    Tank copy()
+    {
+        Tank t = new Tank(name, tankColor, controls, startX, startY, startRotation);
+        t.tankX = tankX;
+        t.tankY = tankY;
+        t.tankRotation = tankRotation;
+        t.health = health;
+        t.reload = reload;
+        t.flash = flash;
+        t.leftTrack = leftTrack;
+        t.rightTrack = rightTrack;
+        t.shield = shield;
+        t.tripleShots = tripleShots;
+        t.ricochetTicks = ricochetTicks;
+        t.turboTicks = turboTicks;
+        return t;
+    }
+
     /** Takes a supply crate's power. */
     public void give(Supply.Power power)
     {
@@ -176,8 +195,14 @@ public class Tank
      */
     public Sight sight(int width, int height, Arena arena, Tank other, Supply supply)
     {
+        return sight(width, height, arena, other, supply, 0);
+    }
+
+    /** The aiming line of a shell fired {@code angle} degrees off the barrel, as if the tank had turned that far. */
+    public Sight sight(int width, int height, Arena arena, Tank other, Supply supply, int angle)
+    {
         Sight sight = new Sight();
-        Shell shell = shell(0);
+        Shell shell = shell(angle);
         sight.points.add(new double[] { shell.x(), shell.y() });
         // 160 ticks is 1600 px, more than three bounces across the field.
         for (int tick = 0; tick < 160; tick++)
@@ -276,6 +301,22 @@ public class Tank
         // A Triple shot's fan does one hit at most: the other shells of a volley that already hit burst harmlessly.
         if (shell.volley() != null && shell.volley() == lastVolley) return false;
         lastVolley = shell.volley();
+        if (!shelled()) return false;
+        double oldX = tankX;
+        double oldY = tankY;
+        tankX += shell.dx() * KNOCKBACK;
+        tankY += shell.dy() * KNOCKBACK;
+        clamp(width, height);
+        keepOffWalls(arena, oldX, oldY);
+        return true;
+    }
+
+    /**
+     * One hit with no shell to knock the tank back (a shell of the barrage): a shield stops it instead and is used up.
+     * Returns whether the tank was damaged.
+     */
+    public boolean shelled()
+    {
         if (shield)
         {
             shield = false;
@@ -283,12 +324,6 @@ public class Tank
         }
         health = Math.max(0, health - 1);
         flash = FLASH_TICKS;
-        double oldX = tankX;
-        double oldY = tankY;
-        tankX += shell.dx() * KNOCKBACK;
-        tankY += shell.dy() * KNOCKBACK;
-        clamp(width, height);
-        keepOffWalls(arena, oldX, oldY);
         return true;
     }
 

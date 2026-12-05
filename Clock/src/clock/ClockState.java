@@ -67,7 +67,7 @@ final class ClockState {
       int[] focus = {0, Focus.FOCUS, 0};
       long focusEnd = 0;
       long focusLeft = -1;
-      int[] alarm = {-1, 0};
+      int[] alarm = {-1, 0, Alarm.EVERY_DAY};
       long snoozeUntil = 0;
       try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(file), "utf-8"))) {
          for (String line; (line = reader.readLine()) != null;) {
@@ -93,6 +93,8 @@ final class ClockState {
                   alarm[0] = Integer.parseInt(value);
                } else if (key.equals("alarmOn")) {
                   alarm[1] = value.equals("on") ? 1 : 0;
+               } else if (key.equals("alarmDays")) {
+                  alarm[2] = Integer.parseInt(value);
                } else if (key.equals("alarmSnooze")) {
                   snoozeUntil = Long.parseLong(value);
                } else if (key.equals("timer")) {
@@ -147,7 +149,7 @@ final class ClockState {
       this.countdown.restore(length, endsAt, left < 0 ? length : left, finishedAt);
       this.stopwatch.restore(watchStart, watchBanked, laps);
       this.focus.restore(focus[0], focus[1], focus[2], focusEnd, focusLeft);
-      this.alarm.restore(alarm[0], alarm[1] == 1, snoozeUntil);
+      this.alarm.restore(alarm[0], alarm[1] == 1, snoozeUntil, alarm[2]);
    }
 
    void save() {
@@ -167,6 +169,7 @@ final class ClockState {
       text.append("chimes=").append(this.chimes ? "on" : "off").append('\n');
       text.append("alarm=").append(this.alarm.minute()).append('\n');
       text.append("alarmOn=").append(this.alarm.isOn() ? "on" : "off").append('\n');
+      text.append("alarmDays=").append(this.alarm.days()).append('\n');
       if (this.alarm.snoozeUntil() > 0) {
          text.append("alarmSnooze=").append(this.alarm.snoozeUntil()).append('\n');
       }

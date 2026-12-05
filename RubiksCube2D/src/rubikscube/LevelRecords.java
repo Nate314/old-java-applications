@@ -16,7 +16,7 @@ import java.util.Set;
  * The best stars and fewest moves on each solved level and the level played last, kept in a small text file of
  * {@code name=value} lines: {@code level=4}, then one line such as {@code 3=3,3} (stars, moves) per solved level, and
  * {@code view=net} when the flat net was picked over the 3D cube, {@code mirrors=off} when the 3D cube's mirrors
- * were turned off, and {@code patterns=spots,checkerboard} for the
+ * were turned off, {@code shapes=on} while Shapes marks the colors, and {@code patterns=spots,checkerboard} for the
  * patterns made by hand, and {@code times=12340,9870} for the speed timer's latest solves in milliseconds, oldest first.
  */
 public final class LevelRecords {
@@ -29,6 +29,7 @@ public final class LevelRecords {
    private int lastLevel = 1;
    private boolean netView = false;
    private boolean mirrorsOff = false;
+   private boolean shapes = false;
    private final Set<String> patterns = new LinkedHashSet<>();
    private final List<Long> times = new ArrayList<>();
 
@@ -63,6 +64,10 @@ public final class LevelRecords {
          }
          if (name.equals("mirrors")) {
             this.mirrorsOff = value.equals("off");
+            return;
+         }
+         if (name.equals("shapes")) {
+            this.shapes = value.equals("on");
             return;
          }
          if (name.equals("patterns")) {
@@ -165,6 +170,18 @@ public final class LevelRecords {
       }
    }
 
+   /** True once Shapes (a mark on each color's squares) was turned on (L). */
+   public boolean shapes() {
+      return this.shapes;
+   }
+
+   public void setShapes(boolean on) {
+      if (this.shapes != on) {
+         this.shapes = on;
+         this.save();
+      }
+   }
+
    /** The keys of the patterns made by hand (see {@link Patterns}). */
    public Set<String> patternsMade() {
       return Collections.unmodifiableSet(this.patterns);
@@ -225,6 +242,9 @@ public final class LevelRecords {
          }
          if (this.mirrorsOff) {
             writer.write("mirrors=off\n");
+         }
+         if (this.shapes) {
+            writer.write("shapes=on\n");
          }
          if (!this.patterns.isEmpty()) {
             writer.write("patterns=" + String.join(",", this.patterns) + "\n");

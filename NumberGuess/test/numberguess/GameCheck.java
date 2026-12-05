@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.Writer;
+import java.util.List;
 import java.util.Random;
 
 /** Self-check for the ranges, games, You pick, the Magic cards and saved records. Run with java -ea. */
@@ -266,6 +267,13 @@ public class GameCheck {
 		}
 		back = Records.load(file);
 		check(back.duels(Duel.Result.LOST) == 0 && back.best(Level.TEN) == 3, "a bad duel line is skipped");
+		check(!back.isTried("code"), "no game tried yet");
+		back.tried("code");
+		back.tried("liar");
+		back.tried("code");
+		Records tried = Records.load(file);
+		check(tried.isTried("code") && tried.isTried("liar") && !tried.isTried("duel") && tried.best(Level.TEN) == 3,
+				"the games tried are saved beside the ranges");
 
 		// Challenge: a won game survives its code, in every range, and the code does not show the number.
 		Random seeded = new Random(9);
@@ -294,9 +302,216 @@ public class GameCheck {
 				&& Challenge.decode("2") == null && Challenge.decode("2-") == null, "bad codes");
 		check(Challenge.codeIn("https://x.io/apps/NumberGuess.html?challenge=2AB-c&shared=3").equals("2ab-c") && Challenge.codeIn(" 2ab ").equals("2ab"), "code in a link");
 		check("https://x.io/a.html".equals(Challenge.pageOf("https://x.io/a.html?challenge=2a#t")) && Challenge.pageOf("2ab") == null, "page of a link");
-		check(Challenge.message(null, game).equals(code) && Challenge.message("https://x.io/a.html", game).equals("https://x.io/a.html?challenge=" + code), "message");
+		check(Challenge.message(null, code).equals(code) && Challenge.message("https://x.io/a.html", code).equals("https://x.io/a.html?challenge=" + code), "message");
+		// A cracked Codes code survives its challenge code too, and the code does not show the secret.
+		for (int i = 0; i < 300; i++) {
+			Codebreak cracked = new Codebreak(Codebreak.ALL.get(i * 10));
+			while (!cracked.isOver()) {
+				cracked.guess(cracked.fitting().get(seeded.nextInt(cracked.fitting().size())));
+			}
+			String sent = Challenge.encode(cracked);
+			Challenge got = Challenge.decode(sent);
+			check(got != null && got.isCode() && got.level() == null && got.guesses().equals(cracked.guesses()) && got.number() == cracked.code()
+					&& sent.startsWith("5") && !sent.contains(Long.toString(cracked.code(), 36)), "codes challenge round trip " + sent);
+		}
+		Codebreak twice = new Codebreak(1234);
+		twice.guess(5678);
+		twice.guess(1234);
+		String twiceCode = Challenge.encode(twice);
+		check(Challenge.decode(twiceCode).guesses().equals(twice.guesses()) && Challenge.decode(twiceCode + "-0") == null,
+				"a codes challenge ends on the code, with nothing after it");
+		check(Challenge.decode("6ab") == null, "no game after Codes");
 
 		checkWarmth();
+		checkCodes();
+		checkLiar();
+	}
+
+	/** Liar: the lie lands on its answer, a number goes only when it breaks two, and the best guess always finds it within par. */
+	private static void checkLiar() {
+		Liar liar = new Liar(30, 1);
+		check(liar.guess(0) == Liar.Read.OUT_OF_RANGE && liar.guess(101) == Liar.Read.OUT_OF_RANGE, "liar out of range");
+		check(liar.guess(50) == Liar.Read.LOWER && liar.left()[0] == 49 && liar.left()[1] == 50 && liar.strikes() == 2 * 49 + 50, "liar first answer true, one-lie numbers kept");
+		check(liar.split(20)[0] == 19 + 29 && liar.split(20)[1] == 29 + 50 + 19, "liar split counts what each answer keeps");
+		check(liar.guess(20) == Liar.Read.LOWER && liar.isSure(10) && !liar.isSure(30) && liar.isPossible(30) && !liar.isPossible(60), "liar second answer lies");
+		check(liar.guess(20) == Liar.Read.RULED_OUT && liar.guess(60) == Liar.Read.RULED_OUT, "a guessed or twice-broken number is not counted");
+		check(liar.guess(30) == Liar.Read.FOUND && liar.isOver() && liar.lie() == 1 && liar.guesses().size() == 3, "liar found, lie named");
+		liar = new Liar(30, 2);
+		check(liar.guess(30) == Liar.Read.FOUND && liar.lie() == -1, "found before the lie");
+		int most = 0;
+		for (int number = 1; number <= Liar.MAX; number++) {
+			for (int lieAt = 0; lieAt <= Liar.LIE_BY; lieAt++) { // LIE_BY itself: never lies in time
+				liar = new Liar(number, lieAt);
+				while (!liar.isOver()) {
+					int guess = liar.bestGuess();
+					check(liar.isPossible(number) && liar.guess(guess) != Liar.Read.RULED_OUT, "liar keeps the number " + number);
+				}
+				check(liar.isFound(), "liar best guess finds " + number + " lie at " + lieAt);
+				most = Math.max(most, liar.guesses().size());
+				for (int i = 0; i < liar.guesses().size(); i++) {
+					check(liar.coach(i) == Codebreak.Coach.SHARP, "liar best guess reads sharp");
+				}
+			}
+		}
+		check(most == Liar.PAR, "liar par is what the best guess needs at most: " + most);
+		// The coach over random games: no guess leaves more than it risked, each read follows, and my plan finds the same number from the same first guess.
+		Random random = new Random(655);
+		for (int game = 0; game < 300; game++) {
+			liar = new Liar(random);
+			while (!liar.isOver()) {
+				liar.guess(random.nextInt(Liar.MAX) + 1);
+			}
+			List<Integer> path = liar.path();
+			check(path.size() == liar.guesses().size() + 1 && path.get(0) == 2 * Liar.MAX && (path.get(path.size() - 1) == 0) == liar.isFound(), "liar path");
+			for (int i = 0; i < liar.guesses().size(); i++) {
+				int best = liar.bestBefore(i)[1], left = path.get(i + 1);
+				Codebreak.Coach read = liar.coach(i);
+				check(left <= liar.risked(i), "liar guess leaves no more than it risked");
+				check(read == (liar.risked(i) <= best ? Codebreak.Coach.SHARP : left <= best ? Codebreak.Coach.LUCKY : Codebreak.Coach.COSTLY), "liar read");
+			}
+			Liar plan = liar.bestPlay();
+			check(plan.isFound() && plan.number() == liar.number() && plan.guesses().get(0).equals(liar.guesses().get(0)), "liar plan finds it from the same first guess");
+		}
+		Liar atOnce = new Liar(42, 0);
+		atOnce.guess(42);
+		check(LiarView.planLine(atOnce.bestPlay()).equals("Your first guess was it, nothing to plan."), "liar plan line when the first guess is the number");
+		Liar later = new Liar(30, 1);
+		later.guess(50);
+		check(LiarView.planLine(later.bestPlay()).startsWith("My plan from 50: "), "liar plan line lists the plan's guesses");
+	}
+
+	/** Codes' coach: the quick answer agrees with counting by hand, the best guess is the best, reads and the best play. */
+	private static void checkCoach() {
+		Random random = new Random(9);
+		for (int k = 0; k < 20000; k++) {
+			int a = Codebreak.ALL.get(random.nextInt(Codebreak.ALL.size())), b = Codebreak.ALL.get(random.nextInt(Codebreak.ALL.size()));
+			int right = 0, common = 0;
+			for (int i = 0; i < 4; i++) {
+				right += Codebreak.digit(a, i) == Codebreak.digit(b, i) ? 1 : 0;
+				for (int j = 0; j < 4; j++) {
+					common += Codebreak.digit(a, i) == Codebreak.digit(b, j) ? 1 : 0;
+				}
+			}
+			check(Codebreak.answer(a, b) == right * 10 + common - right, "quick answer " + a + " " + b);
+		}
+		// After 1234 answers 1 right, 2 in the wrong place, no guess risks fewer than the best one, and it could be the code if one of those does as well.
+		Codebreak code = new Codebreak(4271);
+		code.guess(1234);
+		java.util.List<Integer> before = code.fitting();
+		int[] best = Codebreak.best(before);
+		boolean fitterAsGood = false;
+		for (int guess : Codebreak.ALL) {
+			int worst = Codebreak.worst(guess, before, Integer.MAX_VALUE);
+			check(worst >= best[1], "best guess is best");
+			fitterAsGood |= worst == best[1] && before.contains(guess);
+		}
+		check(Codebreak.worst(best[0], before, Integer.MAX_VALUE) == best[1] && before.contains(best[0]) == fitterAsGood, "best guess " + best[0]);
+		check(code.coach(0) == Codebreak.Coach.SHARP, "any first guess is sharp");
+		code.guess(best[0]);
+		check(code.coach(1) == Codebreak.Coach.SHARP, "the best guess is sharp");
+		// 1235 after 1234 adds next to nothing: costly unless the answer happens to rule out as many.
+		Codebreak slow = new Codebreak(4271);
+		slow.guess(1234);
+		slow.guess(1235);
+		int risked = Codebreak.worst(1235, slow.before(1), Integer.MAX_VALUE), left = slow.left();
+		check(risked > slow.bestBefore(1)[1] && slow.coach(1) == (left <= slow.bestBefore(1)[1] ? Codebreak.Coach.LUCKY : Codebreak.Coach.COSTLY), "reads");
+		// With one code left, any other guess is costly: guessing that one cracks it.
+		Codebreak last = new Codebreak(4271);
+		while (last.left() > 1) {
+			last.guess(last.fitting().get(last.fitting().get(0) == 4271 ? 1 : 0));
+		}
+		int other = Codebreak.ALL.stream().filter(c -> c != 4271 && !last.guesses().contains(c)).findFirst().get();
+		check(last.guess(other) == Codebreak.Read.SCORED, "another guess");
+		check(last.coach(last.guesses().size() - 1) == Codebreak.Coach.COSTLY && last.bestBefore(last.guesses().size() - 1)[0] == 4271, "a wasted last guess is costly");
+		java.util.List<Integer> path = code.path();
+		check(path.get(0) == 3024 && path.size() == 3 && path.get(2) == code.left(), "path while playing");
+		// The best guesses crack a spread of codes (every 24th, to keep the check quick) within 7, the most any code needs (tried once for all 3,024).
+		int most = 0;
+		for (int i = 0; i < Codebreak.ALL.size(); i += 24) {
+			Codebreak play = new Codebreak(Codebreak.ALL.get(i)).bestPlay();
+			java.util.List<Integer> played = play.path();
+			check(play.isFound() && played.get(played.size() - 1) == 0, "best play cracks " + Codebreak.ALL.get(i));
+			for (int g = 0; g < play.guesses().size(); g++) {
+				check(play.coach(g) == Codebreak.Coach.SHARP, "best play is sharp");
+			}
+			most = Math.max(most, play.guesses().size());
+		}
+		check(most <= 7, "best play needs at most 7, not " + most);
+		// I crack yours: honest answers to the computer's guesses, from a random first guess, crack a spread of codes within 7.
+		random = new Random(7);
+		most = 0;
+		for (int i = 5; i < Codebreak.ALL.size(); i += 24) {
+			int secret = Codebreak.ALL.get(i);
+			Codebreak yours = Codebreak.yours(random);
+			check(yours.isYours() && yours.ask() > 0 && !yours.isOver(), "yours starts asking");
+			while (!yours.isOver()) {
+				yours.answerAsked(Codebreak.answer(secret, yours.ask()));
+				check(yours.fits(secret), "yours keeps " + secret);
+			}
+			check(yours.isFound() && yours.ask() == 0 && yours.guesses().get(yours.guesses().size() - 1) == secret, "yours cracks " + secret);
+			most = Math.max(most, yours.guesses().size());
+		}
+		check(most <= 7, "yours needs at most 7, not " + most);
+		// A miscounted answer is caught: say none of the first guess's digits are in the code, then answer honestly for that guess.
+		Codebreak lied = Codebreak.yours(random);
+		int first = lied.ask();
+		lied.answerAsked(0);
+		while (!lied.isOver()) {
+			lied.answerAsked(Codebreak.answer(first, lied.ask()));
+		}
+		check(lied.isCaught() && !lied.isFound() && lied.ask() == 0, "a wrong count is caught");
+		check(CodebreakView.answerOf("12") == 12 && CodebreakView.answerOf("02") == 2 && CodebreakView.answerOf("00") == 0 && CodebreakView.answerOf("40") == 40
+				&& CodebreakView.answerOf("31") < 0 && CodebreakView.answerOf("23") < 0 && CodebreakView.answerOf("2") < 0 && CodebreakView.answerOf("15") < 0
+				&& CodebreakView.answerOf("123") < 0, "typed answers");
+		Codebreak noted = Codebreak.yours(random);
+		check(CodebreakView.answerNote(noted, "") == null
+				&& CodebreakView.answerNote(noted, "1").startsWith("1 in the right place") && CodebreakView.answerNote(noted, "40").equals("Enter says I cracked it")
+				&& CodebreakView.answerNote(noted, "12").startsWith("Enter answers 1 right, 2 in the wrong place: "), "answer notes");
+		check(CodebreakView.summary(slow, 5).equals("Best guesses crack 4271 in 5."), "summary");
+	}
+
+	/** Codes: the answers count right and wrong places, bad guesses are not counted, the code always fits, and it fits the boards. */
+	private static void checkCodes() {
+		check(Codebreak.ALL.size() == 3024 && Codebreak.valid(1234) && Codebreak.valid(9876) && !Codebreak.valid(1123) && !Codebreak.valid(1230)
+				&& !Codebreak.valid(123) && !Codebreak.valid(12345), "codes are four different digits from 1 to 9");
+		check(Codebreak.answer(1234, 1234) == 40 && Codebreak.answer(1234, 1243) == 22 && Codebreak.answer(1234, 5678) == 0
+				&& Codebreak.answer(1234, 4321) == 4 && Codebreak.answer(1234, 1567) == 10 && Codebreak.answer(1234, 5167) == 1, "answers");
+		Codebreak code = new Codebreak(4271);
+		check(code.guess(4270) == Codebreak.Read.BAD && code.guess(4471) == Codebreak.Read.BAD && code.guesses().isEmpty(), "bad codes not counted");
+		check(code.guess(1234) == Codebreak.Read.SCORED && code.answers().get(0) == 12 && code.guess(1234) == Codebreak.Read.REPEAT
+				&& code.guesses().size() == 1 && code.left() < 3024 && code.fits(4271) && !code.fits(1234), "a guess narrows it");
+		check(code.canHold(0, 4) && code.canHold(0, 1) == code.fitting().stream().anyMatch(c -> Codebreak.digit(c, 0) == 1), "places");
+		check(code.guess(4271) == Codebreak.Read.FOUND && code.isOver() && code.left() == 1, "cracked");
+		// Random guesses always keep the code; guessing the first code that still fits cracks every one within the limit.
+		Random random = new Random(5);
+		int most = 0;
+		for (int secret : Codebreak.ALL) {
+			code = new Codebreak(secret);
+			while (!code.isOver()) {
+				code.guess(Codebreak.ALL.get(random.nextInt(Codebreak.ALL.size())));
+				check(code.fits(secret), "codes keep " + secret);
+			}
+			code = new Codebreak(secret);
+			while (!code.isOver()) {
+				code.guess(code.fitting().get(0));
+			}
+			check(code.isFound(), "guessing what fits cracks " + secret);
+			most = Math.max(most, code.guesses().size());
+		}
+		check(most == 8, "guessing the first code that fits needs at most 8, not " + most);
+		// The latest guesses show on every board: all ten on the wide one, at least four on the shortest phone.
+		java.awt.Rectangle[] areas = { new java.awt.Rectangle(20, 122, 600, 216), new java.awt.Rectangle(20, 122, 336, 306),
+				new java.awt.Rectangle(20, 122, 300, 200) };
+		int[] room = { Codebreak.LIMIT, Codebreak.LIMIT, 4 };
+		for (int i = 0; i < areas.length; i++) {
+			java.awt.Rectangle list = CodebreakView.list(areas[i]), grid = CodebreakView.grid(areas[i]);
+			boolean wide = areas[i].width >= 500;
+			check(grid.x + grid.width <= areas[i].x + areas[i].width && (wide ? grid.x + grid.width < list.x : grid.y + grid.height < list.y)
+					&& CodebreakView.capacity(list, wide ? list.width : list.width / 2) >= room[i], "codes fit " + areas[i].width + "x" + areas[i].height);
+		}
+		checkCoach();
+		check(CodebreakView.note(code, 0) == null && CodebreakView.note(code, 12).equals("Type 2 more digits") && CodebreakView.warns(code, 1203)
+				&& !CodebreakView.warns(code, 123) && CodebreakView.warns(code, 1123), "typed notes");
 	}
 
 	/** Hot and cold: warmer and colder split at the halfway point, the number always still fits, and par is right. */
@@ -317,10 +532,33 @@ public class GameCheck {
 			for (int round = 0; round < 40; round++) {
 				warm = new Warmth(number);
 				while (!warm.isOver()) {
-					warm.guess(random.nextInt(Warmth.MAX) + 1);
+					int guess = random.nextInt(Warmth.MAX) + 1;
+					// The preview of a guess's split leaves exactly what its answer then leaves.
+					int[] split = warm.previous() == null || warm.previous() == guess ? null : warm.split(guess);
+					Warmth.Read read = warm.guess(guess);
+					int part = read == Warmth.Read.WARMER ? 0 : read == Warmth.Read.COLDER ? 1 : read == Warmth.Read.SAME ? 2 : -1;
+					check(part < 0 || split[part] == warm.left(), "hot and cold split of " + guess + " after " + warm.guesses());
 					check(warm.isPossible(number), "hot and cold keeps " + number + " after " + warm.guesses());
+					// The coach: no guess risks fewer than the safest, none leaves more than it risked, and the read follows.
+					int i = warm.guesses().size() - 1, risked = warm.risked(i), best = warm.bestBefore(i)[1], left = warm.path().get(i + 1);
+					Codebreak.Coach coach = warm.coach(i);
+					check(risked >= best && left <= risked, "hot and cold risk of " + warm.guesses());
+					check(coach == (risked == best ? Codebreak.Coach.SHARP : left <= best ? Codebreak.Coach.LUCKY : Codebreak.Coach.COSTLY), "hot and cold coach");
+					check(i > 0 || coach == Codebreak.Coach.SHARP, "any first guess is sharp");
 				}
 				check(warm.isFound() == warm.guesses().contains(number), "found only by guessing it");
+			}
+		}
+		// The safest guess every time, from a spread of first guesses, finds every number within 10 and reads sharp throughout.
+		for (int first = 1; first <= Warmth.MAX; first += 9) {
+			for (int number = 1; number <= Warmth.MAX; number++) {
+				warm = new Warmth(number);
+				warm.guess(first);
+				Warmth safest = warm.bestPlay();
+				check(safest.isFound() && safest.guesses().size() <= 10 && safest.guesses().get(0) == first, "safest plan for " + number + " from " + first);
+				for (int i = 0; i < safest.guesses().size(); i++) {
+					check(safest.coach(i) == Codebreak.Coach.SHARP, "safest plan reads sharp");
+				}
 			}
 		}
 		check(Warmth.par(10) == 5 && Warmth.par(Warmth.MAX) == Warmth.PAR, "hot and cold par");

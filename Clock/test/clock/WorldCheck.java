@@ -167,6 +167,26 @@ public class WorldCheck {
       check(WorldMap.dark(WorldMap.altitude(tokyo.latitude, tokyo.longitude, winterNight)) == 0, "while Tokyo has its morning sun");
       check(WorldMap.dark(-6) == 0.5 && WorldMap.wrap(190) == -170 && WorldMap.wrap(-180) == -180, "dusk and longitudes");
 
+      // A call sent by link: the code round-trips, and a damaged one is turned away.
+      long callAt = Instant.parse("2026-12-09T21:00:00Z").toEpochMilli();
+      List<Zone> callCities = Arrays.asList(Zone.named("London"), Zone.named("Tokyo"));
+      String sentText = Call.message("https://example.org/Clock/index.html?embed&full#top", callAt, callCities, false);
+      // (Whether Tokyo's 6 am is "next day" depends on the computer's own zone.)
+      check(sentText.contains(" (London 9:00 pm, Tokyo 6:00 am") && sentText.contains("). See it in your own time: https://example.org/Clock/index.html?call="),
+            "the words and the link: " + sentText);
+      check(!Call.message(null, callAt, callCities, false).contains("http"), "the words alone on the desktop");
+      check(Call.code(callAt, -360, callCities).equals("htvn0.-360.16.48"), "the code the README shows");
+      Call sent = Call.from("https://example.org/Clock/?x=1&" + Call.PARAM + Call.code(callAt, -360, callCities) + "&y#z");
+      check(sent != null && sent.at == callAt && sent.friend.offset(callAt) == -360 && sent.cities.equals(callCities),
+            "a call round-trips");
+      check(sent.friend.time(callAt, false).equals("3:00 pm") && Double.isNaN(sent.friend.latitude), "the friend's time");
+      Call messy = Call.from("https://example.org/Clock/?call=" + Call.code(callAt, 60, callCities) + ".1.1.99.-3");
+      check(messy.cities.size() == 3 && messy.cities.get(2) == Zone.CITIES[1], "repeated and unknown cities dropped");
+      check(Call.from(null) == null && Call.from("https://example.org/Clock/") == null && Call.from("https://e.org/?call=zz") == null
+            && Call.from("https://e.org/?call=abc.9999") == null && Call.from("https://e.org/?call=abc.x") == null
+            && Call.from("https://e.org/?recall=abc.0") == null && Call.from("https://e.org/?call=zzzzzzzzzz.0") == null,
+            "damaged calls turned away");
+
       System.out.println("WorldCheck passed (" + compared + " instants compared)");
    }
 

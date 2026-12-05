@@ -114,6 +114,32 @@ public class ChordNamerCheck {
 		check(fits.get(0).keyName().equals("A minor") && fits.get(0).fits == 4, "Am Dm E7 Am is A minor: " + fits.get(0).keyName());
 		check(ChordNamer.fitKeys(new ArrayList<>(), 3).isEmpty(), "no chords, no keys");
 
+		// What comes next in the trail: the usual next chords in the best key, each moving little from the last chord.
+		List<List<Integer>> held = new ArrayList<>();
+		held.add(list(55, 59, 62));
+		List<List<Integer>> next = ChordFinder.nextChords(ChordNamer.fitKeys(readingsOf(held), 3), held);
+		check(namesOf(next).equals(Arrays.asList("C/G", "D/F#", "Em/G")), "after G in G major: IV, V, vi near G B D: " + namesOf(next));
+		for (List<Integer> chord : next) {
+			int moved = 0;
+			for (int k = 0; k < 3; k++) {
+				moved += Math.abs(chord.get(k) - held.get(0).get(k));
+			}
+			check(moved <= 4, "a next chord moves at most 4 half steps from G B D: " + chord);
+		}
+		held.add(next.get(1));
+		next = ChordFinder.nextChords(ChordNamer.fitKeys(readingsOf(held), 3), held);
+		check(namesOf(next).equals(Arrays.asList("G", "Em/G")), "after G D/F#: I, vi: " + namesOf(next));
+		held.clear();
+		held.add(list(57, 60, 64));
+		held.add(list(56, 59, 64));
+		next = ChordFinder.nextChords(ChordNamer.fitKeys(readingsOf(held), 3), held);
+		check(namesOf(next).equals(Arrays.asList("Am", "F/A")), "after Am E/G# in A minor: i, VI: " + namesOf(next));
+		held.clear();
+		held.add(list(60, 64, 67));
+		held.add(list(54, 58, 61));
+		check(ChordFinder.nextChords(ChordNamer.fitKeys(readingsOf(held), 3), held).isEmpty(), "C then F#: F# is not in C major, so none");
+		check(ChordFinder.nextChords(new ArrayList<>(), new ArrayList<>()).isEmpty(), "no trail, nothing next");
+
 		// Every key's songwriter position comes back.
 		for (int tonic = 0; tonic < 12; tonic++) {
 			check(Progression.tonicAt(ChordNamer.positionOf(tonic, false), false) == tonic
@@ -128,6 +154,22 @@ public class ChordNamerCheck {
 			list.add(note);
 		}
 		return list;
+	}
+
+	private static List<Reading> readingsOf(List<List<Integer>> chords) {
+		List<Reading> readings = new ArrayList<>();
+		for (List<Integer> chord : chords) {
+			readings.add(ChordNamer.name(chord).get(0));
+		}
+		return readings;
+	}
+
+	private static List<String> namesOf(List<List<Integer>> chords) {
+		List<String> names = new ArrayList<>();
+		for (List<Integer> chord : chords) {
+			names.add(ChordNamer.name(chord).get(0).name());
+		}
+		return names;
 	}
 
 	private static Reading first(int... notes) {

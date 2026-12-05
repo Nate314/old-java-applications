@@ -118,6 +118,135 @@ final class Screen {
       w.z = ++this.front;
    }
 
+   /**
+    * What it looks like, to tell whether two screens match: the open windows in stacking order, each with its place in
+    * the cascade and its snap, then the minimized or hidden ones (with the snap they come back to), and the menus. Whether an arrow missed is not seen.
+    */
+   String look() {
+      List<Window> order = new ArrayList<>(this.windows);
+      order.sort((a, b) -> a.min != b.min ? (a.min ? 1 : -1) : a.min ? a.slot - b.slot : a.z - b.z);
+      StringBuilder s = new StringBuilder();
+      for (Window w : order) {
+         s.append(w.slot).append(w.snap).append(this.hidden(w) ? "hid" : w.min ? "min" : "").append(' ');   // a snap comes back with it
+      }
+      return s.append(this.start).append(this.run).append(this.tasks).toString();
+   }
+
+   /** A copy to press on, this one left as it is (whether an arrow missed is not kept). */
+   private Screen copy() {
+      Screen c = new Screen();
+      for (Window w : this.windows) {
+         Window v = new Window(w.slot);
+         v.z = w.z;
+         v.snap = w.snap;
+         v.min = w.min;
+         c.windows.add(v);
+      }
+      for (Window w : this.peeked) {
+         c.peeked.add(c.windows.get(w.slot));   // a window's slot is its place in the list
+      }
+      c.start = this.start;
+      c.run = this.run;
+      c.tasks = this.tasks;
+      c.front = this.front;
+      return c;
+   }
+
+   /** Every press made from here on comes out the same for two screens with the same state: the look and Win+D's order. */
+   private String state() {
+      StringBuilder s = new StringBuilder(this.look()).append('|');
+      for (Window w : this.peeked) {
+         s.append(w.slot).append(' ');
+      }
+      return s.toString();
+   }
+
+   /** A search node: a screen, the press that made it from its parent, and how many presses from a clear desktop. */
+   private static final class Node {
+      final Screen screen;
+      final Node parent;
+      final Shortcut key;
+      final int depth;
+      final int bound;
+
+      Node(Screen screen, Node parent, Shortcut key, int depth, int windows) {
+         this.screen = screen;
+         this.parent = parent;
+         this.key = key;
+         this.depth = depth;
+         this.bound = depth + windows - screen.windows.size();   // each window still to open takes a Win+E
+      }
+   }
+
+   /**
+    * The fewest presses that leave a screen that looks the same as these steps leave, written as a list (a key pressed
+    * again in a row is one step, counted), or null when no shorter list does, the screen is a clear desktop, the list
+    * would need more than 8 steps, or the search gives up (each screen looked at costs 1 and 1 a window, out of budget). An A* search: a screen
+    * can only gain windows, so a screen with fewer windows than the goal needs at least that many more presses.
+    */
+   static List<Step> fewest(List<Step> steps, int budget) {
+      Screen goal = after(steps);
+      String look = goal.look();
+      int windows = goal.windows.size();
+      int beat = 0;
+      for (Step step : steps) {
+         beat += step.times;
+      }
+      java.util.PriorityQueue<Node> open = new java.util.PriorityQueue<>((a, b) -> a.bound != b.bound ? a.bound - b.bound : b.depth - a.depth);
+      java.util.Set<String> seen = new java.util.HashSet<>();
+      open.add(new Node(new Screen(), null, null, 0, windows));
+      while (!open.isEmpty() && budget > 0) {
+         Node node = open.poll();
+         budget -= 1 + node.screen.windows.size();   // a screen of many windows takes longer to copy and compare
+         if (node.bound >= beat) {
+            return null;   // nothing shorter
+         }
+         if (node.screen.look().equals(look)) {
+            return node.depth == 0 ? null : runs(node);
+         }
+         if (!seen.add(node.screen.state())) {
+            continue;
+         }
+         for (Shortcut s : Shortcut.values()) {
+            Screen next = node.screen.copy();
+            next.apply(s);
+            if (next.windows.size() <= windows && !lost(next, goal) && !seen.contains(next.state())) {
+               open.add(new Node(next, node, s, node.depth + 1, windows));
+            }
+         }
+      }
+      return null;
+   }
+
+   /** Whether a window is minimized for good (Win+Down; only Win+D's hidden ones come back) where the goal's is not. */
+   private static boolean lost(Screen screen, Screen goal) {
+      for (Window w : screen.windows) {
+         Window g = goal.windows.get(w.slot);
+         if (w.min && !screen.hidden(w) && !(g.min && !goal.hidden(g))) {
+            return true;
+         }
+      }
+      return false;
+   }
+
+   /** The presses that led to node as steps, a key again in a row counted on its step; null past 8 steps. */
+   private static List<Step> runs(Node node) {
+      List<Shortcut> keys = new ArrayList<>();
+      for (Node n = node; n.parent != null; n = n.parent) {
+         keys.add(0, n.key);
+      }
+      List<Step> steps = new ArrayList<>();
+      for (Shortcut key : keys) {
+         int last = steps.size() - 1;
+         if (last >= 0 && steps.get(last).shortcut == key) {
+            steps.set(last, new Step(key, steps.get(last).times + 1));
+         } else {
+            steps.add(new Step(key, 1));
+         }
+      }
+      return steps.size() > WindowsEWindow.MAX_STEPS ? null : steps;
+   }
+
    /** In words: "2 File Explorer windows: 1 on the left half, 1 on the right half." and what else is open. */
    String summary() {
       List<String> parts = new ArrayList<>();

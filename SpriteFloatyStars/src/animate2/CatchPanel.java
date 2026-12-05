@@ -98,6 +98,15 @@ public final class CatchPanel extends JPanel {
    final Rectangle pauseButton = new Rectangle();
    final Rectangle resumeButton = new Rectangle();
    private final boolean[] arrows = new boolean[4];
+   /** The lasso being drawn (panel coordinates), and the last one closed, fading out gold or red. */
+   private static final int LASSO_POINTS = 600;
+   private final double[] lassoX = new double[LASSO_POINTS];
+   private final double[] lassoY = new double[LASSO_POINTS];
+   private int lassoN;
+   private double[] fadeX = new double[0];
+   private double[] fadeY = new double[0];
+   private double fadeAge = Double.MAX_VALUE;
+   private Color fadeColor = GOLD;
    private final Timer timer;
    private Screen screen = Screen.MENU;
    /** The screen a pause came from (the intro card or the night), so Resume goes back to it. */
@@ -157,8 +166,19 @@ public final class CatchPanel extends JPanel {
             CatchPanel.this.press(event.getX(), event.getY());
             CatchPanel.this.requestFocusInWindow();
          }
+
+         @Override
+         public void mouseDragged(MouseEvent event) {
+            CatchPanel.this.lassoTo(event.getX(), event.getY());
+         }
+
+         @Override
+         public void mouseReleased(MouseEvent event) {
+            CatchPanel.this.lassoEnd();
+         }
       };
       this.addMouseListener(mouse);
+      this.addMouseMotionListener(mouse);
       this.timer = new Timer(15, event -> this.tick());
       this.timer.start();
    }
@@ -256,6 +276,7 @@ public final class CatchPanel extends JPanel {
       if (this.screen == Screen.INTRO || this.screen == Screen.PLAYING) {
          this.pausedFrom = this.screen;
          this.screen = Screen.PAUSED;
+         this.lassoN = 0;
          java.util.Arrays.fill(this.arrows, false);
       }
    }
@@ -290,6 +311,8 @@ public final class CatchPanel extends JPanel {
       this.sky = new StarField(night.mode(), new Dimension(this.w, this.h - this.hud), 90, 5, false);
       this.effects.clear();
       this.flyers.clear();
+      this.lassoN = 0;
+      this.fadeAge = Double.MAX_VALUE;
       this.penaltyAge = Double.MAX_VALUE;
       this.newBest = false;
       this.screen = Screen.INTRO;
@@ -307,6 +330,8 @@ public final class CatchPanel extends JPanel {
          this.pause();
       } else if (this.screen == Screen.PLAYING) {
          this.catchAt(x, y);
+         this.lassoN = 0;
+         this.lassoTo(x, y);
       } else if (this.screen == Screen.PAUSED) {
          if (this.resumeButton.contains(x, y) || this.pauseButton.contains(x, y)) {
             this.resume();
@@ -349,6 +374,63 @@ public final class CatchPanel extends JPanel {
       this.checkOver();
    }
 
+   /** A drag on the field draws a lasso, a point every 4 px (on the field, at most {@link #LASSO_POINTS}). */
+   void lassoTo(double x, double y) {
+      if (this.screen != Screen.PLAYING || this.lassoN >= LASSO_POINTS) {
+         return;
+      }
+      y = Math.max(this.hud, y);
+      if (this.lassoN > 0 && Math.hypot(x - this.lassoX[this.lassoN - 1], y - this.lassoY[this.lassoN - 1]) < 4) {
+         return;
+      }
+      this.lassoX[this.lassoN] = x;
+      this.lassoY[this.lassoN] = y;
+      this.lassoN++;
+   }
+
+   /** Letting go: a closed lasso catches the gold stars inside it, unless it holds a black hole. */
+   void lassoEnd() {
+      int n = this.lassoN;
+      this.lassoN = 0;
+      if (this.screen != Screen.PLAYING || n < 3) {
+         return;
+      }
+      double[] xs = java.util.Arrays.copyOf(this.lassoX, n);
+      double[] ys = new double[n];
+      for (int i = 0; i < n; i++) {
+         ys[i] = this.lassoY[i] - this.hud;
+      }
+      int caughtBefore = this.game.caught();
+      double clockBefore = this.game.secondsLeft();
+      List<CatchGame.Body> got = this.game.lasso(xs, ys, n);
+      if (got.isEmpty()) {
+         return;
+      }
+      this.fadeX = xs;
+      this.fadeY = java.util.Arrays.copyOf(this.lassoY, n);
+      this.fadeAge = 0;
+      double cx = 0;
+      double cy = 0;
+      for (int i = 0; i < n; i++) {
+         cx += xs[i] / n;
+         cy += this.fadeY[i] / n;
+      }
+      if (got.get(0).kind == CatchGame.Kind.HOLE) {
+         this.fadeColor = BAD;
+         this.penaltyFrom = clockBefore;
+         this.penaltyAge = 0;
+         this.effects.add(new Effect(cx, cy, "Black hole in the loop  -" + (int)CatchGame.HOLE_PENALTY + " s", BAD));
+      } else {
+         this.fadeColor = GOLD;
+         for (int i = 0; i < got.size(); i++) {
+            this.flyers.add(new Flyer(got.get(i).x, got.get(i).y + this.hud, caughtBefore + i));
+         }
+         int combo = this.game.combo();
+         this.effects.add(new Effect(cx, cy, "Lasso x" + got.size() + (combo >= 3 ? "  Combo x" + combo : ""), GOLD));
+      }
+      this.checkOver();
+   }
+
    private void checkOver() {
       if (this.screen == Screen.PLAYING && this.game.state() != CatchGame.State.PLAYING) {
          this.newBest = this.records.add(this.game);
@@ -373,6 +455,7 @@ public final class CatchPanel extends JPanel {
       }
       this.spin += seconds;
       this.penaltyAge += seconds;
+      this.fadeAge += seconds;
       this.screenSeconds += seconds;
       this.sky.advance(seconds * 0.5, this.w, this.h - this.hud);
       if (this.screen == Screen.INTRO && this.screenSeconds >= INTRO_SECONDS) {
@@ -423,6 +506,7 @@ public final class CatchPanel extends JPanel {
          }
       }
       g.translate(0, -this.hud);
+      this.drawLasso(g);
       this.drawEffects(g);
       if (this.screen == Screen.MENU) {
          this.drawMenu(g);
@@ -505,6 +589,42 @@ public final class CatchPanel extends JPanel {
          int textX = Math.max(4, Math.min(this.w - width - 4, (int)effect.x - width / 2));
          g.drawString(effect.text, textX, (int)Math.max(this.hud + 16, effect.y - 26 - 24 * t));
       }
+   }
+
+   /** The lasso being drawn, its gap closed and its inside lit once letting go would catch; then the last one fading. */
+   private void drawLasso(Graphics2D g) {
+      if (this.fadeAge < 0.5) {
+         int alpha = (int)(220 * (1.0 - this.fadeAge / 0.5));
+         Color c = this.fadeColor;
+         this.drawLoop(g, this.fadeX, this.fadeY, this.fadeX.length, true, new Color(c.getRed(), c.getGreen(), c.getBlue(), alpha));
+      }
+      if (this.lassoN > 1 && this.screen == Screen.PLAYING) {
+         boolean closed = CatchGame.closed(this.lassoX, this.lassoY, this.lassoN);
+         this.drawLoop(g, this.lassoX, this.lassoY, this.lassoN, closed, new Color(255, 240, 170, closed ? 230 : 160));
+      }
+   }
+
+   private void drawLoop(Graphics2D g, double[] xs, double[] ys, int n, boolean closed, Color color) {
+      int[] px = new int[n];
+      int[] py = new int[n];
+      for (int i = 0; i < n; i++) {
+         px[i] = (int)Math.round(xs[i]);
+         py[i] = (int)Math.round(ys[i]);
+      }
+      if (closed) {
+         g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), color.getAlpha() / 5));
+         g.fillPolygon(px, py, n);
+      }
+      g.setColor(color);
+      g.setStroke(new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+      if (closed) {
+         g.drawPolygon(px, py, n);
+      } else {
+         for (int i = 1; i < n; i++) {
+            g.drawLine(px[i - 1], py[i - 1], px[i], py[i]); // the web runtime has no drawPolyline
+         }
+      }
+      g.setStroke(new BasicStroke(1f));
    }
 
    private void drawNet(Graphics2D g) {
@@ -734,7 +854,7 @@ public final class CatchPanel extends JPanel {
       if (night.holes() > 0) {
          return "Black holes cost " + (int)CatchGame.HOLE_PENALTY + " seconds";
       }
-      return this.narrow ? "Tap a gold star to catch it" : "Click a star, or aim with the arrows and press Space";
+      return this.narrow ? "Tap a star, or draw a loop round some" : "Click a star, or draw a loop round some";
    }
 
    private void drawResult(Graphics2D g) {
@@ -855,13 +975,13 @@ public final class CatchPanel extends JPanel {
       String total = this.records.totalStars() + " of " + Night.values().length * 3 + " stars";
       String sky = "Each night flies over one of the five animation modes (now: Mode " + (this.selected.mode() + 1) + ")";
       if (this.narrow) {
-         this.drawWrapped(g, "Tap the gold stars before the clock runs out. Stay off the black holes.", -1, 92, this.w - 32, 19);
+         this.drawWrapped(g, "Tap the gold stars or loop round them. Stay off the black holes.", -1, 92, this.w - 32, 19);
          g.setColor(DIM);
          g.setFont(new Font("SansSerif", Font.PLAIN, 13));
          this.drawCentered(g, total, 136);
          this.drawWrapped(g, sky, -1, this.nightCards[5].y + this.nightCards[5].height + 24, this.w - 32, 16);
       } else {
-         this.drawCentered(g, "Click the gold stars before the clock runs out. Stay off the black holes.", 96);
+         this.drawCentered(g, "Click the gold stars, or loop round them. Stay off the black holes.", 96);
          g.setColor(DIM);
          g.setFont(new Font("SansSerif", Font.PLAIN, 13));
          this.drawCentered(g, total + "    Arrows and Enter pick a night", 124);

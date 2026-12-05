@@ -15,7 +15,9 @@ public final class LessonCheck {
       }
       checkSongs();
       checkFall();
+      checkWords();
       checkLesson();
+      checkTiming();
       checkRecords();
       checkTunes();
       checkChords();
@@ -24,6 +26,8 @@ public final class LessonCheck {
       checkFinder();
       checkRange();
       checkPhone();
+      checkDuet();
+      checkEcho();
       System.out.println("LessonCheck: all checks passed");
    }
 
@@ -45,15 +49,136 @@ public final class LessonCheck {
       assert bar.lessonChipAt(380, 60) == -1 : "free play has no lesson buttons";
       Lesson lesson = new Lesson(Song.ALL[0]);
       bar.show(lesson, -1, false);
-      // Narrow: three buttons of 54 px end 10 px from the right edge.
-      int left = 390 - 10 - 3 * 54;
-      assert bar.lessonChipAt(left + 5, 60) == 0 && bar.lessonChipAt(left + 60, 60) == 1 && bar.lessonChipAt(left + 150, 60) == 2 : "Listen, Restart, Songs";
+      // Narrow: five buttons of 44 px end 10 px from the right edge.
+      int left = 390 - 10 - 5 * 44;
+      assert bar.lessonChipAt(left + 5, 60) == 0 && bar.lessonChipAt(left + 50, 60) == 1 && bar.lessonChipAt(left + 100, 60) == 2
+         && bar.lessonChipAt(left + 140, 60) == 3 && bar.lessonChipAt(left + 215, 60) == 4 : "Listen, In time, By ear, Restart, Songs";
       assert bar.lessonChipAt(left - 3, 60) == -1 && bar.lessonChipAt(left + 5, 20) == -1 && bar.lessonChipAt(385, 60) == -1 : "off the buttons";
       assert bar.chipAt(left + 5, 60) == -1 : "the song chips are away during a lesson";
       // The notes coming up stop short of the buttons: the strip's background shows in the gap before them.
       assert (paint(bar).getRGB(left - 3, 60) & 0xffffff) == 0x20232e : "notes stop before the lesson's buttons";
       bar.setSize(900, LessonBar.HEIGHT);
-      assert bar.lessonChipAt(900 - 10 - 3 * 78 + 5, 60) == 0 && bar.lessonChipAt(900 - 12, 60) == 2 : "wide: three buttons of 78 px";
+      assert bar.lessonChipAt(900 - 10 - 5 * 78 + 5, 60) == 0 && bar.lessonChipAt(900 - 12, 60) == 4 : "wide: five buttons of 78 px";
+      // An In time result paints (its lines fit or are cut short) at every width, and keeps its five buttons.
+      Timing run = new Timing(Song.ALL[0], 420);
+      run.press(Song.ALL[0].key(0), 0);
+      for (int width : new int[]{390, 500, 900}) {
+         bar.setSize(width, LessonBar.HEIGHT);
+         bar.show(lesson, -1, false, run, Song.ALL[0].length());
+         paint(bar);
+         assert bar.lessonChipAt(width - 12, 60) == 4 : "Songs is the last button after a run";
+      }
+   }
+
+   /** By ear: phrases are lines cut where a word ends, a wrong note starts the phrase over, and the strip hides the notes not played back. */
+   private static void checkEcho() {
+      // Mary's lines of 13 notes are cut after "lamb,": "Ma- ry had a lit- tle lamb," then "lit- tle lamb, lit- tle lamb,".
+      assert java.util.Arrays.equals(Echo.starts(Song.ALL[0]), new int[]{0, 7, 13, 20, 26}) : java.util.Arrays.toString(Echo.starts(Song.ALL[0]));
+      // Ode to Joy's 15-note lines: "Freu- de, schö- ner Göt- ter- fun- ken," then "Toch- ter aus E- ly- si- um!".
+      assert java.util.Arrays.equals(Echo.starts(Song.ALL[2]), new int[]{0, 8, 15, 23, 30}) : java.util.Arrays.toString(Echo.starts(Song.ALL[2]));
+      for (Song song : Song.ALL) {
+         int[] starts = Echo.starts(song);
+         for (int phrase = 0; phrase + 1 < starts.length; phrase++) {
+            int length = starts[phrase + 1] - starts[phrase];
+            assert length >= 2 && length <= Echo.MAX_PHRASE : song.id() + " phrase " + phrase + " has " + length + " notes";
+            assert starts[phrase] == 0 || song.word(starts[phrase] - 1).endsWith(" ") : song.id() + " phrase " + phrase + " starts mid-word";
+         }
+      }
+      // A recorded tune of 20 notes, no words: three phrases of up to eight.
+      Song tune = Tune.decode("a2c2e2a2c2e2a2c2e2a2c2e2a2c2e2a2c2e2a2c2", "x");
+      assert java.util.Arrays.equals(Echo.starts(tune), new int[]{0, 6, 13, 20}) : java.util.Arrays.toString(Echo.starts(tune));
+
+      Echo echo = new Echo(Song.ALL[0]);
+      assert echo.phrases() == 4 && Tune.encode(echo.phraseSong()).equals("e2c2a2c2e2e2e4") : Tune.encode(echo.phraseSong());
+      Song mary = Song.ALL[0];
+      // Phrase 1 with a slip on its third note: back to its start, and it no longer counts as first time.
+      assert echo.press(mary.key(0)) == Echo.RIGHT && echo.press(mary.key(1)) == Echo.RIGHT;
+      assert echo.press(11) == Echo.WRONG && echo.position() == 0 && echo.wrong() == 1;
+      for (int note = 0; note < 7; note++) {
+         assert echo.press(mary.key(note)) == (note == 6 ? Echo.PHRASE_DONE : Echo.RIGHT);
+      }
+      assert echo.phrase() == 1 && echo.phraseStart() == 7 && echo.clean() == 0;
+      LessonBar bar = new LessonBar(SongRecords.load(new File("no-such-records.txt")));
+      bar.setSize(900, LessonBar.HEIGHT);
+      bar.setEcho(echo, false);
+      bar.show(new Lesson(mary), -1, false);
+      // The next note's chip is gold with a "?", never its key.
+      java.awt.image.BufferedImage shown = paint(bar);
+      assert (shown.getRGB(10 + 6, 60) & 0xffffff) == 0xffc43c : "the hidden next note is gold";
+      for (int note = 7; note < mary.length(); note++) {
+         assert echo.press(mary.key(note)) != Echo.WRONG;
+      }
+      assert echo.finished() && echo.clean() == 3 && echo.stars() == 2 && echo.press(0) == Echo.WRONG;
+      for (int width : new int[]{390, 500, 900}) {
+         bar.setSize(width, LessonBar.HEIGHT);
+         paint(bar);
+         assert bar.lessonChipAt(width - 12, 60) == 4 : "Songs is the last button after a run by ear";
+      }
+      Echo perfect = new Echo(Song.ALL[1]);
+      for (int note = 0; note < Song.ALL[1].length(); note++) {
+         perfect.press(Song.ALL[1].key(note));
+      }
+      assert perfect.finished() && perfect.stars() == 3 && perfect.clean() == perfect.phrases();
+   }
+
+   /** Duet: the answer starts where the phrase ended, moves the other way in its rhythm, comes home, and rises in lilac with a pill to turn it off. */
+   private static void checkDuet() {
+      assert Duet.answer(Tune.decode("e2c2", "x")) != null && Duet.answer(new Song("x", new int[]{4}, new double[]{1})) == null : "one note gets no answer";
+      // C D E (one beat each, the last two) is answered E D C in the same rhythm.
+      Song answer = Duet.answer(Tune.decode("a2c2e4", "x"));
+      assert Tune.encode(answer).equals("e2c2a4") : Tune.encode(answer);
+      // Mary's E D C D E E E: from E, down where it went up; F# and G# are off the phrase's notes, so G and A.
+      assert Tune.encode(Duet.answer(Tune.decode("e2c2a2c2e2e2e4", "x"))).equals("e2h2j2h2e2e2e4") : Tune.encode(Duet.answer(Tune.decode("e2c2a2c2e2e2e4", "x")));
+      // The high C and low C fold onto the keys; black keys the phrase used stay; ten notes are answered by their last eight.
+      assert Tune.encode(Duet.answer(Tune.decode("m2a2", "x"))).equals("a2m2");
+      assert Tune.encode(Duet.answer(Tune.decode("g2i2", "x"))).equals("i2g2");
+      Song ten = Duet.answer(Tune.decode("a1c1e1f1h1j1l1m1l1j2", "x"));
+      assert ten.length() == Duet.MAX_NOTES && ten.key(ten.length() - 1) == 4 && ten.beats(0) == 0.5 : Tune.encode(ten);
+      for (Song song : Song.ALL) {
+         Song reply = Duet.answer(song);
+         for (int note = 0; note < reply.length(); note++) {
+            assert reply.key(note) >= 0 && reply.key(note) < PianoPanel.KEYS && !PianoPanel.isBlack(reply.key(note)) : song.id() + " answered off the white keys";
+         }
+      }
+
+      PianoPanel piano = new PianoPanel();
+      piano.setSize(802, 300);
+      assert !piano.duetAt(780, 15) : "no pill until free play shows it";
+      piano.setDuet(1);
+      assert piano.duetAt(780, 15) && !piano.duetAt(780, 40) && !piano.duetAt(500, 15) : "the pill sits at the top right";
+      piano.setPartner(0, true);
+      assert (paint(piano).getRGB(50, 118) & 0xffffff) == 0xc8aaff : "the answer's held C rises in lilac";
+      piano.setPartner(0, false);
+      piano.setSong(Song.ALL[0]);
+      assert !piano.duetAt(780, 15) && piano.backingAt(780, 15) : "a lesson's pill is the backing's";
+   }
+
+   /** In time: a press is judged by how far it is from its note's beat, takes the nearest unplayed note on its key, and scores stars. */
+   private static void checkTiming() {
+      Song mary = Song.ALL[0];   // E D C D E E E (2 beats) ...: one beat is 420 ms
+      Timing run = new Timing(mary, 420);
+      assert run.at(0) == 0 && run.at(1) == 420 && run.at(7) == 8 * 420 : "notes land on their beats";
+      assert run.press(mary.key(0), 60) == 0 && run.grade(0) == Timing.ON_TIME : "60 ms late is on time";
+      assert run.press(mary.key(1), 420 - 200) == 1 && run.grade(1) == Timing.CLOSE : "200 ms early is close";
+      assert run.press(mary.key(2), 840 + 300) == -1 && run.wrong() == 1 : "300 ms late is too late";
+      assert run.press(mary.key(1), 420) == -1 && run.wrong() == 2 : "a note counts once";
+      // E E E on beats 4, 5 and 6: each press takes the nearest of them not yet played.
+      assert run.press(mary.key(4), 5 * 420 + 30) == 5 && run.press(mary.key(4), 4 * 420 + 240) == 4 : "the nearest unplayed E";
+      assert run.press(mary.key(4), 5 * 420 + 220) == 6 && run.grade(6) == Timing.CLOSE : "the next E, early";
+      assert run.count(Timing.ON_TIME) == 2 && run.count(Timing.CLOSE) == 3 && run.count(Timing.MISSED) == mary.length() - 5;
+      assert run.stars() == 1 : "most notes missed is one star";
+
+      Timing perfect = new Timing(mary, 420);
+      assert perfect.stars() == 0 : "nothing played, no stars";
+      for (int note = 0; note < mary.length(); note++) {
+         perfect.press(mary.key(note), perfect.at(note) + (note % 2 == 0 ? 40 : -40));
+      }
+      assert perfect.stars() == 3 && perfect.count(Timing.ON_TIME) == mary.length() : "every note on time is three stars";
+      perfect.press(PianoPanel.KEYS - 1, 0);
+      perfect.press(PianoPanel.KEYS - 1, 0);
+      perfect.press(PianoPanel.KEYS - 1, 0);
+      perfect.press(PianoPanel.KEYS - 1, 0);
+      assert perfect.wrong() == 4 && perfect.stars() == 2 : "wrong presses cost stars, got " + perfect.stars();
    }
 
    /** The range strip: the arrows at its ends, a press on the small keys centres the octave frame there, clamped to the reach. */
@@ -192,6 +317,68 @@ public final class LessonCheck {
       assert brightness(down, 10, edge) > upFront + 40 : "a pressed key's face covers its front edge";
       assert brightness(down, 10, 2) < brightness(down, 10, 40) : "a pressed key is shaded where it dips under the panel";
       piano.setPressed(0, false);
+      // The looper's band lights the keys that fit its chord (C E G here): both Cs, not D.
+      piano.setFits(1 | 1 << 4 | 1 << 7);
+      java.awt.image.BufferedImage fits = paint(piano);
+      assert (fits.getRGB(50, 250) & 0xffffff) == 0xc4eed2 && (fits.getRGB(750, 250) & 0xffffff) == 0xc4eed2 : "the Cs fit";
+      assert (fits.getRGB(150, 250) & 0xffffff) == 0xfafaf6 : "D does not";
+      piano.setFits(0);
+   }
+
+   /** Every song has its words, a syllable per note in lines, and the falling notes show the line being sung, the next syllable gold. */
+   private static void checkWords() {
+      for (Song song : Song.ALL) {
+         assert song.hasWords() : song.id() + " has words";
+         for (int note = 0; note < song.length(); note++) {
+            assert !song.word(note).trim().isEmpty() : song.id() + " note " + note + " has a syllable";
+         }
+      }
+      Song mary = Song.ALL[0];
+      String line = "";
+      for (int note = mary.lineStart(5); note < mary.lineEnd(5); note++) {
+         line += mary.word(note);
+      }
+      assert line.equals("Mary had a little lamb, little lamb, little lamb, ") : line;
+      assert mary.lineStart(20) == 13 && mary.lineEnd(20) == mary.length() && mary.word(25).equals("snow. ");
+      assert Song.ALL[2].word(2).equals("schö") : "Ode to Joy has Schiller's words";
+      assert !Tune.decode("e2c2a4", Tune.FRIENDS).hasWords() : "a tune has no words";
+      try {
+         new Song("BAD", "Bad", "Bad", "C D E", "one two");
+         assert false : "too few syllables accepted";
+      } catch (IllegalArgumentException expected) {
+         // as it should be
+      }
+
+      PianoPanel piano = new PianoPanel();
+      piano.setSize(802, 300);
+      piano.setSong(mary);
+      assert goldIn(paint(piano), 16, 40) : "the first syllable is gold";
+      piano.follow(7, 0);
+      // "Mary had a little lamb, " is sung: the gold "lit" sits further right, and green before it.
+      java.awt.image.BufferedImage sung = paint(piano);
+      assert !goldIn(sung, 16, 40) && goldIn(sung, 140, 230) : "the next syllable is gold";
+      // Every line paints at a phone's width, sliding where it is too long.
+      for (Song song : Song.ALL) {
+         piano.setSize(390, 670);
+         piano.setSong(song);
+         for (int note = 0; note <= song.length(); note++) {
+            piano.follow(note, 0);
+            paint(piano);
+         }
+      }
+   }
+
+   /** Whether the words' pill has a gold pixel between {@code left} and {@code right}. */
+   private static boolean goldIn(java.awt.image.BufferedImage image, int left, int right) {
+      for (int x = left; x < right; x++) {
+         for (int y = 8; y < 26; y++) {
+            int rgb = image.getRGB(x, y);
+            if (((rgb >> 16) & 255) > 230 && ((rgb >> 8) & 255) > 170 && ((rgb >> 8) & 255) < 220 && (rgb & 255) < 90) {
+               return true;
+            }
+         }
+      }
+      return false;
    }
 
    /** A note played outside a lesson grows from its key while held, then rises at the falling notes' scale. */

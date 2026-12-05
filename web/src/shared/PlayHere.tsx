@@ -54,7 +54,13 @@ export function PlayHere({ root = '', back }: { root?: string; back: string }) {
     }
     function onPop() {
       const a = byId(playing());
-      if (a) { up = true; from = null; return setApp(a); }   // Forward: the page may have been scrolled since, so no link to put back
+      if (a) {
+        // Forward: Chrome restores the sheet's entry to the scroll it was left at, from before the page grew under it,
+        // so keep the page where it is now; it may have been scrolled since, so no link to put back
+        const y = scrollY;
+        addEventListener('hashchange', () => scrollTo(scrollX, y), { once: true });
+        up = true; from = null; return setApp(a);
+      }
       if (dialog.current!.open) dialog.current!.close();
       // back from the sheet's entry (Back, or the close button's history.back): Chrome scrolls to the page's chapter
       // after popstate, before hashchange, so put the page back where it was then
@@ -118,10 +124,11 @@ export function PlayHere({ root = '', back }: { root?: string; back: string }) {
         <button className="btn primary" type="button" onClick={() => dialog.current!.close()}>{back}</button>
       </div>
       <div className="play-here-stage" ref={stage}>
-        {/* Gone when closed, so the app stops (and its sound with it). Loaded, it takes the keys from the bar's first link. */}
+        {/* Gone when closed, so the app stops (and its sound with it). Loaded, it takes the keys from the bar's first link,
+            but not from a bar button the visitor moved to while it loaded (Esc there would go to the app, not close). */}
         {app && (
           <iframe key={app.id} ref={frame} title={app.name} src={root + app.id + '/index.html?embed'} allow="autoplay; clipboard-write; microphone"
-            onLoad={e => e.currentTarget.focus()}
+            onLoad={e => { const f = document.activeElement; if (f === full.current || f === dialog.current || !dialog.current?.contains(f)) e.currentTarget.focus(); }}
             style={size ?? undefined} />
         )}
       </div>
