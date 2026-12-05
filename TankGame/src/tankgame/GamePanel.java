@@ -367,6 +367,7 @@ public class GamePanel extends JPanel
             markTracks(g, battle.red(), 0);
             markTracks(g, battle.green(), 1);
             for (double[] scorch : battle.scorches()) scorch(g, scorch[0], scorch[1], scorch[2]);
+            for (Arena.Wall wall : battle.fallen()) terrain.rubble(g, wall);
             g.dispose();
             kicks.removeIf(kick -> !kick.move());
             weather.tick(getWidth(), getHeight());
