@@ -409,7 +409,7 @@ public final class Board extends JPanel {
 		reader = null;
 		game = null;
 		magic = null;
-		say("Liar: find a number from 1 to " + Liar.MAX, TEXT, "One of my higher or lower answers will be a lie. Par " + Liar.PAR + ", " + Liar.LIMIT
+		say("Liar: find a number from 1 to " + Liar.MAX, TEXT, "One of my higher or lower answers will be a lie, so a number is out at two strikes. Par " + Liar.PAR + ", " + Liar.LIMIT
 				+ " guesses.");
 		slide.stop();
 		repaint();
@@ -662,7 +662,7 @@ public final class Board extends JPanel {
 				int[] left = liar.left();
 				boolean higher = read == Liar.Read.HIGHER;
 				say((higher ? "Higher" : "Lower") + " than " + number, higher ? LOW : HIGH, (left[0] == 0 ? "No number fits every answer: one was my lie. "
-						: left[0] + " fit every answer, " + left[1] + " all but one. ") + guessesLeft(liar.guessesLeft()) + ".");
+						: left[0] + " fit every answer, " + left[1] + " all but one: ") + liar.strikes() + " strikes to go. " + guessesLeft(liar.guessesLeft()) + ".");
 			}
 			break;
 		}
