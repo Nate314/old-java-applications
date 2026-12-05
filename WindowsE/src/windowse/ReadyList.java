@@ -24,6 +24,19 @@ final class ReadyList extends JButton {
       new Recipe("Task view", Step.parse("Ex4-Tab"), "four File Explorer windows, all at a glance"),
       new Recipe("Hide all", Step.parse("Ex3-D"), "three File Explorer windows, then Win+D hides them all"),
    };
+   /** Match's goals: a screen to make, each with a list that makes it in the fewest presses (the check proves none fewer does). */
+   static final Recipe[] GOALS = {
+      new Recipe("Lean left", Step.parse("E-Left"), "one File Explorer window on the left half"),
+      new Recipe("Big behind", Step.parse("E-Up-E"), "a maximized window behind a new one"),
+      new Recipe("Run over two", Step.parse("Ex2-R"), "the Run box over two File Explorer windows"),
+      new Recipe("One down, one left", Step.parse("E-Down-E-Left"), "one window minimized, one on the left half"),
+      new Recipe("Right stack", Step.parse("E-Right-E-Right"), "two windows on the right half"),
+      new Recipe("Start over three", Step.parse("Ex3-Win"), "the Start menu over three windows"),
+      new Recipe("Big, then gone", Step.parse("E-Up-E-D"), "a maximized window and another, both hidden by Win+D"),
+      new Recipe("Split under Start", Step.parse("E-Left-E-Right-Win"), "two windows side by side, the Start menu open"),
+   };
+   private static final Color MATCHED = new Color(222, 245, 226);
+   private static final Color MATCHED_EDGE = new Color(40, 140, 70);
    private static final Font NAME = new Font("SansSerif", Font.BOLD, 12);
    private static final Font KEYS = new Font("SansSerif", Font.PLAIN, 11);
    private static final Color EDGE = new Color(170, 176, 190);
@@ -56,6 +69,10 @@ final class ReadyList extends JButton {
 
    final Recipe recipe;
    private boolean hover;
+   /** A goal's card: its heading and what to do, in place of its name and keys (null: a ready list); matched: drawn green. */
+   private String title;
+   private String note;
+   private boolean matched;
 
    /** onPeek: its screen is wanted on the monitor (null: no longer); onPick: put it on the list. */
    ReadyList(Recipe recipe, Consumer<Recipe> onPeek, Consumer<Recipe> onPick) {
@@ -94,6 +111,17 @@ final class ReadyList extends JButton {
       });
    }
 
+   /** As Match's goal: what it says instead of its name and keys, and whether the plan makes its screen now. */
+   void note(String title, String note, boolean matched) {
+      this.title = title;
+      this.note = note;
+      this.matched = matched;
+      String says = title + ", " + this.recipe.name + ": " + this.recipe.shows + ". " + note + (note.endsWith("!") ? "" : ".") + " Click for the next goal";
+      this.setToolTipText(says);
+      this.getAccessibleContext().setAccessibleName(says);
+      this.repaint();
+   }
+
    private void lit(boolean hover) {
       this.hover = hover;
       this.repaint();
@@ -107,9 +135,9 @@ final class ReadyList extends JButton {
       int w = this.getWidth();
       int h = this.getHeight();
       boolean on = this.hover || this.isFocusOwner();
-      g.setColor(on ? HOVER : Color.WHITE);
+      g.setColor(this.matched ? MATCHED : on ? HOVER : Color.WHITE);
       g.fillRoundRect(0, 0, w, h, 12, 12);
-      g.setColor(on ? KeyCap.ACCENT : EDGE);
+      g.setColor(on ? KeyCap.ACCENT : this.matched ? MATCHED_EDGE : EDGE);
       g.drawRoundRect(0, 0, w - 1, h - 1, 12, 12);
       if (this.isFocusOwner()) {
          g.drawRoundRect(2, 2, w - 5, h - 5, 10, 10);
@@ -123,11 +151,12 @@ final class ReadyList extends JButton {
       int tw = w - tx - 6;
       g.setColor(INK);
       g.setFont(NAME);
-      g.drawString(this.recipe.name, tx, 20);
+      g.drawString(this.title != null ? this.title : this.recipe.name, tx, 20);
       g.setColor(MUTED);
       g.setFont(KEYS);
       FontMetrics fm = g.getFontMetrics();
-      List<String> lines = ShortcutBoard.wrap(this.recipe.keys(), fm, tw, 2);
+      g.setColor(this.matched ? MATCHED_EDGE : MUTED);
+      List<String> lines = ShortcutBoard.wrap(this.note != null ? this.note : this.recipe.keys(), fm, tw, 2);
       for (int i = 0; i < lines.size(); i++) {
          g.drawString(lines.get(i), tx, 36 + 14 * i);
       }

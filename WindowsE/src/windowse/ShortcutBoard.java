@@ -159,6 +159,10 @@ final class ShortcutBoard extends JPanel {
    private boolean showing;
    private boolean friend;
    private int plays;
+   /** Match: the goal whose screen the plan should leave (-1: off); its card stands in the last two frames' place. */
+   private int goal = -1;
+   private ReadyList goalCard;
+   private boolean matched;
 
    /**
     * onPick runs when a key is clicked; onPress when one is double-clicked (pick it and press it). count: the field
@@ -260,7 +264,15 @@ final class ShortcutBoard extends JPanel {
       }
       this.readies.clear();
       this.hint = null;
-      for (int i = 0; this.shown.isEmpty() && i < ReadyList.RECIPES.length; i++) {   // each card two frames wide
+      this.goalCard = null;
+      if (this.goal >= 0 && this.shown.size() <= WindowsEWindow.MAX_STEPS - 2) {   // a 7th or 8th step covers it
+         this.goalCard = new ReadyList(ReadyList.GOALS[this.goal], this::hint, recipe -> this.nextGoal());
+         this.goalCard.setBounds(this.frame(WindowsEWindow.MAX_STEPS - 2).union(this.frame(WindowsEWindow.MAX_STEPS - 1)));
+         this.add(this.goalCard);
+         this.readies.add(this.goalCard);
+         this.judge();
+      }
+      for (int i = 0; this.shown.isEmpty() && this.goal < 0 && i < ReadyList.RECIPES.length; i++) {   // each card two frames wide
          ReadyList card = new ReadyList(ReadyList.RECIPES[i], this::hint, recipe -> this.onReady.accept(recipe.steps));
          card.setBounds(this.frame(2 * i).union(this.frame(2 * i + 1)));
          this.add(card);
@@ -268,6 +280,45 @@ final class ShortcutBoard extends JPanel {
       }
       this.revalidate();
       this.repaint();
+   }
+
+   /** Match turned on (from the first goal) or off: the goal's card comes or goes, and the ready lists give way to it. */
+   void match(boolean on) {
+      this.endShow();
+      this.goal = on ? 0 : -1;
+      this.steps(this.shown);
+   }
+
+   /** The goal card clicked: on to the next goal (after the last, the first), the keyboard staying on its card. */
+   private void nextGoal() {
+      boolean focused = this.goalCard != null && this.goalCard.isFocusOwner();
+      this.goal = (this.goal + 1) % ReadyList.GOALS.length;
+      this.steps(this.shown);
+      if (focused && this.goalCard != null) {
+         this.goalCard.requestFocusInWindow();
+      }
+   }
+
+   /** Whether the plan leaves the goal's screen now; the goal's card says so, or how many presses can make it. */
+   private void judge() {
+      ReadyList.Recipe target = ReadyList.GOALS[Math.max(0, this.goal)];
+      int par = presses(target.steps);
+      int used = presses(this.planned);
+      this.matched = this.goal >= 0 && this.after.look().equals(target.after.look());
+      if (this.goalCard != null) {
+         this.goalCard.note("Goal " + (this.goal + 1) + " of " + ReadyList.GOALS.length,
+            !this.matched ? "Make it in " + par + " presses" : used <= par ? "Matched in " + used + ": the fewest!"
+            : "Matched in " + used + "; " + par + " can do it",
+            this.matched);
+      }
+   }
+
+   static int presses(List<Step> steps) {
+      int n = 0;
+      for (Step step : steps) {
+         n += step.times;
+      }
+      return n;
    }
 
    /** Record turned on or off: the storyboard's line says what a tap does. */
@@ -386,15 +437,13 @@ final class ShortcutBoard extends JPanel {
       this.swiping = null;
       this.after = Screen.after(plan);
       this.live = null;
+      this.judge();
       this.repaint();
    }
 
    /** The window has opened: the show starts (friend: the list came from a friend's link), unless motion is unwanted or the plan is long. */
    void opened(boolean friend) {
-      int presses = 0;
-      for (Step step : this.planned) {
-         presses += step.times;
-      }
+      int presses = presses(this.planned);
       if (presses == 0 || presses > SHOW_MOST || reducedMotion()) {
          return;
       }
@@ -688,13 +737,15 @@ final class ShortcutBoard extends JPanel {
       int n = this.shown.size();
       String says = this.showing && this.friend ? (this.pocket ? "A friend sent this list: watch the little monitor" : "A friend sent you this list: watch it play on the little monitor, then Preview it or DO IT!!!")
          : this.recording ? (this.pocket ? "Recording: tap keys, Done when done" : "Recording: each key you tap goes on the list (tap it again to count it twice). Done stops.")
+         : this.goal >= 0 ? (this.matched ? (this.pocket ? "Matched! Tap the goal for the next" : "Matched: the little monitor shows the goal's screen. Click the goal for the next one.")
+            : this.pocket ? "Match: make the goal's screen" : "Match: list keys until the little monitor shows the goal's screen (point at the goal to see it big).")
          : n == 0 ? (this.pocket ? "Add step, or start from a ready list:" : "Add step lists the picked key, or start from a ready list; DO IT!!! presses it in order.")
          : n + " of " + WindowsEWindow.MAX_STEPS + (this.pocket ? ", each the screen after it; drag to reorder" : ", each frame the screen after it: point at one to see it bigger, drag one to reorder");
-      g.setColor(this.recording ? WindowsEWindow.RECORDING : this.showing && this.friend ? KeyCap.ACCENT : MUTED);
+      g.setColor(this.recording ? WindowsEWindow.RECORDING : this.goal >= 0 && this.matched ? new Color(40, 140, 70) : this.showing && this.friend ? KeyCap.ACCENT : MUTED);
       g.drawString(says, x + 48, y + 14);
       for (int i = 0; i < WindowsEWindow.MAX_STEPS; i++) {
          java.awt.Rectangle r = this.frame(i);
-         if (i >= n && n > 0) {   // room for more (an empty list has its ready lists there)
+         if (i >= n && (n > 0 || this.goal >= 0)) {   // room for more (an empty list has its ready lists there)
             g.setColor(new Color(222, 226, 234));
             g.drawRoundRect(r.x, r.y, r.width - 1, r.height - 1, 12, 12);
          } else if (i < n - 1 && (i + 1) % this.cols != 0) {
@@ -737,7 +788,7 @@ final class ShortcutBoard extends JPanel {
 
       String label = this.swiping != null ? "LET GO FOR " + this.swiping.combo().toUpperCase()
          : this.dragged != null ? "IF DROPPED THERE" : this.peek >= 0 ? "AFTER STEP " + (this.peek + 1) + " OF " + this.shown.size()
-         : hinted ? "READY LIST: " + this.hint.name.toUpperCase()
+         : hinted ? (this.goal >= 0 ? "GOAL: " : "READY LIST: ") + this.hint.name.toUpperCase()
          : this.showing ? "WHAT DO IT!!! WILL DO"
          : this.running ? (this.dry ? "PREVIEW, NO KEYS PRESSED" : "PRESSING")
          : this.live != null ? (this.dry ? "PREVIEW" : "WHAT IT DID") : "AFTER DO IT!!!";
