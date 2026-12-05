@@ -40,7 +40,7 @@ public class Test {
    static final int DOCK_WIDTH = 420;
    static final int DOCK_KEY = 144;
    static final int DOCK_STRIP = 32;
-   /** Four rows of keys at least 44 px tall: E and D, R and Tab, the arrows, Practice and Scan to press. */
+   /** Four rows of keys at least 44 px tall: E and D, R and Tab, the arrows, Practice, Show me and Scan to press. */
    static final int DOCK_HEIGHT = 240;
    /** The room the dock leaves under it, for the taskbar. */
    static final int DOCK_TASKBAR = 48;
