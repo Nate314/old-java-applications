@@ -94,12 +94,14 @@ public final class Songwriter extends JPanel {
 	private Rectangle melodyButton = new Rectangle(), melodyRoll = new Rectangle();
 	private Rectangle sheetButton = new Rectangle(), sheetArea = new Rectangle();
 	private Rectangle sendButton = new Rectangle(), keepButton = new Rectangle(), mineButton = new Rectangle();
-	private Rectangle midiButton = new Rectangle(), tuneButton = new Rectangle();
+	private Rectangle midiButton = new Rectangle(), tuneButton = new Rectangle(), fitButton = new Rectangle();
 	private final java.util.Random random = new java.util.Random();
 	/** The melody is one Write a tune wrote, so another may take its place without asking. */
 	private boolean tuneWritten;
 	/** Write a tune said it would write over a played melody; pressed again, it does. */
 	private boolean replaceAsked;
+	/** The chords Fit chords replaced and the ones it wrote, so pressed again it can put them back; or null. */
+	private int[] beforeFit, fitted;
 	private int circleX, circleY, radius;
 	private Object hover;
 
@@ -469,6 +471,49 @@ public final class Songwriter extends JPanel {
 		changed();
 	}
 
+	/** Puts the chords that fit the melody best in place of the bars' chords, and plays them; pressed again, puts them back. */
+	public void fitChords() {
+		boolean hasNotes = false;
+		for (int[] note : song.melody()) {
+			hasNotes |= note[0] < song.size() * Progression.EIGHTHS;
+		}
+		if (song.size() == 0 || !hasNotes) {
+			notice = song.size() == 0 ? "Add a chord first, then play a melody over it." : "Draw or play a melody first, then fit chords to it.";
+			repaint();
+			return;
+		}
+		setMelodyMode(true); // first: it clears the notice
+		int[] now = song.degrees();
+		int[] put;
+		if (beforeFit != null && java.util.Arrays.equals(now, fitted)) {
+			put = beforeFit;
+			beforeFit = null;
+			notice = "Your chords are back.";
+		} else {
+			put = song.fitChords();
+			if (java.util.Arrays.equals(now, put)) {
+				notice = "These chords already fit your melody best.";
+				repaint();
+				return;
+			}
+			beforeFit = now;
+			fitted = put;
+			StringBuilder names = new StringBuilder();
+			for (int degree : put) {
+				names.append(names.length() == 0 ? "" : " ").append(song.numeral(degree));
+			}
+			notice = "Chords to fit your melody: " + names + ". Fit chords again to put yours back.";
+		}
+		for (int i = 0; i < put.length; i++) {
+			song.set(i, put[i]);
+		}
+		selected = -1;
+		if (!player.isPlaying()) {
+			player.play(song);
+		}
+		changed();
+	}
+
 	public void shiftTyped(int octaves) {
 		typedBase = Math.max(LOW_NOTE, Math.min(HIGH_NOTE - 16, typedBase + 12 * octaves));
 		notice = "Typed keys now start at C" + (typedBase / 12 - 1) + ".";
@@ -593,6 +638,8 @@ public final class Songwriter extends JPanel {
 			if (keysDown.add(code)) {
 				press(typedBase + piano);
 			}
+		} else if (code == KeyEvent.VK_Q && event.isShiftDown()) {
+			fitChords();
 		} else if (code == KeyEvent.VK_Q) {
 			writeTune();
 		} else if (code == KeyEvent.VK_N) {
@@ -670,6 +717,8 @@ public final class Songwriter extends JPanel {
 			clearChords();
 		} else if (target == tuneButton) {
 			writeTune();
+		} else if (target == fitButton) {
+			fitChords();
 		} else if (target == melodyButton) {
 			setMelodyMode(!melodyMode);
 		} else if (chordButtons.contains(target)) {
@@ -767,6 +816,7 @@ public final class Songwriter extends JPanel {
 		// Down to the line over the keyboard, so its rows are tall enough to draw notes on.
 		melodyRoll = new Rectangle(x, row + 112, w, Math.max(66, keysTop - 36 - row - 112));
 		tuneButton = new Rectangle(x + w - 124, melodyRoll.y - 27, 124, 23);
+		fitButton = new Rectangle(tuneButton.x - 6 - 124, tuneButton.y, 124, 23);
 		sheetArea = new Rectangle(8, HEADER + 6, width - 16, keysTop - 40 - HEADER);
 		// Under the circle; over the sheet, in its lower left corner.
 		// Save MIDI sits beside it: the two share the circle's width.
@@ -816,7 +866,8 @@ public final class Songwriter extends JPanel {
 		}
 		keysTop = Math.max(row + 70 + 66 + 34, height - 120);
 		melodyRoll = new Rectangle(x, row + 70, w, Math.max(66, keysTop - 36 - row - 70));
-		tuneButton = new Rectangle(x + w - 118, melodyRoll.y - 26, 118, 22);
+		tuneButton = new Rectangle(x + w - 108, melodyRoll.y - 26, 108, 22);
+		fitButton = new Rectangle(tuneButton.x - 6 - 96, tuneButton.y, 96, 22);
 		sheetArea = new Rectangle(8, HEADER + 6, width - 16, keysTop - 40 - HEADER);
 		sheetButton = sheet ? new Rectangle(16, sheetArea.y + sheetArea.height - 42, 190, 34) : new Rectangle(colX, HEADER + 104, colW, 34);
 		// The header's buttons side by side: Send song, Save MIDI, and for a friend's song Keep it and Mine.
@@ -873,6 +924,7 @@ public final class Songwriter extends JPanel {
 		}
 		melodyRoll = new Rectangle(x, row + 56, w, Math.max(20, floor - row - 56));
 		tuneButton = new Rectangle(x + w - 112, row + 38, 112, 16);
+		fitButton = new Rectangle(tuneButton.x - 6 - 100, tuneButton.y, 100, 16);
 		sheetArea = new Rectangle(8, 2, width - 16, floor - 2); // from the top, so no heading shows over it
 		int half = radius - 3;
 		sheetButton = sheet ? new Rectangle(16, sheetArea.y + sheetArea.height - 38, 190, 30) : new Rectangle(12, circleY + radius + 6, half, 30);
@@ -922,6 +974,7 @@ public final class Songwriter extends JPanel {
 			all.addAll(presetButtons);
 		} else {
 			all.add(tuneButton);
+			all.add(fitButton);
 			all.add(melodyRoll);
 		}
 		all.add(melodyButton);
@@ -1277,7 +1330,7 @@ public final class Songwriter extends JPanel {
 		String count = notes.isEmpty() ? "No notes yet" : (notes.size() == 1 ? "1 note" : notes.size() + " notes") + ". Click one to take it out";
 		g.setColor(DIM);
 		g.setFont(new Font("SansSerif", Font.PLAIN, 12));
-		int countEnd = tuneButton.x - 10;
+		int countEnd = fitButton.x - 10;
 		if (g.getFontMetrics().stringWidth(count) > countEnd - r.x - 90 && count.contains(".")) {
 			count = count.substring(0, count.indexOf('.')); // no room for the tip: the count alone
 		}
@@ -1291,6 +1344,15 @@ public final class Songwriter extends JPanel {
 		String tune = t.width > 120 ? "Write a tune  Q" : "Write a tune";
 		g.setFont(Look.fitFont(g, tune, Font.BOLD, 13, t.width - 12));
 		g.drawString(tune, t.x + (t.width - g.getFontMetrics().stringWidth(tune)) / 2, t.y + t.height / 2 + 5);
+		// Fit chords, its other way round: gold outlined, beside it.
+		Rectangle f = fitButton;
+		g.setColor(hover == f ? CARD_HOVER : CARD);
+		g.fillRoundRect(f.x, f.y, f.width, f.height, 10, 10);
+		g.setColor(GOLD);
+		g.drawRoundRect(f.x, f.y, f.width - 1, f.height - 1, 10, 10);
+		String fit = "Fit chords";
+		g.setFont(Look.fitFont(g, fit, Font.BOLD, 13, f.width - 12));
+		g.drawString(fit, f.x + (f.width - g.getFontMetrics().stringWidth(fit)) / 2, f.y + f.height / 2 + 5);
 		g.setColor(CARD);
 		g.fillRoundRect(r.x, r.y, r.width, r.height, 10, 10);
 		double[] grid = rollGrid();
