@@ -172,6 +172,7 @@ public class SaverCheck {
       checkSwipe();
       checkMirror();
       checkNote();
+      checkSleep();
 
       System.out.println("SaverCheck passed");
    }
@@ -699,6 +700,75 @@ public class SaverCheck {
       Settings bad = new Settings(file);
       bad.load();
       check(bad.note == 0, "a damaged note line is no note");
+   }
+
+   /** The sleep timer (Z): its choices, the winding down of light, music and speed, and its chip on the wall. */
+   private static void checkSleep() {
+      int choice = 0;
+      for (int minutes : new int[] {15, 30, 60}) {
+         choice = Sleep.next(choice);
+         check(Sleep.MINUTES[choice] == minutes && Sleep.chip(choice, minutes * 60_000.0).equals("Sleep: " + minutes + " min"), "the next sleep timer: " + Sleep.chip(choice, minutes * 60_000.0));
+      }
+      check(Sleep.next(choice) == 0 && Sleep.chip(0, 0).equals("Sleep: off"), "and round to off");
+      check(Sleep.chip(1, 61_000).equals("Sleep: 2 min") && Sleep.chip(1, 500).equals("Sleep: 1 min"), "minutes left rounded up, never 0");
+      check(Sleep.left(30 * 60_000) == 1 && Sleep.left(Sleep.WIND_MILLIS) == 1 && Sleep.speed(Sleep.WIND_MILLIS) == 1, "nothing winds down before the last ten minutes");
+      check(Math.abs(Sleep.left(Sleep.WIND_MILLIS / 2) - 0.5) < 1e-9, "half the light halfway through the winding down");
+      check(Sleep.left(0) == 0 && Sleep.left(-5_000) == 0 && Sleep.speed(0) == Sleep.SLOWEST, "dark, and at the slowest, at the end");
+      double was = 2;
+      for (double millis = Sleep.WIND_MILLIS; millis >= 0; millis -= 10_000) {
+         check(Sleep.left(millis) <= was && Sleep.speed(millis) >= Sleep.SLOWEST && Sleep.speed(millis) <= 1, "it only ever winds down");
+         was = Sleep.left(millis);
+      }
+      // The music winds down with it.
+      List<Integer> velocities = new java.util.ArrayList<>();
+      Music.listen(new Music.Voice() {
+         @Override
+         public void on(int part, int note, int velocity) {
+            velocities.add(velocity);
+         }
+
+         @Override
+         public void off(int part, int note) {
+         }
+      });
+      Music.live(true);
+      Music.tick(1_000);
+      Music.ring(Music.BEADS, 0.5, 1);
+      Music.volume(0.5);
+      Music.tick(1_000);
+      Music.ring(Music.BEADS, 0.5, 1);
+      Music.volume(0);
+      Music.tick(1_000);
+      check(!Music.ring(Music.BEADS, 0.5, 1), "no note once the music has wound down");
+      Music.volume(1);
+      Music.live(false);
+      Music.listen(null);
+      check(velocities.size() == 2 && velocities.get(0) == 100 && velocities.get(1) == 50, "half the volume, half as hard: " + velocities);
+      // The Sleep chip on the wall: inside the header beside the Note chip, clear of everything else, big enough to tap.
+      for (int[] size : new int[][] {{1920, 1080}, {375, 600}, {900, 600}, {400, 700}, {800, 390}}) {
+         String at = " at " + size[0] + "x" + size[1];
+         java.awt.Rectangle chip = Gallery.sleepChip(size[0], size[1]);
+         check(chip.x > size[0] / 3 && chip.y >= 0 && chip.height >= 22 && chip.width >= 70, "the Sleep chip fits and can be tapped" + at + ": " + chip);
+         check(!chip.intersects(Gallery.noteChip(size[0], size[1])), "the Sleep chip clear of the Note chip" + at);
+         for (java.awt.Rectangle c : Gallery.layout(size[0], size[1], savers().size(), 16 / 9.0)) {
+            check(!chip.intersects(c), "the Sleep chip clear of the screens" + at);
+         }
+         for (java.awt.Rectangle b : Gallery.buttons(size[0], size[1])) {
+            check(!chip.intersects(b), "the Sleep chip clear of the buttons" + at);
+         }
+         List<Saver> list = savers();
+         for (Saver s : list) {
+            s.reset(1920, 1080, new Random(5));
+         }
+         Gallery gallery = new Gallery(list, 0);
+         gallery.sleep = Sleep.chip(2, 23 * 60_000.0);
+         BufferedImage image = new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_RGB);
+         Graphics2D g = image.createGraphics();
+         gallery.paint(g, size[0], size[1], 1920, 1080);
+         g.dispose();
+         check(gallery.button(chip.x + chip.width / 2, chip.y + chip.height / 2) == Gallery.SLEEP, "a click on the Sleep chip presses it" + at);
+         check(greenPixels(image.getSubimage(chip.x, chip.y, chip.width, chip.height)) > chip.width * chip.height / 30, "the Sleep chip is lit while the timer runs" + at);
+      }
    }
 
    private static int greenPixels(BufferedImage image) {
