@@ -196,6 +196,15 @@ public class GameStateCheck {
          int k = review.length() - 1;
          check(review.better[k] == 2 * 9 + 5, "the better move wins the game");
          check("c6".equals(last) == (review.grade(k) == Review.Grade.BEST), "grade of " + last + ": " + review.grade(k));
+         // Play from here: after the best move, play on from the position shown (and from the start at the start).
+         check(!"c6".equals(last) || GameFrame.playFromAt(review, k + 1, true) == k + 1, "play on after the best move");
+         check(GameFrame.playFromAt(review, 0, true) == 0, "play from the start");
+      }
+      // A slip is taken again from just before it: against the computer only X's, in Two players O's too.
+      for (int k = 0; k < review.length(); k++) {
+         Review.Grade grade = review.grade(k);
+         check(GameFrame.playFromAt(review, k + 1, false) == (grade.slip() ? k : k + 1), "two players' play from at " + k);
+         check(GameFrame.playFromAt(review, k + 1, true) == (grade.slip() && review.byX(k) ? k : k + 1), "computer game's play from at " + k);
       }
 
       checkLesson();

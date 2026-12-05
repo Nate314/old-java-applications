@@ -141,6 +141,11 @@ public final class GameFrame extends JFrame {
    private final JPanel reviewButtonHolder = new JPanel(new FlowLayout(FlowLayout.RIGHT, GAP, 4));
    /** While reviewing, in place of the record line: step back and forward, the next mistake, and Done. */
    private final JPanel reviewRow = new JPanel(new FlowLayout(FlowLayout.CENTER, GAP, 4));
+   /** In the review row: play the game on from the position shown, or take the slip shown again (P). */
+   private final JButton playFromButton = new JButton("Play from here");
+   private final JButton nextMistakeButton = new JButton("Next mistake");
+   /** This game was played on from a review, so it does not count in the record. */
+   private boolean fromReview;
    /** How to play (L, or the button beside the record before the first move): the lesson step shown, or -1 while playing. */
    private int lessonStep = -1;
    /** The step's task is done; a click (or Next) goes on. */
@@ -458,7 +463,8 @@ public final class GameFrame extends JFrame {
       this.reviewButtonHolder.add(this.hintsButton);
       this.addReviewButton("<", "Back a move (left arrow)", () -> this.reviewJump(this.reviewAt - 1, false));
       this.addReviewButton(">", "Forward a move (right arrow)", () -> this.reviewJump(this.reviewAt + 1, true));
-      this.addReviewButton("Next mistake", "The next mistake or blunder (N)", this::nextMistake);
+      this.addBarButton(this.nextMistakeButton, "The next mistake or blunder (N)", this::nextMistake, this.reviewRow);
+      this.addBarButton(this.playFromButton, "Play on from here, or take a slip again (P)", this::playFrom, this.reviewRow);
       this.addReviewButton("Done", "Back to the game (Esc)", this::endReview);
    }
 
@@ -501,6 +507,7 @@ public final class GameFrame extends JFrame {
       this.nextGameTimer.stop();
       this.computerPlayedX = this.watching;
       this.hinted = false;
+      this.fromReview = false;
       boolean backToFriend = choice == Mode.FRIEND && this.mode != Mode.FRIEND;
       this.mode = choice;
       this.record.setLastMode(choice);
@@ -906,7 +913,7 @@ public final class GameFrame extends JFrame {
 
    /** After any move: count a finished game against the computer, redraw, and hand the turn to the computer if it is O's. */
    private void moved() {
-      if (this.state.winner != null && this.mode.vsComputer() && !this.computerPlayedX && !this.hinted) {
+      if (this.state.winner != null && this.mode.vsComputer() && !this.computerPlayedX && !this.hinted && !this.fromReview) {
          this.record.add(this.mode, this.state.winner);
       }
       this.refresh();
@@ -973,6 +980,7 @@ public final class GameFrame extends JFrame {
       this.hintsButton.setVisible(winner == null && !(fresh && !this.hints));
       String[] tallies = this.watching ? new String[]{"Games the computer plays X in do not count.", "Computer's games don't count."}
          : this.hinted && winner == null ? new String[]{"With hints, this game won't count.", "Hints on: won't count."}
+         : this.fromReview && winner == null && this.mode.vsComputer() ? new String[]{"Played on from a review: won't count.", "From a review: won't count."}
          : this.mode.vsComputer() ? new String[]{level + ": " + this.record.describe(this.mode), level + ": " + this.record.describeShort(this.mode), this.record.describeShort(this.mode)}
          : new String[]{" "};
       this.fitTally(tallies, !friend && !this.watching);
@@ -1327,6 +1335,9 @@ public final class GameFrame extends JFrame {
          case KeyEvent.VK_N:
             this.nextMistake();
             break;
+         case KeyEvent.VK_P:
+            this.playFrom();
+            break;
          case KeyEvent.VK_ESCAPE:
          case KeyEvent.VK_R:
             this.endReview();
@@ -1360,7 +1371,53 @@ public final class GameFrame extends JFrame {
       return grade != null && grade.slip() ? this.review.better[this.reviewAt - 1] : -1;
    }
 
+   /**
+    * Play from here (P) picks the game up at the position this returns while the review shows the game after {@code at}
+    * moves: just before the move shown when it was an inaccuracy or worse (the gold ring's move), so the slip can be
+    * taken again, else the position shown. With {@code onlyX} (a game against the computer) only X's slips are retaken.
+    */
+   static int playFromAt(Review review, int at, boolean onlyX) {
+      Review.Grade grade = at == 0 ? null : review.grade(at - 1);
+      return grade != null && grade.slip() && (!onlyX || review.byX(at - 1)) ? at - 1 : at;
+   }
+
+   /** The review's position picked up as a game of its own, in the same mode (Two players for a game with a friend, which stays as it was). */
+   private void playFrom() {
+      if (this.review == null) {
+         return;
+      }
+      int at = playFromAt(this.review, this.reviewAt, this.mode.vsComputer());
+      if (this.review.positions[at].winner != null) {
+         return;
+      }
+      boolean redo = at < this.reviewAt;
+      String code = this.moves.substring(0, at * 2);
+      this.newGame(this.mode == Mode.FRIEND ? Mode.TWO_PLAYERS : this.mode);
+      this.setState(FriendLink.replay(code));
+      this.moves = code;
+      this.fromReview = true;
+      this.notice = redo ? "Move " + (at + 1) + " again: find a better one." : at == 0 ? "Back to the start." : "Playing on from move " + at + ".";
+      this.refresh();
+      this.moveSoon();
+   }
+
+   /** Play from here, or Redo move 12 when the move shown is a slip to take again; shortened when the row is wider than the bars. */
+   private void refreshPlayFrom() {
+      int at = playFromAt(this.review, this.reviewAt, this.mode.vsComputer());
+      boolean redo = at < this.reviewAt;
+      this.playFromButton.setEnabled(this.review.positions[at].winner == null);
+      this.playFromButton.setText(redo ? "Redo move " + this.reviewAt : "Play from here");
+      this.nextMistakeButton.setText("Next mistake");
+      if (this.reviewRow.getPreferredSize().width > this.barsWidth) {
+         this.playFromButton.setText(redo ? "Redo" : "Play on");
+      }
+      if (this.reviewRow.getPreferredSize().width > this.barsWidth) {
+         this.nextMistakeButton.setText("Mistake");   // the column beside the board: Done must stay on the row
+      }
+   }
+
    private void refreshReview() {
+      this.refreshPlayFrom();
       this.statusLine = this.notice != null ? this.notice : this.reviewStatus();
       this.notice = null;
       this.status.setText(this.statusLine);
