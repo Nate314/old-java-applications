@@ -906,10 +906,50 @@ public final class RunnerCheck {
       mouse(q, wholeChip[0] + 300, wholeChip[1] + 20, true);
       mouse(q, wholeChip[0] + 300, wholeChip[1] + 20, false);
       assert q.picture() != null : "Whole run shows the run";
-      uprightShot(q, tall);
+      // Laid out for half the screen's width and drawn twice its size: the rows fit, and the ribbon fills the band.
+      RunPicture wp = q.picture();
+      int[] wend = wp.at(wp.you.end());
+      assert wend[1] == wp.rows - 1 && wend[0] <= Runner.WIDTH / 2 - 10 && wp.rowHeight() >= 150 / wp.shrink + 4 : wp.rows + " rows at 1/" + wp.shrink;
+      BufferedImage whole = uprightShot(q, tall);
+      int ribbon = count(whole, RunPicture.TRAIL.getRGB(), Upright.BAND);
+      assert ribbon > 1200 && ribbon == count(whole, RunPicture.TRAIL.getRGB(), tall) : "the ribbon, twice its size, in the band: " + ribbon;
       mouse(q, jumpX, padY, true);
       mouse(q, jumpX, padY, false);
       assert q.picture() == null && q.runner().state() == Runner.State.RUNNING : "RUN AGAIN closes it and runs";
+
+      // Two players race in the close-up too: P1 at twice its size, the scores over it.
+      File duoFile = File.createTempFile("dinogame", ".txt");
+      duoFile.delete();
+      duoFile.deleteOnExit();
+      RunnerPanel d = new RunnerPanel(Records.load(duoFile), 1, Sounds.silent(false), true, tall);
+      d.setSize(Runner.WIDTH, tall);
+      uprightShot(d, tall);   // the buttons are placed as they are drawn
+      int[] twoChip = Upright.chip(2, 5);
+      mouse(d, twoChip[0] + 20, twoChip[1] + 20, true);
+      mouse(d, twoChip[0] + 20, twoChip[1] + 20, false);
+      assert d.duel() != null : "Two players";
+      BufferedImage duo = uprightShot(d, tall);
+      int p1 = count(duo, RunnerPanel.DINO.getRGB(), Upright.BAND) - count(duo, RunnerPanel.DINO.getRGB(), Upright.SKY);
+      assert p1 == 4 * small : "P1 in close-up: " + p1 + " pixels, " + small + " at its own size";
+      assert count(duo, RunnerPanel.P2.getRGB(), Upright.BAND) - count(duo, RunnerPanel.P2.getRGB(), Upright.SKY) > 2 * small : "and P2";
+      mouse(d, 100, 400, true);
+      mouse(d, 100, 400, false);
+      assert d.duel().running() : "a tap on the left half starts both";
+      for (int i = 0; i < 30; i++) {
+         d.step();
+      }
+      uprightShot(d, tall);
+
+      // The evolving bots race at the game's own size along the band's bottom, every eye in sight; the badge, the
+      // record and the chart fill the sky above at twice their size.
+      int[] evolveChip = Upright.chip(2, 3);
+      mouse(d, evolveChip[0] + 20, evolveChip[1] + 20, true);
+      mouse(d, evolveChip[0] + 20, evolveChip[1] + 20, false);
+      assert d.evolution() != null : "Evolve a bot";
+      BufferedImage evo = uprightShot(d, tall);
+      assert evo.getRGB(40, 30) == RunnerPanel.INK.getRGB() && evo.getRGB(40, 60) == RunnerPanel.INK.getRGB() : "the badge, twice its size";
+      int leadPixels = count(evo, RunnerPanel.DINO.getRGB(), Upright.BAND);
+      assert leadPixels > small / 2 && leadPixels < 3 * small && count(evo, RunnerPanel.DINO.getRGB(), Upright.BAND - RunnerPanel.STRIP) == 0 : "the race at its own size, at the bottom: " + leadPixels + " pixels, " + small + " at its own size";
 
       // The words between runs are broken to fit the screen.
       java.awt.FontMetrics fm = shot.createGraphics().getFontMetrics(new java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.PLAIN, 24));
@@ -919,7 +959,7 @@ public final class RunnerCheck {
       for (String line : lines) {
          assert fm.stringWidth(line) <= 400 : line;
       }
-      System.out.println("upright phone: the close-up, its camera, the pads, the buttons, the bot's eye and the whole run");
+      System.out.println("upright phone: the close-up, its camera, the pads, the buttons, the bot's eye, the whole run, two players and the bots");
    }
 
    private static BufferedImage uprightShot(RunnerPanel p, int tall) {
