@@ -70,6 +70,27 @@ final class Ghost {
       return s.toString();
    }
 
+   /**
+    * A link to page that races this run: its encoded form after ?race=, with dots for commas, so it needs no escaping.
+    * shortcut: a 2,000 point run makes a link of about 2 KB; pack the steps as differences if links get too long to send.
+    */
+   String link(String page) {
+      return page + "?" + LINK + this.encode().replace(',', '.');
+   }
+
+   /** The run a link (or a page's address) carries after race=, or null when it has none or it is damaged. */
+   static Ghost fromLink(String address) {
+      int at = address.indexOf(LINK);
+      if (at < 0 || at > 0 && "?&".indexOf(address.charAt(at - 1)) < 0) {
+         return null;
+      }
+      String code = address.substring(at + LINK.length());
+      int end = code.indexOf('&') >= 0 ? code.indexOf('&') : code.indexOf('#');
+      return decode((end < 0 ? code : code.substring(0, end)).replace('.', ','));
+   }
+
+   private static final String LINK = "race=";
+
    /** The ghost encode wrote, or null when the text is damaged. */
    static Ghost decode(String text) {
       String[] n = text.trim().split(",");

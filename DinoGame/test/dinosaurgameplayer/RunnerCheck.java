@@ -326,6 +326,7 @@ public final class RunnerCheck {
       gp.step();
       assert gp.ghost() == null && gp.runner().course() != kept.course : "G again: new courses";
       gfile.delete();
+      friendChecks();
 
       // Two players (P): one course for both, started together, P2 ahead of P1 and clear of it; the further one wins
       // the round, and duel runs count for nobody's best.
@@ -893,6 +894,7 @@ public final class RunnerCheck {
       // After a crash of your own Whole run joins as the last button, across the third row, and the others stay put.
       RunnerPanel q = new RunnerPanel(Records.load(file), 1, Sounds.silent(false), true, tall);
       q.setSize(Runner.WIDTH, tall);
+      assert Upright.chip(6, 7)[2] == Runner.WIDTH - 2 * Upright.chip(6, 7)[0] : "a seventh button across the third row";
       mouse(q, jumpX, padY, true);
       mouse(q, jumpX, padY, false);
       run(q);
@@ -901,10 +903,22 @@ public final class RunnerCheck {
       }
       BufferedImage crash = uprightShot(q, tall);
       int[] wholeChip = Upright.chip(6, 7);   // a ghost was kept, so Race your ghost is there too
-      assert wholeChip[2] == Runner.WIDTH - 2 * wholeChip[0] && Upright.chip(4, 7)[0] == Upright.chip(4, 6)[0];
+      assert Upright.chip(4, 7)[0] == Upright.chip(4, 6)[0];
       assert crash.getRGB(wholeChip[0] + 20, wholeChip[1] + 8) == RunnerPanel.INK.getRGB() : "Whole run is drawn filled";
-      mouse(q, wholeChip[0] + 300, wholeChip[1] + 20, true);
-      mouse(q, wholeChip[0] + 300, wholeChip[1] + 20, false);
+      // In the browser Send run shares the third row with it, half each.
+      q.linked("https://example.com/DinoGame/index.html", null);
+      BufferedImage sendShot = uprightShot(q, tall);
+      int[] sendChip = Upright.chip(7, 8);
+      assert Upright.chip(6, 8)[2] == sendChip[2] && sendChip[0] + sendChip[2] == Runner.WIDTH - Upright.chip(6, 8)[0]
+         && sendChip[1] == wholeChip[1] && sendChip[2] > 300 : "Whole run and Send run share the third row";
+      assert sendShot.getRGB(sendChip[0] + 20, sendChip[1] + 8) == RunnerPanel.INK.getRGB() : "Send run is drawn filled";
+      if (java.awt.GraphicsEnvironment.isHeadless()) {   // never the real clipboard
+         mouse(q, sendChip[0] + 100, sendChip[1] + 20, true);
+         mouse(q, sendChip[0] + 100, sendChip[1] + 20, false);
+         assert q.crashLines()[1].equals("Could not copy the link.") : "Send run is tapped";
+      }
+      mouse(q, wholeChip[0] + 100, wholeChip[1] + 20, true);
+      mouse(q, wholeChip[0] + 100, wholeChip[1] + 20, false);
       assert q.picture() != null : "Whole run shows the run";
       // Laid out for half the screen's width and drawn twice its size: the rows fit, and the ribbon fills the band.
       RunPicture wp = q.picture();
@@ -960,6 +974,65 @@ public final class RunnerCheck {
          assert fm.stringWidth(line) <= 400 : line;
       }
       System.out.println("upright phone: the close-up, its camera, the pads, the buttons, the bot's eye, the whole run, two players and the bots");
+   }
+
+   /**
+    * Send run (C), in the browser only: its link carries the run (course, score and keys), and a page opened with
+    * it races that run at once, says whose it is, and lets it go on G; your own ghost stays yours.
+    */
+   private static void friendChecks() throws Exception {
+      String page = "https://example.com/DinoGame/index.html";
+      File sfile = File.createTempFile("dinogame", ".txt");
+      sfile.delete();
+      RunnerPanel sp = new RunnerPanel(Records.load(sfile), 11);
+      sp.runner().press();
+      runYou(sp);
+      assert sp.runLink() == null : "the desktop makes no links";
+      sp.linked(page, null);
+      String link = sp.runLink();
+      assert link.startsWith(page + "?race=") && link.indexOf(',') < 0 && link.indexOf('%') < 0 : link;
+      Ghost sent = Ghost.fromLink(link + "&embed");
+      assert sent != null && sent.encode().equals(Records.load(sfile).ghost.encode()) : "the link carries the run";
+      assert Ghost.fromLink(page + "?embed&race=1.2.9.3") == null && Ghost.fromLink(page + "?embed") == null
+         && Ghost.fromLink(page + "?trace=1.2") == null && Ghost.fromLink(page + "?race=x") == null : "damaged links race nothing";
+      if (java.awt.GraphicsEnvironment.isHeadless()) {   // never the real clipboard
+         key(sp, java.awt.event.KeyEvent.VK_C, true);
+         assert sp.crashLines()[1].equals("Could not copy the link.") && sp.crashLines()[0].startsWith("New best") : String.join("|", sp.crashLines());
+      }
+      sp.setBot(true);
+      assert sp.runLink() == null : "not once the bot has played";
+      sfile.delete();
+
+      // The friend's side: their run is raced at once, its score at the top left; a run without keys loses to it.
+      File ffile = File.createTempFile("dinogame", ".txt");
+      ffile.delete();
+      RunnerPanel fp = new RunnerPanel(Records.load(ffile), 99);
+      fp.linked(page, sent);
+      fp.runner().press();
+      fp.step();
+      assert fp.ghost() == sent && fp.runner().course() == sent.course : "a friend's link races their run";
+      run(fp);
+      assert fp.crashLines()[1].equals("Their run goes on to " + sent.score + ". Watch where it jumps.") : fp.crashLines()[1];
+      Ghost mine = Records.load(ffile).ghost;
+      assert mine != null && mine.score == fp.runner().score() && mine.score < sent.score : "your own ghost is your run";
+      // Beating their run says so and asks for yours back.
+      RunnerPanel bp = new RunnerPanel(Records.load(ffile), 98);
+      bp.linked(page, mine);
+      bp.runner().press();
+      runYou(bp);
+      int beat = bp.runner().score() - mine.score;
+      assert beat > 0 && bp.crashLines()[1].equals("You beat their run by " + beat + ". Press C to send yours back.") : bp.crashLines()[1];
+      // G lets their run go: new courses, and G again races your own ghost.
+      fp.toggleRace();
+      fp.runner().press();
+      fp.step();
+      assert fp.ghost() == null && fp.runner().course() != sent.course : "G leaves their run";
+      fp.toggleRace();
+      fp.runner().press();
+      fp.step();
+      assert fp.ghost() != null && fp.ghost().score == mine.score && fp.ghost() != sent :"G again races your own ghost";
+      ffile.delete();
+      System.out.println("friend's link: Send run carries the run, and a page opened with it races it (" + link.length() + " characters for " + sent.score + ")");
    }
 
    private static BufferedImage uprightShot(RunnerPanel p, int tall) {
