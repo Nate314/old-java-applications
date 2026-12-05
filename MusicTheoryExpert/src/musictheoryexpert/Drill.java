@@ -80,10 +80,22 @@ public enum Drill {
 		Question build(int answer, int root) {
 			return CHORDS_IN_KEY.build(answer, root);
 		}
+	},
+	/** The four notes of a seventh chord one at a time, then together, as Chord qualities plays a triad. */
+	SEVENTHS("Seventh chords", "Which seventh chord is this?", 480, "Major 7th", "Dominant 7th", "Minor 7th",
+			"Half-diminished", "Diminished 7th") {
+		@Override
+		Question build(int answer, int root) {
+			int[] chord = SEVENTH_CHORDS[answer];
+			return new Question(answer, root, new int[][] { { root }, { root + chord[0] }, { root + chord[1] },
+					{ root + chord[2] }, { root, root + chord[0], root + chord[1], root + chord[2] } });
+		}
 	};
 
 	/** Third and fifth above the root of a major, minor, diminished and augmented triad, in half steps. */
 	static final int[][] TRIADS = { { 4, 7 }, { 3, 7 }, { 3, 6 }, { 4, 8 } };
+	/** Third, fifth and seventh above the root of maj7, 7, m7, m7b5 and dim7 chords, in half steps. */
+	static final int[][] SEVENTH_CHORDS = { { 4, 7, 11 }, { 4, 7, 10 }, { 3, 7, 10 }, { 3, 6, 10 }, { 3, 6, 9 } };
 	static final int[] BIG_INTERVAL_STEPS = { 2, 4, 5, 7, 12 };
 	static final MusicalTerms[] SCALE_TYPES = { MusicalTerms.MAJOR, MusicalTerms.NATURAL_MINOR,
 			MusicalTerms.HARMONIC_MINOR, MusicalTerms.MELODIC_MINOR };

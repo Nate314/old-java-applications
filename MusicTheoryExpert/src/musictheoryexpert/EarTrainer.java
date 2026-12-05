@@ -433,7 +433,17 @@ public final class EarTrainer extends JPanel {
 
 	private int choiceColumns(int count) {
 		// Low, at most two rows: four in one row, twelve as six and six.
-		return count <= 3 || low() && count == 4 ? count : count == 4 ? 2 : count <= 6 || narrow() ? 3 : low() ? 6 : 4;
+		// Narrow, five long names (Seventh chords) take two columns, so "Half-diminished" stays readable.
+		return count <= 3 || low() && count == 4 ? count : count == 4 || narrow() && count == 5 && longestChoice() > 9 ? 2
+				: count <= 6 || narrow() ? 3 : low() ? 6 : 4;
+	}
+
+	private int longestChoice() {
+		int longest = 0;
+		for (int i = 0; i < round.drill().choiceCount(); i++) {
+			longest = Math.max(longest, round.drill().choice(i).length());
+		}
+		return longest;
 	}
 
 	/** Works out where everything goes, so painting and the mouse agree. */
@@ -443,10 +453,10 @@ public final class EarTrainer extends JPanel {
 		int drills = Drill.values().length;
 		int chip = (width - 28 - 6 * (drills - 1)) / drills;
 		boolean low = low();
-		int pitch = Math.min(58, (getHeight() - 10) / drills);
+		int pitch = Math.min(58, (getHeight() - 10) / drills), widePitch = widePitch();
 		for (int i = 0; i < drills; i++) {
 			drillRows.add(narrow() ? new Rectangle(14 + i * (chip + 6), 60, chip, 46)
-					: low ? new Rectangle(12, 8 + i * pitch, mainX() - 24, pitch - 6) : new Rectangle(14, 66 + i * ROW_PITCH, mainX() - 32, ROW_PITCH - 6));
+					: low ? new Rectangle(12, 8 + i * pitch, mainX() - 24, pitch - 6) : new Rectangle(14, 66 + i * widePitch, mainX() - 32, widePitch - 6));
 		}
 		int x = mainX(), dy = dy();
 		int mainWidth = Math.max(200, width - x - (narrow() ? 14 : 18));
@@ -464,6 +474,11 @@ public final class EarTrainer extends JPanel {
 		int buttonWidth = Math.min(180, (mainWidth - gap) / 2);
 		againButton = new Rectangle(x, 284 + resultDy(), buttonWidth, 46);
 		nextButton = new Rectangle(x + buttonWidth + gap, 284 + resultDy(), buttonWidth, 46);
+	}
+
+	/** A wide tab's drill rows: 54 px apart, closer when the window is too short for every row and the key help under them. */
+	private int widePitch() {
+		return Math.max(36, Math.min(ROW_PITCH, (getHeight() - 66 - 44) / Drill.values().length));
 	}
 
 	/** How far the result sits below where it does on a wide tab. */
@@ -627,7 +642,7 @@ public final class EarTrainer extends JPanel {
 		}
 		g.setColor(SOFT);
 		g.setFont(new Font("SansSerif", Font.PLAIN, 12));
-		int y = 66 + drills.length * ROW_PITCH + 12;
+		int y = 66 + drills.length * widePitch() + 12;
 		g.drawString("Up / Down: drill   R: restart", 16, y);
 		g.drawString("Space: play   1-9: answer", 16, y + 18);
 	}
@@ -646,8 +661,10 @@ public final class EarTrainer extends JPanel {
 		g.drawString(number, cx - g.getFontMetrics().stringWidth(number) / 2, row.y + 20);
 		if (open) {
 			int stars = records.stars(Drill.values()[i]);
+			// Nine chips on a 390 px phone are about 34 px wide: smaller stars, closer together.
+			int step = row.width >= 42 ? 13 : 10, size = row.width >= 42 ? 6 : 4;
 			for (int s = 0; s < 3; s++) {
-				paintStar(g, cx - 13 + s * 13, row.y + 33, 6, s < stars ? GOLD : DIM);
+				paintStar(g, cx - step + s * step, row.y + 33, size, s < stars ? GOLD : DIM);
 			}
 		} else {
 			paintLock(g, cx - 6, row.y + 27);
@@ -719,7 +736,7 @@ public final class EarTrainer extends JPanel {
 			g.setColor(live || fill != CARD ? TEXT : SOFT);
 			// Low, six answers share a row: the number key (a phone has none) leaves its room to the name.
 			boolean keyed = !low();
-			g.setFont(Look.fitFont(g, drill.choice(i), Font.BOLD, 16, box.width - (keyed ? 36 : comparing ? 34 : 22)));
+			g.setFont(Look.fitFont(g, drill.choice(i), Font.BOLD, 16, box.width - (keyed ? 52 : comparing ? 34 : 22)));
 			g.drawString(drill.choice(i), box.x + (keyed ? 14 : 11), box.y + 28);
 			g.setFont(new Font("SansSerif", Font.PLAIN, 12));
 			g.setColor(live || fill != CARD ? SOFT : DIM);
