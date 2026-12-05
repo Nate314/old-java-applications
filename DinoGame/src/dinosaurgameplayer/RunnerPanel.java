@@ -26,7 +26,7 @@ import javax.swing.Timer;
  * its one pixel from that image: it sees exactly what you see, red marker and all. E switches to evolving bots
  * (Evolution, drawn by EvolveView) and back. A run has its sky (night every 700 points), dust at the dinosaur's feet,
  * a blinking score every 100 points, beeps (M) and a shake when it crashes. G races the ghost of your best run on its
- * own course. P races two players on one keyboard (Duel). L plays by ear (Ears): beats sound each obstacle, and the
+ * own course, V a bot on every new course. P races two players on one keyboard (Duel). L plays by ear (Ears): beats sound each obstacle, and the
  * blindfold hides them. T after a crash shows the whole run in one picture (RunPicture). On a phone held upright the
  * window is the whole screen: the game in close-up, its buttons and the thumb pads (Upright).
  */
@@ -142,6 +142,11 @@ final class RunnerPanel extends JPanel {
    /** In the browser: the page's address, for the links Send run (C) makes, and a friend's run a link brought, raced instead of your ghost. */
    private String page;
    private Ghost friend;
+   /** V: a bot that races you on every new course (the evolution's record holder, or the original bot), and the rounds won. */
+   private Brain rival;
+   private String rivalName;
+   private int yourWins;
+   private int rivalWins;
    /** P: non-null while two players race (P1 is runner); tapped is the runner a click or tap is holding. */
    private Duel duel;
    private Runner tapped;
@@ -176,6 +181,8 @@ final class RunnerPanel extends JPanel {
             int k = e.getKeyCode();
             if (RunnerPanel.this.evolution == null && k == KeyEvent.VK_M) {
                RunnerPanel.this.toggleSound();
+            } else if (k == KeyEvent.VK_V) {
+               RunnerPanel.this.toggleRival();
             } else if (RunnerPanel.this.evolution != null || k == KeyEvent.VK_E) {
                RunnerPanel.this.evolveKey(k);
             } else if (k == KeyEvent.VK_P) {
@@ -399,6 +406,7 @@ final class RunnerPanel extends JPanel {
       boolean on = this.duel == null;
       this.setEvolving(false);
       this.setBot(false);
+      this.rival = null;
       this.duel = on ? new Duel(this.runner, System.nanoTime()) : null;
       this.repaint();
    }
@@ -440,6 +448,7 @@ final class RunnerPanel extends JPanel {
    void setEvolving(boolean on) {
       this.toReady();
       this.racing = false;
+      this.rival = null;
       this.duel = null;
       this.dragging = false;
       this.confirmUntil = 0;
@@ -454,11 +463,26 @@ final class RunnerPanel extends JPanel {
       }
       this.toReady();
       this.duel = null;
+      this.rival = null;
       this.racing = !this.racing;
       if (!this.racing) {
          this.friend = null;   // leaving a friend's run lets it go; G again races your own ghost
       }
       this.runner.setCourse(this.racing ? this.raced().course : null);
+      this.repaint();
+   }
+
+   /**
+    * V: a bot races you, a new course each run: the record holder of Evolve a bot, or the original bot before one is
+    * bred. It plays the course before you start (Ghost.ofBot), so it runs beside you like a ghost. V again: back.
+    */
+   void toggleRival() {
+      boolean on = this.rival == null;
+      this.setEvolving(false);
+      this.rival = on ? this.records.champion != null ? this.records.champion : Brain.original() : null;
+      this.rivalName = this.records.champion != null ? "your champion" : "the original bot";
+      this.yourWins = 0;
+      this.rivalWins = 0;
       this.repaint();
    }
 
@@ -594,6 +618,8 @@ final class RunnerPanel extends JPanel {
                this.sendRun();
             } else if (c[4] == KeyEvent.VK_B) {
                this.toggleBot();
+            } else if (c[4] == KeyEvent.VK_V) {
+               this.toggleRival();
             } else {
                this.evolveKey(c[4]);
             }
@@ -707,7 +733,7 @@ final class RunnerPanel extends JPanel {
          this.flashSteps = 0;
          this.passedBest = false;
          this.bestSteps = 0;
-         this.ghost = this.racing ? this.raced() : null;
+         this.ghost = this.racing ? this.raced() : this.rival != null ? Ghost.ofBot(this.rival, this.runner.course()) : null;
          if (this.ghost != null) {
             this.ghost.start();
          }
@@ -870,7 +896,15 @@ final class RunnerPanel extends JPanel {
             this.records.save();
          }
          String send = this.tall > 0 ? "Tap Send run" : "Press C";
-         String bot = raced != null && raced == this.friend
+         if (raced != null && this.rival != null) {
+            this.yourWins += score > raced.score ? 1 : 0;
+            this.rivalWins += score < raced.score ? 1 : 0;
+         }
+         String rounds = " Rounds: you " + this.yourWins + ", the bot " + this.rivalWins + ".";
+         String bot = raced != null && this.rival != null
+            ? (score > raced.score ? "You beat the bot by " + (score - raced.score) + "."
+               : score == raced.score ? "A dead heat with the bot." : "The bot runs on to " + raced.score + ".") + rounds
+            : raced != null && raced == this.friend
             ? score > raced.score ? "You beat their run by " + (score - raced.score) + ". " + send + " to send yours back."
                : score == raced.score ? "A dead heat with their run." : "Their run goes on to " + raced.score + ". Watch where it jumps."
             : raced != null
@@ -1143,11 +1177,15 @@ final class RunnerPanel extends JPanel {
          g.setFont(SCORE);
          g.setColor(Sky.tint(MUTED, dark));
          g.drawString((this.friend != null ? "THEIRS " : "GHOST ") + pad(this.raced().score), 14, 24);
+      } else if (this.rival != null && !this.bot.isOn()) {
+         g.setFont(SCORE);
+         g.setColor(Sky.tint(BOT_TEXT, dark));
+         g.drawString("YOU " + this.yourWins + " - " + this.rivalWins + " BOT", 14, 24);
       }
       if (this.ears != Ears.Mode.OFF && !this.bot.isOn()) {
          g.setFont(TINY);
          g.setColor(Sky.tint(MUTED, dark));
-         g.drawString(this.ears == Ears.Mode.BLINDFOLD ? "BLINDFOLD: LISTEN" : "PLAYING BY EAR", 14, this.racing ? 40 : 24);
+         g.drawString(this.ears == Ears.Mode.BLINDFOLD ? "BLINDFOLD: LISTEN" : "PLAYING BY EAR", 14, this.racing || this.rival != null ? 40 : 24);
       }
       if (this.ghost != null && !this.bot.isOn() && replay == null) {
          this.paintGhost(g, dark);
@@ -1218,6 +1256,7 @@ final class RunnerPanel extends JPanel {
          chip(labels, keys, "Speed " + SPEEDS[this.speed] + "x (F)", KeyEvent.VK_F);
          chip(labels, keys, System.nanoTime() >= this.confirmUntil ? "Start over (N)" : up ? "Sure? Tap again" : "Sure? N again", KeyEvent.VK_N);
          chip(labels, keys, "Back to the game (E)", KeyEvent.VK_E);
+         chip(labels, keys, this.records.champion != null ? "Race the champion (V)" : "Race the original (V)", KeyEvent.VK_V);
          return "The furthest five of each 20 go on and breed the next.";
       }
       if (this.duel != null) {
@@ -1226,7 +1265,7 @@ final class RunnerPanel extends JPanel {
          chip(labels, keys, "Evolve a bot (E)", KeyEvent.VK_E);
          return "P1: W or Space, S   P2: ↑ and ↓";
       }
-      boolean ghost = this.raced() != null || this.racing;
+      boolean ghost = this.raced() != null || this.racing || this.rival != null;
       String whole = this.picture != null ? "Back (T)" : this.canPicture() ? "Whole run (T)" : null;
       boolean send = this.canSend();
       if (whole != null && !up) {
@@ -1237,7 +1276,9 @@ final class RunnerPanel extends JPanel {
       }
       chip(labels, keys, sound, KeyEvent.VK_M);
       chip(labels, keys, this.ears == Ears.Mode.OFF ? "By ear (L)" : this.ears == Ears.Mode.CUES ? "Beats on (L)" : "Blindfold (L)", KeyEvent.VK_L);
-      if (ghost) {
+      if (this.rival != null) {
+         chip(labels, keys, "Racing the bot (V)", KeyEvent.VK_V);
+      } else if (ghost) {
          chip(labels, keys, this.racing ? "New courses (G)" : this.friend != null ? "Race their run (G)" : "Race your ghost (G)", KeyEvent.VK_G);
       }
       chip(labels, keys, "Two players (P)", KeyEvent.VK_P);
@@ -1264,7 +1305,8 @@ final class RunnerPanel extends JPanel {
    /** Whether key's button is drawn filled: the whole run, what is switched on, and the way into the evolution (on the upright phone only the way back). */
    private boolean chipLit(int key) {
       return key == KeyEvent.VK_E && (this.tall == 0 || this.evolution != null) || key == KeyEvent.VK_G && this.racing || key == KeyEvent.VK_P && this.duel != null
-         || key == KeyEvent.VK_L && this.ears != Ears.Mode.OFF || key == KeyEvent.VK_T || key == KeyEvent.VK_C ||key == KeyEvent.VK_B && this.bot.isOn();
+         || key == KeyEvent.VK_L && this.ears != Ears.Mode.OFF || key == KeyEvent.VK_T || key == KeyEvent.VK_C ||key == KeyEvent.VK_B && this.bot.isOn()
+         || key == KeyEvent.VK_V;
    }
 
    /** The background, the ground and the obstacles of runner's course, by day. */
@@ -1414,7 +1456,7 @@ final class RunnerPanel extends JPanel {
       Color seeThrough = see(dino, 70);
       if (fix != null) {
          g.setColor(Sky.tint(MUTED, dark));
-         g.drawString("SLOW REPLAY: HOW TO GET PAST IT", 14, 24 + (this.racing ? 16 : 0) + (this.ears != Ears.Mode.OFF ? 16 : 0));
+         g.drawString("SLOW REPLAY: HOW TO GET PAST IT", 14, 24 + (this.racing || this.rival != null ? 16 : 0) + (this.ears != Ears.Mode.OFF ? 16 : 0));
       }
       if (c.pressX >= 0 && c.pressX < Runner.WIDTH && (fix == null || fix.steps() >= c.press)) {
          g.setColor(Sky.tint(MUTED, dark));
@@ -1524,7 +1566,21 @@ final class RunnerPanel extends JPanel {
       Runner r = this.ghost.runner();
       Color ink = Sky.tint(DINO, dark);
       boolean apart = Math.round(this.ghostOffset()) != 0 || r.state() == Runner.State.CRASHED || r.dinoTop() != this.runner.dinoTop();
-      this.paintBeside(g, r, this.runner, new Color(ink.getRed(), ink.getGreen(), ink.getBlue(), 80), apart ? "ghost" : null, 0, dark);
+      if (this.rival == null) {
+         this.paintBeside(g, r, this.runner, new Color(ink.getRed(), ink.getGreen(), ink.getBlue(), 80), apart ? "ghost" : null, 0, dark);
+         return;
+      }
+      // A bot racing you: red, with its jump eye (and its duck eye, if it has one) ahead of it while it runs.
+      Color red = Sky.tint(BOT_TEXT, dark);
+      this.paintBeside(g, r, this.runner, new Color(red.getRed(), red.getGreen(), red.getBlue(), 90), apart ? "bot" : null, 0, dark);
+      int dx = (int) Math.round(this.ghostOffset());
+      if (r.state() == Runner.State.RUNNING) {
+         g.setColor(new Color(red.getRed(), red.getGreen(), red.getBlue(), 150));
+         g.fillRect(this.rival.jumpX + dx - 3, this.rival.jumpY - 3, 6, 6);
+         if (this.rival.ducks()) {
+            g.fillRect(this.rival.duckX + dx - 3, this.rival.duckY - 3, 6, 6);
+         }
+      }
    }
 
    /**
@@ -1648,6 +1704,9 @@ final class RunnerPanel extends JPanel {
          : state == Runner.State.READY && this.racing && this.friend != null
          ? new String[] { "A friend sent you their run: " + this.friend.score + " on this course.",
             "Their ghost runs beside you, jump for jump. Get further to win." }
+         : state == Runner.State.READY && this.rival != null && !this.bot.isOn()
+         ? new String[] { "Race the bot: " + this.rivalName + " plays every new course beside you, in red.",
+            "The red squares ahead of it are its eyes. Get further to win the round." }
          : state == Runner.State.READY && this.racing
          ? new String[] { "Your ghost's course: the run where you scored " + this.records.ghost.score + ".",
             "It runs beside you, jump for jump. Get further and you are the ghost." }

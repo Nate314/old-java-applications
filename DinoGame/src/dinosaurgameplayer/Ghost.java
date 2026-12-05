@@ -30,6 +30,21 @@ final class Ghost {
       return new Ghost(runner.course(), runner.score(), inputs);
    }
 
+   /**
+    * brain's run on course (as an evolving bot plays it), kept as a ghost to race. Past the evolution's finish line it
+    * stops playing and runs on into the next obstacle, so every run ends.
+    */
+   static Ghost ofBot(Brain brain, long course) {
+      Evolution.Dino d = new Evolution.Dino(brain, course);
+      while (d.running()) {
+         d.step();
+      }
+      while (d.runner.state() == Runner.State.RUNNING) {
+         d.runner.step();
+      }
+      return of(d.runner);
+   }
+
    /** The same run, with a Runner of its own, so playing it does not move this one. */
    Ghost copy() {
       return new Ghost(this.course, this.score, this.inputs);
