@@ -15,6 +15,8 @@ final class Alarm {
    static final long LATE = 10 * Countdown.MINUTE;
    /** The chimes keep quiet for this long before the alarm: the night. */
    static final long NIGHT = 8 * 60 * Countdown.MINUTE;
+   /** The last half hour of the night, when the Clock tab dawns like a wake-up light. */
+   static final long DAWN = 30 * Countdown.MINUTE;
 
    /** Minutes after midnight, 0 to 1439. */
    private int minute = 7 * 60;
@@ -119,8 +121,16 @@ final class Alarm {
 
    /** True in the night before it rings, when the quarter chimes keep quiet. */
    boolean quiet(long now) {
+      return this.dawn(now) >= 0;
+   }
+
+   /**
+    * How far the night before it has come: -1 outside the night (or off), 0 through the night, rising to 1 over the
+    * last {@link #DAWN}, and 1 while it rings.
+    */
+   double dawn(long now) {
       long at = this.nextAt(now);
-      return this.ringing || at > 0 && at - now <= NIGHT;
+      return this.ringing ? 1 : at == 0 || at - now > NIGHT ? -1 : Math.max(0, 1 - (at - now) / (double)DAWN);
    }
 
    /** Restores the saved alarm; a snooze is kept if it has not yet come due. */
