@@ -50,6 +50,9 @@ public final class GameFrame extends JFrame {
    /** Hints: the search on the position grows this long per tick, until it has had HINT_THINK_MILLIS in all. */
    private static final int HINT_TICK_MILLIS = 60;
    private static final int HINT_THINK_MILLIS = 900;
+   /** A game sent to you plays back in its review one move this often (the first after REPLAY_FIRST_MILLIS), until you step yourself. */
+   private static final int REPLAY_MILLIS = 900;
+   private static final int REPLAY_FIRST_MILLIS = 1500;
    private static final Color TEXT = new Color(230, 235, 245);
    private static final Color QUIET_TEXT = new Color(150, 162, 186);
    private static final Color BUTTON = new Color(46, 58, 86);
@@ -146,6 +149,13 @@ public final class GameFrame extends JFrame {
    /** In the review row: play the game on from the position shown, or take the slip shown again (P). */
    private final JButton playFromButton = new JButton("Play from here");
    private final JButton nextMistakeButton = new JButton("Next mistake");
+   /** Send, beside Review game once a game ends: copies the game's link (or code) for a friend to watch it play back (S). */
+   private final JButton sendButton = new JButton("Send");
+   /** A finished game someone sent: its review plays it back a move at a time, until a step of your own stops it. */
+   private final Timer replayTimer = new Timer(REPLAY_MILLIS, event -> this.replayStep());
+   private boolean replayStepping;
+   /** Watching a game sent to you (shown as Two players): the mode a click goes back to once it is over, or null. */
+   private Mode sentFrom;
    /** This game was played on from a review, so it does not count in the record. */
    private boolean fromReview;
    /** How to play (L, or the button beside the record before the first move): the lesson step shown, or -1 while playing. */
@@ -470,6 +480,10 @@ public final class GameFrame extends JFrame {
       this.reviewButton.setFocusable(false);
       this.reviewButton.addActionListener(event -> this.startReview());
       this.reviewButtonHolder.add(this.reviewButton);
+      this.sendButton.setFocusable(false);
+      this.sendButton.setToolTipText("Copy a " + this.thing() + " to this game, for a friend to watch it play back (S)");
+      this.sendButton.addActionListener(event -> this.sendGame());
+      this.reviewButtonHolder.add(this.sendButton);
       this.learnButton.setFocusable(false);
       this.learnButton.setToolTipText("Learn the rules in six moves (L)");
       this.learnButton.addActionListener(event -> this.startLesson());
@@ -545,6 +559,7 @@ public final class GameFrame extends JFrame {
       this.computerPlayedX = this.watching;
       this.hinted = false;
       this.fromReview = false;
+      this.sentFrom = null;
       boolean backToFriend = choice == Mode.FRIEND && this.mode != Mode.FRIEND;
       this.mode = choice;
       this.record.setLastMode(choice);
@@ -645,6 +660,10 @@ public final class GameFrame extends JFrame {
          this.status.setText("That is not a game " + this.thing() + ".");
          return;
       }
+      if (sentGame(game, code, this.record.friendMoves())) {
+         this.watchSentGame(code, game);
+         return;
+      }
       this.takeOver();
       this.computerTimer.stop();
       this.mode = Mode.FRIEND;
@@ -653,6 +672,55 @@ public final class GameFrame extends JFrame {
       this.moves = code;
       this.friendWaiting = false;
       this.saveFriendGame();
+      this.refresh();
+   }
+
+   /**
+    * A finished game that does not carry on the game with a friend kept here was sent to be watched, not answered (a
+    * friend's game-winning move, which does carry it on, still opens in Friend by link).
+    */
+   static boolean sentGame(GameState game, String code, String friendMoves) {
+      return game.winner != null && (friendMoves.isEmpty() || !code.startsWith(friendMoves));
+   }
+
+   /**
+    * A game sent to you opens in its review at the first move and plays itself back, every move graded as it lands.
+    * It is shown as Two players (X and O by name, nothing counted, the game with a friend left as it was); the click
+    * that starts a new game afterwards goes back to the mode you had, which is still the one kept in the record.
+    */
+   private void watchSentGame(String code, GameState game) {
+      Mode back = this.mode;
+      this.takeOver();
+      this.newGame(Mode.TWO_PLAYERS);
+      this.record.setLastMode(back);
+      this.sentFrom = back;
+      this.setState(game);
+      this.moves = code;
+      this.startReview();
+      this.reviewJump(0, false);
+      this.replayTimer.setInitialDelay(REPLAY_FIRST_MILLIS);
+      this.replayTimer.restart();
+      this.refresh();
+   }
+
+   /** One move of a sent game's play-back; stops at the end. */
+   private void replayStep() {
+      if (this.review == null || this.reviewAt >= this.review.length()) {
+         this.replayTimer.stop();
+         this.refresh();
+         return;
+      }
+      this.replayStepping = true;
+      this.reviewJump(this.reviewAt + 1, true);
+      this.replayStepping = false;
+   }
+
+   /** Send (S), once a game ends: its link (or code) on the clipboard, for a friend to open and watch it play back. */
+   final void sendGame() {
+      if (this.state.winner == null || this.watching || this.review != null || this.lessonStep >= 0) {
+         return;
+      }
+      this.notice = this.copyFriendLink() ? "Copied! Send it to show the game." : "Could not reach the clipboard.";
       this.refresh();
    }
 
@@ -900,7 +968,7 @@ public final class GameFrame extends JFrame {
       }
       this.takeOver();
       if (this.state.winner != null) {
-         this.rematch(this.mode);
+         this.rematch(this.sentFrom != null ? this.sentFrom : this.mode);
          return;
       }
       if (this.computerToMove() || this.mode == Mode.FRIEND && this.friendWaiting) {
@@ -1049,6 +1117,7 @@ public final class GameFrame extends JFrame {
       boolean friend = this.mode == Mode.FRIEND;
       // One button beside the record: Review game at the end, How to play before the first move (unless hints are on), else Hints.
       this.reviewButton.setVisible(reviewable);
+      this.sendButton.setVisible(reviewable);
       this.learnButton.setVisible(fresh && !this.hints);
       this.hintsButton.setVisible(winner == null && !(fresh && !this.hints));
       String[] tallies = this.watching ? new String[]{"Games the computer plays X in do not count.", "Computer's games don't count."}
@@ -1326,6 +1395,7 @@ public final class GameFrame extends JFrame {
 
    private void stopReview() {
       this.reviewTimer.stop();
+      this.replayTimer.stop();
       this.review = null;
    }
 
@@ -1333,6 +1403,9 @@ public final class GameFrame extends JFrame {
    final void reviewJump(int at, boolean drawIn) {
       if (this.review == null) {
          return;
+      }
+      if (!this.replayStepping) {
+         this.replayTimer.stop();   // a step of your own takes over from a sent game's play-back
       }
       at = Math.max(0, Math.min(this.review.length(), at));
       if (at == this.reviewAt) {
@@ -1380,6 +1453,10 @@ public final class GameFrame extends JFrame {
       if (this.review == null) {
          if (keyCode == KeyEvent.VK_R && this.state.winner != null && !this.watching) {
             this.startReview();
+            return true;
+         }
+         if (keyCode == KeyEvent.VK_S && this.state.winner != null) {
+            this.sendGame();
             return true;
          }
          if (keyCode == KeyEvent.VK_L) {
@@ -1505,7 +1582,7 @@ public final class GameFrame extends JFrame {
    private String reviewStatus() {
       Review review = this.review;
       if (this.reviewAt == 0) {
-         return "The start. Step through with > or the arrows.";
+         return this.replayTimer.isRunning() ? "Sent to you: watch the game play back." : "The start. Step through with > or the arrows.";
       }
       int k = this.reviewAt - 1;
       if (this.reviewAt == review.length() && review.done()) {

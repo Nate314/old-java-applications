@@ -143,6 +143,12 @@ public class GameStateCheck {
       for (int board = 0; board < 9; board++) {
          check(java.util.Arrays.equals(game.marks[board], replayed.marks[board]), "replayed marks on board " + board);
       }
+      // Send: a finished game opens to be watched, unless it carries on the game with a friend kept here.
+      String whole = code.toString();
+      String unfinished = whole.substring(0, whole.length() - 2);
+      check(GameFrame.sentGame(replayed, whole, "") && GameFrame.sentGame(replayed, whole, "zz"), "a finished game sent is watched");
+      check(!GameFrame.sentGame(replayed, whole, unfinished) && !GameFrame.sentGame(replayed, whole, whole), "a friend's winning move carries the game on");
+      check(!GameFrame.sentGame(FriendLink.replay(unfinished), unfinished, ""), "an unfinished game is answered, not watched");
       check(FriendLink.moveCode(4 * 9 + 4).equals("e5") && FriendLink.moveCode(0).equals("a1") && FriendLink.moveCode(80).equals("i9"), "move names");
       check(FriendLink.replay("").legalMoves().length == 81, "the empty code is a new game");
       check(FriendLink.replay("e5e5") == null, "a taken cell is not a code");
