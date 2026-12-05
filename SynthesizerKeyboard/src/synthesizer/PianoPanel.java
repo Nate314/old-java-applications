@@ -52,6 +52,8 @@ public final class PianoPanel extends JPanel {
    private static final Color COMING = new Color(110, 150, 240);
    private static final Color COMING_BLACK = new Color(72, 100, 190);
    private static final Color PLAYED = new Color(110, 214, 140);
+   /** In time: a note that went by unplayed. */
+   private static final Color MISSED = new Color(150, 70, 78);
    private static final Color BAR_TEXT = new Color(16, 18, 28);
    private static final Color LANDING = new Color(255, 196, 60, 130);
    /** How many beats of the song the falling notes show above the keys in FALL pixels (a taller space shows more, at the same scale). */
@@ -80,6 +82,8 @@ public final class PianoPanel extends JPanel {
    private Song song;
    /** The note drawn in gold, the one on the keys. */
    private int next;
+   /** In time: the run whose grades color the notes gone by (missed ones red), or null in a lesson that waits. */
+   private Timing timing;
    /** The scroll, in beats from the song's start: it glides from {@code fromBeat} to {@code toBeat} over {@code glideMillis}. */
    private double fromBeat;
    private double toBeat;
@@ -170,6 +174,7 @@ public final class PianoPanel extends JPanel {
       this.trail.clear();
       this.chordKeys = song == null ? null : Backing.chords(song);
       this.next = 0;
+      this.timing = null;
       this.missKey = -1;
       this.glideMillis = 0;
       this.toBeat = 0;
@@ -219,6 +224,26 @@ public final class PianoPanel extends JPanel {
          this.toBeat = this.song.start(note);
          this.glide(this.toBeat + this.song.beats(note), millis);
       }
+   }
+
+   /**
+    * In time: the song moves down at tempo, from {@code countBeats} beats before its first note to its end, without
+    * waiting; each note lands on the keys on its beat.
+    */
+   public void run(Timing timing, int countBeats, int beatMillis) {
+      if (this.song != null) {
+         this.timing = timing;
+         this.next = -1;
+         double end = this.song.start(this.song.length());
+         this.glide(end, (int)Math.round((end + countBeats) * beatMillis));
+         this.fromBeat = -countBeats;
+      }
+   }
+
+   /** In time: note {@code note} has reached the keys (gold); the ones before it show how they went. */
+   public void setNext(int note) {
+      this.next = note;
+      this.repaint();
    }
 
    /** Flashes key {@code key}'s lane red, for a wrong note. */
@@ -479,7 +504,8 @@ public final class PianoPanel extends JPanel {
          boolean black = isBlack(key);
          int[] span = this.keySpan(key);
          int inset = black ? 2 : Math.max(3, span[1] / 8);
-         g.setColor(note < this.next ? PLAYED : note == this.next ? (black ? HINT_BLACK : HINT) : black ? COMING_BLACK : COMING);
+         boolean played = this.timing == null ? note < this.next : this.timing.grade(note) != Timing.MISSED;
+         g.setColor(played ? PLAYED : note < this.next ? MISSED : note == this.next ? (black ? HINT_BLACK : HINT) : black ? COMING_BLACK : COMING);
          g.fillRoundRect(span[0] + inset, barTop, span[1] - 2 * inset, bottom - barTop, 10, 10);
          if (bottom - barTop >= metrics.getAscent() + 6) {
             g.setColor(BAR_TEXT);
