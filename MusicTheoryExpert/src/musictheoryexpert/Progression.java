@@ -485,6 +485,71 @@ public final class Progression {
 		}
 	}
 
+	/**
+	 * The chords of the key that fit the melody best, one a bar for the bars there are (Write a tune the other way
+	 * round). Each eighth of a bar scores its sounding notes for the chord: plus when a note is in it, minus when not,
+	 * counting most on beat 1, then beat 3, then the other beats, least between beats, where passing notes go. The
+	 * chords that usually follow one another, a home chord to start and end, and the bar's own chord count a little,
+	 * a diminished chord a little against; the best whole run is found bar by bar. A bar with no notes keeps its chord.
+	 */
+	public int[] fitChords() {
+		int bars = degrees.size();
+		if (bars == 0) {
+			return new int[0];
+		}
+		int[][] score = new int[bars][8];
+		for (int bar = 0; bar < bars; bar++) {
+			for (int degree = 1; degree <= 7; degree++) {
+				java.util.Set<Integer> chord = new java.util.HashSet<>();
+				for (int note : triad(degree)) {
+					chord.add(Math.floorMod(note, 12));
+				}
+				int s = (degree == degrees.get(bar) ? 1 : 0) + (quality(degree).equals("dim") ? -6 : 0);
+				s += (bar == 0 || bar == bars - 1) && degree == 1 ? 4 : 0;
+				boolean heard = false;
+				for (int[] note : melody()) {
+					for (int e = Math.max(note[0], bar * EIGHTHS); e < Math.min(note[0] + note[2], (bar + 1) * EIGHTHS); e++) {
+						int at = e % EIGHTHS, weight = at == 0 ? 8 : at == 4 ? 6 : at % 2 == 0 ? 4 : 2;
+						s += chord.contains(note[1] % 12) ? weight : -weight;
+						heard = true;
+					}
+				}
+				score[bar][degree] = heard || degree == degrees.get(bar) ? s : -1000;
+			}
+		}
+		// Best total ending on each chord, bar by bar, and the chord before it.
+		int[][] best = new int[bars][8], from = new int[bars][8];
+		for (int degree = 1; degree <= 7; degree++) {
+			best[0][degree] = score[0][degree];
+		}
+		for (int bar = 1; bar < bars; bar++) {
+			for (int degree = 1; degree <= 7; degree++) {
+				best[bar][degree] = Integer.MIN_VALUE;
+				for (int before = 1; before <= 7; before++) {
+					int pull = 0;
+					for (int next : NEXT[before]) {
+						pull = next == degree ? 2 : pull;
+					}
+					int total = best[bar - 1][before] + pull + score[bar][degree];
+					if (total > best[bar][degree]) {
+						best[bar][degree] = total;
+						from[bar][degree] = before;
+					}
+				}
+			}
+		}
+		int[] fitted = new int[bars];
+		for (int degree = 1; degree <= 7; degree++) {
+			if (fitted[bars - 1] == 0 || best[bars - 1][degree] > best[bars - 1][fitted[bars - 1]]) {
+				fitted[bars - 1] = degree;
+			}
+		}
+		for (int bar = bars - 1; bar > 0; bar--) {
+			fitted[bar - 1] = from[bar][fitted[bar]];
+		}
+		return fitted;
+	}
+
 	/** The melody's notes that start at {@code slot}, as {slot, pitch, length}. */
 	public List<int[]> notesAt(int slot) {
 		List<int[]> notes = melody();
