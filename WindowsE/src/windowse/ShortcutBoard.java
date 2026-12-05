@@ -194,6 +194,57 @@ final class ShortcutBoard extends JPanel {
    private static final Font TIDY_FONT = new Font("SansSerif", Font.BOLD, 11);
    private static final Color TIDY_BACK = new Color(222, 245, 226);
    private static final Color TIDY_EDGE = new Color(40, 140, 70);
+   /**
+    * Pocket pads: the step being changed (-1: none), picked by tapping its frame. A bar of finger-sized buttons takes the
+    * head's place: - and + turn its count, the arrows move it, x takes it off and Done gives the head back to the picked key.
+    */
+   private int editing = -1;
+   private final List<BarButton> bar = new ArrayList<>();
+   /** The bar's buttons are 44 px, a finger's size on a phone (the frames' own corners are 24). */
+   static final int BAR = 44;
+
+   /** One of the step bar's buttons, drawing its own sign: '-', '+', '<', '>', 'x', or 'd' for Done. */
+   static final class BarButton extends JButton {
+      private static final Color FAINT = new Color(200, 204, 214);
+      final char kind;
+
+      BarButton(char kind, String name, Runnable act) {
+         this.kind = kind;
+         this.setFocusable(false);   // the keyboard stays on the frame being changed
+         this.setFocusPainted(false);
+         this.setBorderPainted(false);
+         this.setContentAreaFilled(false);
+         this.setToolTipText(name);
+         this.getAccessibleContext().setAccessibleName(name);
+         this.addActionListener(event -> act.run());
+      }
+
+      @Override
+      protected void paintComponent(Graphics graphics) {
+         Graphics2D g = (Graphics2D) graphics;
+         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+         int w = this.getWidth(), h = this.getHeight(), cx = w / 2, cy = h / 2;
+         boolean done = this.kind == 'd', on = this.isEnabled();
+         g.setColor(done ? KeyCap.ACCENT : Color.WHITE);
+         g.fillRoundRect(0, 0, w, h, 12, 12);
+         g.setColor(done ? KeyCap.ACCENT : on ? new Color(170, 176, 190) : FAINT);
+         g.drawRoundRect(0, 0, w - 1, h - 1, 12, 12);
+         Color ink = done ? Color.WHITE : on ? INK : FAINT;
+         g.setColor(ink);
+         g.setStroke(new java.awt.BasicStroke(2.5f));
+         switch (this.kind) {
+            case '+': g.drawLine(cx, cy - 8, cx, cy + 8);   // and its bar, as the -
+            case '-': g.drawLine(cx - 8, cy, cx + 8, cy); break;
+            case '<': KeyCap.paintArrow(g, Shortcut.LEFT, cx, cy, ink); break;
+            case '>': KeyCap.paintArrow(g, Shortcut.RIGHT, cx, cy, ink); break;
+            case 'x': g.drawLine(cx - 6, cy - 6, cx + 6, cy + 6); g.drawLine(cx - 6, cy + 6, cx + 6, cy - 6); break;
+            default:
+               g.setFont(new Font("SansSerif", Font.BOLD, 13));
+               g.drawString("Done", cx - g.getFontMetrics().stringWidth("Done") / 2, cy + 5);
+         }
+      }
+   }
 
    /**
     * onPick runs when a key is clicked; onPress when one is double-clicked (pick it and press it). count: the field
@@ -274,6 +325,49 @@ final class ShortcutBoard extends JPanel {
       this.tidyButton.setVisible(false);
       this.tidyButton.addActionListener(event -> this.tidyUp());
       this.add(this.tidyButton);
+      if (pocket) {   // after Tidy's offer, which the self-check finds as the board's first plain button
+         int y = lap ? 4 : 12;
+         this.barButton('-', "One press less", () -> this.recount(this.editing, -1), MARGIN + 2, y);
+         this.barButton('+', "One press more", () -> this.recount(this.editing, 1), MARGIN + 2 + BAR + 56, y);
+         this.barButton('<', "Move it back a place", () -> this.nudge(this.editing, -1), MARGIN + 2 + 2 * BAR + 64, y);
+         this.barButton('>', "Move it on a place", () -> this.nudge(this.editing, 1), MARGIN + 2 + 3 * BAR + 68, y);
+         this.barButton('x', "Take it off the list", () -> this.onRemove.accept(this.editing), MARGIN + 2 + 4 * BAR + 76, y);
+         this.barButton('d', "Done changing the step", () -> this.edit(-1), MARGIN + 2 + 5 * BAR + 84, y);
+      }
+   }
+
+   private void barButton(char kind, String name, Runnable act, int x, int y) {
+      BarButton b = new BarButton(kind, name, act);
+      b.setBounds(x, y, kind == 'd' ? BAR + 4 : BAR, BAR);
+      b.setVisible(false);
+      this.add(b);
+      this.bar.add(b);
+   }
+
+   /** Pocket pads: step i (from 0) is the one to change on the bar, or none (-1); it shows or hides the bar. */
+   void edit(int i) {
+      if (this.pocket) {
+         this.editing = i >= 0 && i < this.shown.size() ? i : -1;
+         this.layoutBar();
+         this.repaint();
+      }
+   }
+
+   int editing() {
+      return this.editing;
+   }
+
+   /** The bar shows while a step is being changed and no run goes, the count field in its place otherwise. */
+   private void layoutBar() {
+      boolean on = this.editing >= 0 && this.editing < this.shown.size() && !this.running;
+      this.count.setVisible(!this.running && !on);
+      for (BarButton b : this.bar) {
+         b.setVisible(on);
+         int times = on ? this.shown.get(this.editing).times : 0;
+         b.setEnabled(on && (b.kind == '-' ? times > 1 : b.kind == '+' ? times < Step.MOST_TIMES
+            : b.kind == '<' ? this.editing > 0 : b.kind != '>' || this.editing < this.shown.size() - 1));
+         b.repaint();
+      }
    }
 
    /** A key's x, y, width and height, from its row and where it starts and how wide it is, in tenths of a key. */
@@ -289,6 +383,7 @@ final class ShortcutBoard extends JPanel {
       for (KeyCap cap : this.caps.values()) {
          cap.setPicked(cap.shortcut == shortcut);
       }
+      this.edit(-1);   // the head is the picked key's again
       this.repaint();
    }
 
@@ -322,6 +417,8 @@ final class ShortcutBoard extends JPanel {
          this.readies.add(this.goalCard);
          this.judge();
       }
+      this.editing = Math.min(this.editing, this.shown.size() - 1);   // the last step taken off: the one before it
+      this.layoutBar();
       for (int i = 0; this.shown.isEmpty() && this.goal < 0 && i < ReadyList.RECIPES.length; i++) {   // each card two frames wide
          ReadyList card = new ReadyList(ReadyList.RECIPES[i], this::hint, recipe -> this.onReady.accept(recipe.steps));
          card.setBounds(this.frame(2 * i).union(this.frame(2 * i + 1)));
@@ -529,6 +626,9 @@ final class ShortcutBoard extends JPanel {
          return false;
       }
       this.pills.get(i).requestFocusInWindow();
+      if (this.editing >= 0) {   // the bar follows the step it changed (or the one now in its place)
+         this.edit(i);
+      }
       return true;
    }
 
@@ -697,7 +797,7 @@ final class ShortcutBoard extends JPanel {
       for (Step step : run) {
          this.total += step.times;
       }
-      this.count.setVisible(false);   // the head shows the step being pressed, and its count, in its place
+      this.layoutBar();   // the head shows the step being pressed, and its count, in the field's (or the bar's) place
       this.peek = -1;
       this.hint = null;
       for (ReadyList card : this.readies) {
@@ -737,7 +837,7 @@ final class ShortcutBoard extends JPanel {
    void stopped() {
       this.running = false;
       this.current = null;
-      this.count.setVisible(true);
+      this.layoutBar();
       this.release.stop();
       for (KeyCap cap : this.caps.values()) {
          cap.setPushed(false);
@@ -819,6 +919,19 @@ final class ShortcutBoard extends JPanel {
    private void paintHead(Graphics2D g) {
       Step step = this.running ? this.run.get(this.stepAt(Math.max(0, this.done - 1))) : null;
       Shortcut head = step != null ? step.shortcut : this.picked;
+      if (this.bar.size() > 0 && this.bar.get(0).isVisible()) {   // the step bar: its keys between - and +, and which step it is
+         Step edited = this.shown.get(this.editing);
+         int y = this.bar.get(0).getY();
+         g.setColor(INK);
+         g.setFont(new Font("SansSerif", Font.BOLD, 15));
+         String keys = StepPill.text(edited);
+         g.drawString(keys, MARGIN + 2 + BAR + 28 - g.getFontMetrics().stringWidth(keys) / 2, y + BAR / 2 + 5);
+         g.setColor(MUTED);
+         g.setFont(new Font("SansSerif", Font.PLAIN, 12));
+         String says = "Changing step " + (this.editing + 1) + " of " + this.shown.size() + ": " + edited.label();
+         g.drawString(says, this.lap ? MARGIN + 2 + 6 * BAR + 98 : MARGIN + 2, this.lap ? y + BAR / 2 + 5 : y + BAR + 18);
+         return;
+      }
       if (head == null) {
          return;
       }
@@ -889,7 +1002,7 @@ final class ShortcutBoard extends JPanel {
          : this.tidyButton.isVisible() ? ""
          : this.tidied != null ? this.tidied
          : n == 0 ? (this.pocket ? "Add step, or start from a ready list:" : "Add step lists the picked key, or start from a ready list; DO IT!!! presses it in order.")
-         : n + " of " + WindowsEWindow.MAX_STEPS + (this.pocket ? ", each the screen after it; drag to reorder" : ", each frame the screen after it: point at one to see it bigger, drag one to reorder");
+         : n + " of " + WindowsEWindow.MAX_STEPS + (this.pocket ? ": tap one to change it, drag to reorder" : ", each frame the screen after it: point at one to see it bigger, drag one to reorder");
       g.setColor(this.recording ? WindowsEWindow.RECORDING : this.goal >= 0 && this.matched || this.tidied != null ? TIDY_EDGE : this.showing && this.friend ? KeyCap.ACCENT : MUTED);
       g.drawString(says, x + 48, y + 14);
       for (int i = 0; i < WindowsEWindow.MAX_STEPS; i++) {

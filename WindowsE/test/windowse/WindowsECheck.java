@@ -68,6 +68,7 @@ public class WindowsECheck {
       dareChecks();
       tidyChecks();
       countChecks();
+      barChecks();
       System.out.println("WindowsECheck: all checks passed");
       System.exit(0);
    }
@@ -358,6 +359,79 @@ public class WindowsECheck {
          check("2 frames".equals(got[1]), "turning keeps every step" + where + ": " + got[1]);
          check(keys.log.isEmpty(), "turning counts presses nothing" + where);
       }
+   }
+
+   /**
+    * The step bar: on the pocket and lap pads a tap on a frame puts a bar of 44 px buttons over the storyboard (the full
+    * keyboard has none); its + counts that step once more, its arrows move it and the bar follows, its x takes it off,
+    * - at 1 and > on the last step do nothing, Done puts it away, and so does picking a key. None of it presses a key.
+    */
+   static void barChecks() throws Exception {
+      if (java.awt.GraphicsEnvironment.isHeadless()) {
+         return;
+      }
+      for (int pad = 0; pad < 3; pad++) {
+         boolean pocket = pad > 0, lap = pad == 2;
+         Recorder keys = new Recorder();
+         List<String> copied = new ArrayList<>();
+         String[] got = new String[4];
+         SwingUtilities.invokeAndWait(() -> {
+            WindowsEWindow w = new WindowsEWindow(keys, copied::add, null, Step.parse("Ex3-Left-Up"), pocket, lap);
+            StepPill first = pills(w).get(0);
+            ShortcutBoard board = (ShortcutBoard) first.getParent();
+            click(first, first.getWidth() / 2, 20);   // its screen
+            ShortcutBoard.BarButton plus = bar(w, "One press more");
+            got[0] = board.editing() + (plus == null ? " no bar" : " " + plus.isVisible() + " " + plus.getWidth() + "x" + plus.getHeight()
+               + (plus.getY() + plus.getHeight() <= first.getY() && bar(w, "Done changing the step").getX()
+                  + bar(w, "Done changing the step").getWidth() <= board.getWidth() ? " clear" : " over"));
+            if (plus == null) {
+               w.dispose();
+               return;
+            }
+            plus.doClick();
+            button(w, "Send").doClick();
+            bar(w, "Move it on a place").doClick();
+            button(w, "Send").doClick();
+            got[1] = board.editing() + "";
+            bar(w, "Take it off the list").doClick();
+            button(w, "Send").doClick();
+            ShortcutBoard.BarButton less = bar(w, "One press less"), on = bar(w, "Move it on a place");
+            got[2] = board.editing() + " " + less.isEnabled() + " " + on.isEnabled();
+            less.doClick();
+            on.doClick();
+            button(w, "Send").doClick();
+            bar(w, "Done changing the step").doClick();
+            String done = board.editing() + " " + plus.isVisible();
+            click(pills(w).get(0), pills(w).get(0).getWidth() / 2, 20);
+            cap(w, Shortcut.RUN).doClick();
+            got[3] = done + ", " + board.editing();
+            w.dispose();
+         });
+         String where = " (pad " + pad + ")";
+         if (!pocket) {
+            check("-1 no bar".equals(got[0]), "the full keyboard has no step bar: " + got[0]);
+            continue;
+         }
+         check("0 true 44x44 clear".equals(got[0]), "a tap on a frame shows the bar, 44 px buttons clear of the frames" + where + ": " + got[0]);
+         check(copied.equals(Arrays.asList("Ex4-Left-Up", "Left-Ex4-Up", "Left-Up", "Left-Up")),
+            "+ counts once more, > moves it, x takes it off, - at 1 and > at the end do nothing" + where + ": " + copied);
+         check("1".equals(got[1]), "the bar follows the step it moved" + where + ": " + got[1]);
+         check("1 false false".equals(got[2]), "the bar goes on to the step in its place, at 1 and last" + where + ": " + got[2]);
+         check("-1 false, -1".equals(got[3]), "Done puts the bar away, and so does picking a key" + where + ": " + got[3]);
+         check(keys.log.isEmpty(), "the step bar presses nothing" + where);
+      }
+   }
+
+   private static ShortcutBoard.BarButton bar(java.awt.Container in, String name) {
+      for (java.awt.Component c : in.getComponents()) {
+         ShortcutBoard.BarButton b = c instanceof ShortcutBoard.BarButton
+            && name.equals(c.getAccessibleContext().getAccessibleName()) ? (ShortcutBoard.BarButton) c
+            : c instanceof java.awt.Container ? bar((java.awt.Container) c, name) : null;
+         if (b != null) {
+            return b;
+         }
+      }
+      return null;
    }
 
    /**
