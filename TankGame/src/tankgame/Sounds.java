@@ -108,6 +108,15 @@ final class Sounds
         note(TINK, 91, 40, 35, 60);
     }
 
+    /** Two shells shoot each other down: a bright clang and a crack. */
+    void clash()
+    {
+        cue("clash");
+        note(TINK, 100, 90, 0, 50);
+        note(TINK, 93, 70, 40, 90);
+        note(SHOT, 60, 80, 0, 90);
+    }
+
     /** A shell bursts on a wall. */
     void burst()
     {
