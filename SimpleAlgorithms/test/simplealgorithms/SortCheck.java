@@ -23,6 +23,10 @@ public class SortCheck {
 						step.apply(values);
 						String said = step.describe(values);
 						check(!said.isEmpty() && said.indexOf('%') < 0, Sorts.NAMES[algorithm] + ": every step says why");
+						// The Code view lights the step's line: a compare on an "a > b" line, a swap on a swap, a write on "v[k] =".
+						String line = Sorts.SOURCE[algorithm][step.line];
+						check(line.contains(step.kind == Sorts.COMPARE ? " > " : step.kind == Sorts.SWAP ? "swap(" : "v[k] = "),
+								Sorts.NAMES[algorithm] + ": step on line " + step.line + " (" + line.trim() + ")");
 					}
 					check(Arrays.equals(values, sorted), Sorts.NAMES[algorithm] + " sorts " + n + " " + Sorts.ORDERS[order]);
 				}
@@ -36,6 +40,18 @@ public class SortCheck {
 		check(said(4, new int[] { 3, 1, 2 }, 1).equals("1 is smaller than the pivot 2, so it joins the small side."), "quicksort small side note");
 		check(said(3, new int[] { 2, 1 }, 0).equals("1 from the right half is smaller than 2 from the left, so 1 goes to place 1."), "merge compare note");
 		check(said(3, new int[] { 2, 1 }, 2).equals("One half is used up, so 2, next from the other, goes to place 2."), "merge used-up note");
+
+		// Merge sort's compare weighs c (its left value) against the value at b, and the write after it is on the line
+		// that answer picks, as the Code view shows.
+		int[] merged = Sorts.numbers(3, 32, new Random(3));
+		List<Sorts.Step> mergeSteps = Sorts.trace(3, merged);
+		for (int i = 0; i < mergeSteps.size(); i++) {
+			Sorts.Step step = mergeSteps.get(i);
+			if (step.kind == Sorts.COMPARE) {
+				check(mergeSteps.get(i + 1).line == (step.c > merged[step.b] ? 11 : 12), "merge sort writes on the line its compare picks");
+			}
+			step.apply(merged);
+		}
 
 		// The lessons the race shows hold for these numbers.
 		int[] nearly = Sorts.numbers(1, 64, new Random(1));
