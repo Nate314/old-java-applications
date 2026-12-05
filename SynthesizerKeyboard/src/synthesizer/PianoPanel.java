@@ -513,15 +513,7 @@ public final class PianoPanel extends JPanel {
    /** The falling notes in the {@code top} pixels above the keys: lanes, then a bar per note, landing on the keys' top edge. */
    private void paintFall(Graphics2D g, int width, int top, Font font) {
       this.paintLanes(g, width, top);
-      long sinceMiss = System.currentTimeMillis() - this.missAt;
-      if (this.missKey >= 0 && sinceMiss < MISS_MILLIS) {
-         int[] span = this.keySpan(this.missKey);
-         int strength = (int)(170 * (MISS_MILLIS - sinceMiss) / MISS_MILLIS);
-         for (int band = 0; band < 8; band++) {
-            g.setColor(new Color(232, 72, 72, strength * (band + 1) / 8));
-            g.fillRect(span[0], top * band / 8, span[1], top * (band + 1) / 8 - top * band / 8);
-         }
-      }
+      this.paintMiss(g, top);
 
       double beat = this.shownBeat();
       double perBeat = top / this.beatsShown();
@@ -555,6 +547,19 @@ public final class PianoPanel extends JPanel {
       g.fillRect(0, top - 3, width, 3);
    }
 
+   /** A wrong key's lane flashes red, fading. */
+   private void paintMiss(Graphics2D g, int top) {
+      long sinceMiss = System.currentTimeMillis() - this.missAt;
+      if (this.missKey >= 0 && sinceMiss < MISS_MILLIS) {
+         int[] span = this.keySpan(this.missKey);
+         int strength = (int)(170 * (MISS_MILLIS - sinceMiss) / MISS_MILLIS);
+         for (int band = 0; band < 8; band++) {
+            g.setColor(new Color(232, 72, 72, strength * (band + 1) / 8));
+            g.fillRect(span[0], top * band / 8, span[1], top * (band + 1) / 8 - top * band / 8);
+         }
+      }
+   }
+
    /** The space over the keys, darker towards the top (in bands: the shim has no gradient paint), with a lane per key. */
    private void paintLanes(Graphics2D g, int width, int top) {
       for (int band = 0; band < 8; band++) {
@@ -576,6 +581,8 @@ public final class PianoPanel extends JPanel {
    /** Outside a lesson: the notes played rise out of their keys, a bar each as long as it was held; a line invites the first. */
    private void paintRise(Graphics2D g, int width, int top, Font font) {
       this.paintLanes(g, width, top);
+      // By ear: a wrong note flashes here too.
+      this.paintMiss(g, top);
       long now = System.currentTimeMillis();
       g.setFont(font);
       FontMetrics metrics = g.getFontMetrics();

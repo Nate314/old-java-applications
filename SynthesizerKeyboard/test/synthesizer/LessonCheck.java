@@ -27,6 +27,7 @@ public final class LessonCheck {
       checkRange();
       checkPhone();
       checkDuet();
+      checkEcho();
       System.out.println("LessonCheck: all checks passed");
    }
 
@@ -48,25 +49,76 @@ public final class LessonCheck {
       assert bar.lessonChipAt(380, 60) == -1 : "free play has no lesson buttons";
       Lesson lesson = new Lesson(Song.ALL[0]);
       bar.show(lesson, -1, false);
-      // Narrow: four buttons of 50 px end 10 px from the right edge.
-      int left = 390 - 10 - 4 * 50;
-      assert bar.lessonChipAt(left + 5, 60) == 0 && bar.lessonChipAt(left + 60, 60) == 1 && bar.lessonChipAt(left + 110, 60) == 2
-         && bar.lessonChipAt(left + 195, 60) == 3 : "Listen, In time, Restart, Songs";
+      // Narrow: five buttons of 44 px end 10 px from the right edge.
+      int left = 390 - 10 - 5 * 44;
+      assert bar.lessonChipAt(left + 5, 60) == 0 && bar.lessonChipAt(left + 50, 60) == 1 && bar.lessonChipAt(left + 100, 60) == 2
+         && bar.lessonChipAt(left + 140, 60) == 3 && bar.lessonChipAt(left + 215, 60) == 4 : "Listen, In time, By ear, Restart, Songs";
       assert bar.lessonChipAt(left - 3, 60) == -1 && bar.lessonChipAt(left + 5, 20) == -1 && bar.lessonChipAt(385, 60) == -1 : "off the buttons";
       assert bar.chipAt(left + 5, 60) == -1 : "the song chips are away during a lesson";
       // The notes coming up stop short of the buttons: the strip's background shows in the gap before them.
       assert (paint(bar).getRGB(left - 3, 60) & 0xffffff) == 0x20232e : "notes stop before the lesson's buttons";
       bar.setSize(900, LessonBar.HEIGHT);
-      assert bar.lessonChipAt(900 - 10 - 4 * 78 + 5, 60) == 0 && bar.lessonChipAt(900 - 12, 60) == 3 : "wide: four buttons of 78 px";
-      // An In time result paints (its lines fit or are cut short) at every width, and keeps its four buttons.
+      assert bar.lessonChipAt(900 - 10 - 5 * 78 + 5, 60) == 0 && bar.lessonChipAt(900 - 12, 60) == 4 : "wide: five buttons of 78 px";
+      // An In time result paints (its lines fit or are cut short) at every width, and keeps its five buttons.
       Timing run = new Timing(Song.ALL[0], 420);
       run.press(Song.ALL[0].key(0), 0);
       for (int width : new int[]{390, 500, 900}) {
          bar.setSize(width, LessonBar.HEIGHT);
          bar.show(lesson, -1, false, run, Song.ALL[0].length());
          paint(bar);
-         assert bar.lessonChipAt(width - 12, 60) == 3 : "Songs is the last button after a run";
+         assert bar.lessonChipAt(width - 12, 60) == 4 : "Songs is the last button after a run";
       }
+   }
+
+   /** By ear: phrases are lines cut where a word ends, a wrong note starts the phrase over, and the strip hides the notes not played back. */
+   private static void checkEcho() {
+      // Mary's lines of 13 notes are cut after "lamb,": "Ma- ry had a lit- tle lamb," then "lit- tle lamb, lit- tle lamb,".
+      assert java.util.Arrays.equals(Echo.starts(Song.ALL[0]), new int[]{0, 7, 13, 20, 26}) : java.util.Arrays.toString(Echo.starts(Song.ALL[0]));
+      // Ode to Joy's 15-note lines: "Freu- de, schö- ner Göt- ter- fun- ken," then "Toch- ter aus E- ly- si- um!".
+      assert java.util.Arrays.equals(Echo.starts(Song.ALL[2]), new int[]{0, 8, 15, 23, 30}) : java.util.Arrays.toString(Echo.starts(Song.ALL[2]));
+      for (Song song : Song.ALL) {
+         int[] starts = Echo.starts(song);
+         for (int phrase = 0; phrase + 1 < starts.length; phrase++) {
+            int length = starts[phrase + 1] - starts[phrase];
+            assert length >= 2 && length <= Echo.MAX_PHRASE : song.id() + " phrase " + phrase + " has " + length + " notes";
+            assert starts[phrase] == 0 || song.word(starts[phrase] - 1).endsWith(" ") : song.id() + " phrase " + phrase + " starts mid-word";
+         }
+      }
+      // A recorded tune of 20 notes, no words: three phrases of up to eight.
+      Song tune = Tune.decode("a2c2e2a2c2e2a2c2e2a2c2e2a2c2e2a2c2e2a2c2", "x");
+      assert java.util.Arrays.equals(Echo.starts(tune), new int[]{0, 6, 13, 20}) : java.util.Arrays.toString(Echo.starts(tune));
+
+      Echo echo = new Echo(Song.ALL[0]);
+      assert echo.phrases() == 4 && Tune.encode(echo.phraseSong()).equals("e2c2a2c2e2e2e4") : Tune.encode(echo.phraseSong());
+      Song mary = Song.ALL[0];
+      // Phrase 1 with a slip on its third note: back to its start, and it no longer counts as first time.
+      assert echo.press(mary.key(0)) == Echo.RIGHT && echo.press(mary.key(1)) == Echo.RIGHT;
+      assert echo.press(11) == Echo.WRONG && echo.position() == 0 && echo.wrong() == 1;
+      for (int note = 0; note < 7; note++) {
+         assert echo.press(mary.key(note)) == (note == 6 ? Echo.PHRASE_DONE : Echo.RIGHT);
+      }
+      assert echo.phrase() == 1 && echo.phraseStart() == 7 && echo.clean() == 0;
+      LessonBar bar = new LessonBar(SongRecords.load(new File("no-such-records.txt")));
+      bar.setSize(900, LessonBar.HEIGHT);
+      bar.setEcho(echo, false);
+      bar.show(new Lesson(mary), -1, false);
+      // The next note's chip is gold with a "?", never its key.
+      java.awt.image.BufferedImage shown = paint(bar);
+      assert (shown.getRGB(10 + 6, 60) & 0xffffff) == 0xffc43c : "the hidden next note is gold";
+      for (int note = 7; note < mary.length(); note++) {
+         assert echo.press(mary.key(note)) != Echo.WRONG;
+      }
+      assert echo.finished() && echo.clean() == 3 && echo.stars() == 2 && echo.press(0) == Echo.WRONG;
+      for (int width : new int[]{390, 500, 900}) {
+         bar.setSize(width, LessonBar.HEIGHT);
+         paint(bar);
+         assert bar.lessonChipAt(width - 12, 60) == 4 : "Songs is the last button after a run by ear";
+      }
+      Echo perfect = new Echo(Song.ALL[1]);
+      for (int note = 0; note < Song.ALL[1].length(); note++) {
+         perfect.press(Song.ALL[1].key(note));
+      }
+      assert perfect.finished() && perfect.stars() == 3 && perfect.clean() == perfect.phrases();
    }
 
    /** Duet: the answer starts where the phrase ended, moves the other way in its rhythm, comes home, and rises in lilac with a pill to turn it off. */
