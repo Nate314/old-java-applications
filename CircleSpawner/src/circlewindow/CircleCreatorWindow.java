@@ -60,6 +60,9 @@ public final class CircleCreatorWindow extends JFrame {
    private static final int FRAME_MILLIS = 16;
    /** How often the Clock looks at the time. */
    private static final int TICK_MILLIS = 100;
+   /** A message on screen turns into its next word every WORD_MILLIS, and waits longer after a change or typing. */
+   private static final int WORD_MILLIS = 1600;
+   private static final int WORD_WAIT_MILLIS = 2600;
    /** A flipbook frame every PLAY_MILLIS, the windows gliding into it over PLAY_FRAMES frames and then holding. */
    private static final int PLAY_MILLIS = 300;
    private static final int PLAY_FRAMES = 9;
@@ -80,7 +83,7 @@ public final class CircleCreatorWindow extends JFrame {
       this.sizeField.setText(String.valueOf(size));
       this.show(DRAW_FRAMES);   // quick, like the pad, so the shape keeps up with the drag
    });
-   private final JTextField wordField = new JTextField("HELLO", 8);
+   private final JTextField wordField = new JTextField("HELLO/WORLD!", 8);
    private final JButton createButton = new JButton("Build it");
    private final JButton spinButton = new JButton("Spin");
    private final JButton sendButton = new JButton("Send");
@@ -183,6 +186,9 @@ public final class CircleCreatorWindow extends JFrame {
    private String builtShape = "";
    /** The time the Clock on screen spells (or is turning into). */
    private String shownTime = "";
+   /** Which word of a message is spelled (taken round its words), and when the next may come (nanoTime ms). */
+   private int wordAt;
+   private long wordNext;
    /** True while the Clock turns into the next second: no messages, nothing saved, windows stay in place. */
    private boolean ticking;
    private int built;
@@ -208,7 +214,7 @@ public final class CircleCreatorWindow extends JFrame {
          this.scheme = colors;
       }
       this.sizeField.setText(this.saved.get("size", "200"));
-      this.wordField.setText(sent != null && sent.word != null ? sent.word : this.saved.get("word", "HELLO"));
+      this.wordField.setText(sent != null && sent.word != null ? sent.word : this.saved.get("word", "HELLO/WORLD!"));
       String drawing = sent != null && sent.drawing != null ? sent.drawing : this.saved.get("drawing", "");
       if (drawing.isEmpty()) {
          this.pad.smile();
@@ -321,16 +327,16 @@ public final class CircleCreatorWindow extends JFrame {
       this.sizeField.addActionListener(event -> this.show(MORPH_FRAMES));
       // Enter in the word field builds the word, whatever shape was showing, and the word follows every edit.
       this.wordField.addActionListener(event -> this.pick(Shapes.WORD));
-      this.wordField.setToolTipText("Type, and the windows spell it as you go");
+      this.wordField.setToolTipText("Type, and the windows spell it as you go. Put / between words for a message.");
       this.wordField.getDocument().addDocumentListener(new DocumentListener() {
          @Override
          public void insertUpdate(DocumentEvent event) {
-            CircleCreatorWindow.this.typed();
+            CircleCreatorWindow.this.typed(event.getOffset() + event.getLength());
          }
 
          @Override
          public void removeUpdate(DocumentEvent event) {
-            CircleCreatorWindow.this.typed();
+            CircleCreatorWindow.this.typed(event.getOffset());
          }
 
          @Override
@@ -344,8 +350,9 @@ public final class CircleCreatorWindow extends JFrame {
       });
       this.spinButton.setToolTipText("Turn the shape round like a coin");
       this.spinButton.addActionListener(event -> {
+         boolean showing = this.showSteps != null;
          this.endShow();
-         if (this.spin != null) {
+         if (this.spin != null && !showing) {
             this.endSpin();
             this.showBuilt();
          } else {
@@ -443,14 +450,24 @@ public final class CircleCreatorWindow extends JFrame {
    }
 
    /**
-    * Turns the Clock on screen into the time now when the second has changed, once whatever it is doing is
-    * done (so a slow screen skips a second rather than never settling).
+    * Turns the Clock on screen into the time now when the second has changed, and a message into its next word
+    * when its word has been held long enough, once whatever it is doing is done (so a slow screen skips a second
+    * rather than never settling).
     */
    private void tick() {
-      if (!Shapes.CLOCK.equals(this.builtShape) || !Shapes.CLOCK.equals(this.chosenShape)
+      if (!this.chosenShape.equals(this.builtShape)
             || this.slices.isEmpty() || this.buildTimer.isRunning() || this.scatterTimer.isRunning()
-            || this.morphTimer.isRunning() || this.jellyTimer.isRunning() || this.spin != null || this.puzzle != null
-            || Shapes.clockText(new Date()).equals(this.shownTime)) {
+            || this.morphTimer.isRunning() || this.jellyTimer.isRunning() || this.spin != null || this.puzzle != null) {
+         return;
+      }
+      long now = System.nanoTime() / 1_000_000;
+      if (Shapes.WORD.equals(this.chosenShape)) {
+         if (Shapes.words(this.wordField.getText()).size() < 2 || now < this.wordNext) {
+            return;
+         }
+         this.wordAt++;
+         this.wordNext = now + WORD_MILLIS;
+      } else if (!Shapes.CLOCK.equals(this.chosenShape) || Shapes.clockText(new Date()).equals(this.shownTime)) {
          return;
       }
       this.ticking = true;
@@ -465,7 +482,11 @@ public final class CircleCreatorWindow extends JFrame {
     * The word was edited: a word on screen glides into the new one, its windows pairing by where they are on
     * screen (as in a Clock tick) so the letters that stay only slide over; any other shape turns into the word.
     */
-   private void typed() {
+   private void typed(int caret) {
+      String text = this.wordField.getText();
+      // The word being typed (the one the caret is in) is spelled, and held a while before the message goes on.
+      this.wordAt = Math.max(0, Shapes.words(text.substring(0, Math.min(caret, text.length()))).size() - 1);
+      this.wordNext = System.nanoTime() / 1_000_000 + WORD_WAIT_MILLIS;
       this.endShow();
       if (!Shapes.WORD.equals(this.chosenShape) || !Shapes.WORD.equals(this.builtShape) || this.slices.isEmpty()
             || this.scatterTimer.isRunning()) {
@@ -697,7 +718,11 @@ public final class CircleCreatorWindow extends JFrame {
          return null;
       }
       this.builtShape = shape;
-      String word = this.wordField.getText();
+      List<String> words = Shapes.words(this.wordField.getText());
+      String word = words.isEmpty() ? "" : words.get(this.wordAt % words.size());
+      if (!this.ticking) {
+         this.wordNext = System.nanoTime() / 1_000_000 + WORD_WAIT_MILLIS;
+      }
       if (Shapes.CLOCK.equals(shape)) {
          word = Shapes.clockText(new Date());
          this.shownTime = word;
@@ -776,6 +801,10 @@ public final class CircleCreatorWindow extends JFrame {
    }
 
    private String shapeName() {
+      int count = Shapes.words(this.wordField.getText()).size();
+      if (Shapes.WORD.equals(this.builtShape) && count > 1) {
+         return "word " + (this.wordAt % count + 1) + " of " + count;   // short: the status line has room for one line
+      }
       return Shapes.DRAW.equals(this.builtShape) ? "your drawing" : "a " + this.builtShape.toLowerCase();
    }
 
@@ -1057,7 +1086,9 @@ public final class CircleCreatorWindow extends JFrame {
       }
       this.spin = new Spin(home, colors);
       this.spinStart = System.nanoTime() / 1_000_000;
-      this.spinButton.setText("Stop");
+      if (!this.acting) {
+         this.spinButton.setText("Stop");   // the Show's own spin is stopped by the Show's Stop
+      }
       this.showBuilt();
       this.spinTimer.start();
    }
