@@ -229,11 +229,11 @@ public class Main extends JFrame implements ActionListener {
 	/** Puts a link to this won game (or its code, on the desktop) on the clipboard, for a friend to beat. */
 	private void sendChallenge() {
 		String what = page == null ? "Code" : "Link";
-		String message = Challenge.message(page, board.game());
+		String message = Challenge.message(page, board.challengeCode());
 		try {
 			Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(message), null);
-			int guesses = board.game().getGuesses();
-			board.notice(what + " copied: your friend gets the same number and " + guesses + (guesses == 1 ? " guess" : " guesses") + " to beat.");
+			int guesses = board.wonGuesses();
+			board.notice(what + " copied: your friend gets the same " + (board.isCode() ? "code" : "number") + " and " + guesses + (guesses == 1 ? " guess" : " guesses") + " to beat.");
 		} catch (RuntimeException e) {
 			board.notice("Could not copy the " + what.toLowerCase() + ". Send this: " + message); // headless, or the clipboard is busy
 		}
