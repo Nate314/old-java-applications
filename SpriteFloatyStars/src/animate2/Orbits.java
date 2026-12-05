@@ -22,6 +22,8 @@ final class Orbits {
    private static final double GM_PER_400 = 125.0;
    /** Fastest a star may go, in px per step, so a close pass does not throw it across the field in one step. */
    private static final double MAX_SPEED = 8.0;
+   /** Fastest a dancing (or thrown) sun may go, in px per step. */
+   static final double SUN_MAX_SPEED = 4.0;
    private static final double GROW_SECONDS = 0.35;
    /** Star colors by distance from the nearest sun, as a share of the field's size: white hot to violet. */
    private static final Color[] HEAT = heat(24);
@@ -31,6 +33,13 @@ final class Orbits {
    private final double[] sunX = new double[MAX_SUNS];
    private final double[] sunY = new double[MAX_SUNS];
    private final double[] bornAt = new double[MAX_SUNS];
+   /** While the suns dance they move too, in px per step; still, these stay zero. */
+   private final double[] sunVX = new double[MAX_SUNS];
+   private final double[] sunVY = new double[MAX_SUNS];
+   private boolean dancing;
+   /** Where the sun held was at the last step, so a sun let go mid-drag while dancing flies on at the drag's speed. */
+   private double heldX;
+   private double heldY;
    private int suns;
    private int grabbed = -1;
    private double grabDX;
@@ -46,6 +55,7 @@ final class Orbits {
       this.suns = 0;
       this.grabbed = -1;
       this.swallowed = 0;
+      this.dancing = false;
       this.addSun(this.field.fieldWidth() / 2.0, this.field.fieldHeight() / 2.0);
       this.bornAt[0] = Double.NEGATIVE_INFINITY;
    }
@@ -60,6 +70,113 @@ final class Orbits {
 
    double sunY(int sun) {
       return this.sunY[sun];
+   }
+
+   double sunVX(int sun) {
+      return this.sunVX[sun];
+   }
+
+   double sunVY(int sun) {
+      return this.sunVY[sun];
+   }
+
+   boolean dancing() {
+      return this.dancing;
+   }
+
+   /**
+    * G (Dance): the suns fall round each other, each set going on the circle round their middle that their pull keeps
+    * it on, and carrying its own stars along. A lone sun first gets a partner, so there is a dance to see. Again: the
+    * suns stop where they are, and their stars with them.
+    */
+   void toggleDance() {
+      this.dancing = !this.dancing;
+      if (!this.dancing) {
+         for (int sun = 0; sun < this.suns; sun++) {
+            this.carry(sun, -this.sunVX[sun], -this.sunVY[sun]);
+            this.sunVX[sun] = 0.0;
+            this.sunVY[sun] = 0.0;
+         }
+         return;
+      }
+      if (this.suns == 0) {
+         this.addSun(this.field.fieldWidth() / 2.0, this.field.fieldHeight() / 2.0);
+      }
+      if (this.suns == 1) {
+         // The partner goes toward the middle of the field from the first sun (to the right of one in the middle).
+         double dx = this.field.fieldWidth() / 2.0 - this.sunX[0];
+         double dy = this.field.fieldHeight() / 2.0 - this.sunY[0];
+         double d = Math.hypot(dx, dy);
+         double away = 0.35 * this.size();
+         this.addSun(this.sunX[0] + (d < 1.0 ? away : dx / d * away), this.sunY[0] + (d < 1.0 ? 0.0 : dy / d * away));
+         this.carry(1, 0.0, 0.0);
+      }
+      for (int sun = 0; sun < this.suns; sun++) {
+         this.orbit(sun);
+      }
+      for (int sun = 0; sun < this.suns; sun++) {
+         this.carry(sun, this.sunVX[sun], this.sunVY[sun]);
+      }
+   }
+
+   /** Sets a sun going round the suns' middle, at the speed the others' pull keeps it there (still if none pulls it in). */
+   private void orbit(int sun) {
+      double mx = 0.0;
+      double my = 0.0;
+      for (int other = 0; other < this.suns; other++) {
+         mx += this.sunX[other] / this.suns;
+         my += this.sunY[other] / this.suns;
+      }
+      double rx = this.sunX[sun] - mx;
+      double ry = this.sunY[sun] - my;
+      double r = Math.hypot(rx, ry);
+      double[] pull = this.sunPull(sun);
+      double inward = -(pull[0] * rx + pull[1] * ry) / Math.max(r, 1e-9);
+      double speed = r < 1.0 || inward <= 0.0 ? 0.0 : Math.min(SUN_MAX_SPEED, Math.sqrt(inward * r));
+      // The same way round as the stars go round a sun.
+      this.sunVX[sun] = r < 1.0 ? 0.0 : speed * ry / r;
+      this.sunVY[sun] = r < 1.0 ? 0.0 : -speed * rx / r;
+   }
+
+   /** The other suns' pull on a sun, per step, softened more than a star's so two suns pass through each other. */
+   private double[] sunPull(int sun) {
+      double gm = this.gm();
+      double soft = 2.0 * this.sunRadius();
+      double ax = 0.0;
+      double ay = 0.0;
+      for (int other = 0; other < this.suns; other++) {
+         if (other != sun) {
+            double dx = this.sunX[other] - this.sunX[sun];
+            double dy = this.sunY[other] - this.sunY[sun];
+            double s2 = dx * dx + dy * dy + soft * soft;
+            ax += dx * gm / (s2 * Math.sqrt(s2));
+            ay += dy * gm / (s2 * Math.sqrt(s2));
+         }
+      }
+      return new double[]{ax, ay};
+   }
+
+   /** Adds (vx, vy) to every star whose nearest sun is this one, so a sun set moving keeps its stars. */
+   private void carry(int sun, double vx, double vy) {
+      for (int star = 0; star < this.field.starCount; star++) {
+         if (this.nearestSun(this.field.centerX(star), this.field.centerY(star)) == sun) {
+            this.field.setStar(star, this.field.centerX(star), this.field.centerY(star),
+               this.field.velocityX(star) + vx, this.field.velocityY(star) + vy);
+         }
+      }
+   }
+
+   private int nearestSun(double x, double y) {
+      int best = -1;
+      double best2 = Double.POSITIVE_INFINITY;
+      for (int sun = 0; sun < this.suns; sun++) {
+         double d2 = (x - this.sunX[sun]) * (x - this.sunX[sun]) + (y - this.sunY[sun]) * (y - this.sunY[sun]);
+         if (d2 < best2) {
+            best = sun;
+            best2 = d2;
+         }
+      }
+      return best;
    }
 
    /** Stars that have fallen into a sun since the mode started. */
@@ -97,11 +214,12 @@ final class Orbits {
          return;
       }
       int sun = (int)(Math.random() * this.suns);
-      double r = size * (fresh ? 0.07 + 0.38 * Math.sqrt(Math.random()) : 0.25 + 0.2 * Math.random());
+      // In a dance only a close orbit lasts (a far one is torn off by the other suns), so a star starts again close in.
+      double r = size * (fresh ? 0.07 + 0.38 * Math.sqrt(Math.random()) : this.dancing ? 0.04 + 0.06 * Math.random() : 0.25 + 0.2 * Math.random());
       double angle = Math.random() * 2.0 * Math.PI;
       double speed = this.circularSpeed(r) * (1.0 + 0.06 * (Math.random() - 0.5));
       this.field.setStar(star, this.sunX[sun] + r * Math.cos(angle), this.sunY[sun] + r * Math.sin(angle),
-         speed * Math.sin(angle), -speed * Math.cos(angle));
+         this.sunVX[sun] + speed * Math.sin(angle), this.sunVY[sun] - speed * Math.cos(angle));
    }
 
    /** The speed that keeps a star on a circle of radius r round a lone sun. */
@@ -120,7 +238,18 @@ final class Orbits {
       double width = this.field.fieldWidth();
       double height = this.field.fieldHeight();
       double far = 1.5 * Math.max(width, height);
+      double margin = 0.15 * this.size();
+      if (this.dancing && this.grabbed >= 0 && steps > 0.0) { // the drag's speed, smoothed, so letting go throws the sun
+         int sun = this.grabbed;
+         this.sunVX[sun] = 0.5 * this.sunVX[sun] + 0.5 * (this.sunX[sun] - this.heldX) / steps;
+         this.sunVY[sun] = 0.5 * this.sunVY[sun] + 0.5 * (this.sunY[sun] - this.heldY) / steps;
+         this.heldX = this.sunX[sun];
+         this.heldY = this.sunY[sun];
+      }
       for (int step = 0; step < count; step++) {
+         if (this.dancing) {
+            this.moveSuns(dt);
+         }
          for (int star = 0; star < this.field.starCount; star++) {
             double x = this.field.centerX(star);
             double y = this.field.centerY(star);
@@ -166,11 +295,55 @@ final class Orbits {
             if (this.suns == 0) { // nothing to hold them: they drift and wrap round, as in Drift
                x = x < 0 ? x + width : x >= width ? x - width : x;
                y = y < 0 ? y + height : y >= height ? y - height : y;
-            } else if (Math.hypot(x - width / 2.0, y - height / 2.0) > far) {
+            } else if (this.dancing ? x < -margin || y < -margin || x > width + margin || y > height + margin
+               : Math.hypot(x - width / 2.0, y - height / 2.0) > far) { // a dance flings many: they start again sooner
                this.place(star, false);
                continue;
             }
             this.field.setStar(star, x, y, vx, vy);
+         }
+      }
+   }
+
+   /**
+    * The suns pull each other on and bounce off the field's edges. The sun held follows the pointer, and takes on
+    * the speed it is dragged at, so letting go throws it.
+    */
+   private void moveSuns(double dt) {
+      double[][] pulls = new double[this.suns][];
+      for (int sun = 0; sun < this.suns; sun++) {
+         pulls[sun] = this.sunPull(sun);
+      }
+      double r = this.sunRadius();
+      for (int sun = 0; sun < this.suns; sun++) {
+         if (sun != this.grabbed) {
+            this.sunVX[sun] += pulls[sun][0] * dt;
+            this.sunVY[sun] += pulls[sun][1] * dt;
+         }
+         double speed = Math.hypot(this.sunVX[sun], this.sunVY[sun]);
+         if (speed > SUN_MAX_SPEED) {
+            this.sunVX[sun] *= SUN_MAX_SPEED / speed;
+            this.sunVY[sun] *= SUN_MAX_SPEED / speed;
+         }
+         if (sun == this.grabbed) {
+            continue;
+         }
+         this.sunX[sun] += this.sunVX[sun] * dt;
+         this.sunY[sun] += this.sunVY[sun] * dt;
+         // Off an edge it bounces back in, so a dance never leaves the window (only a drag takes a sun away).
+         if (this.sunX[sun] < r) {
+            this.sunX[sun] = r;
+            this.sunVX[sun] = Math.abs(this.sunVX[sun]);
+         } else if (this.sunX[sun] > this.field.fieldWidth() - r) {
+            this.sunX[sun] = this.field.fieldWidth() - r;
+            this.sunVX[sun] = -Math.abs(this.sunVX[sun]);
+         }
+         if (this.sunY[sun] < r) {
+            this.sunY[sun] = r;
+            this.sunVY[sun] = Math.abs(this.sunVY[sun]);
+         } else if (this.sunY[sun] > this.field.fieldHeight() - r) {
+            this.sunY[sun] = this.field.fieldHeight() - r;
+            this.sunVY[sun] = -Math.abs(this.sunVY[sun]);
          }
       }
    }
@@ -183,7 +356,12 @@ final class Orbits {
       this.sunX[this.suns] = x;
       this.sunY[this.suns] = y;
       this.bornAt[this.suns] = this.field.clock();
+      this.sunVX[this.suns] = 0.0;
+      this.sunVY[this.suns] = 0.0;
       this.suns++;
+      if (this.dancing) { // a sun placed in a dance joins it
+         this.orbit(this.suns - 1);
+      }
    }
 
    private void removeSun(int sun) {
@@ -191,6 +369,8 @@ final class Orbits {
          this.sunX[i] = this.sunX[i + 1];
          this.sunY[i] = this.sunY[i + 1];
          this.bornAt[i] = this.bornAt[i + 1];
+         this.sunVX[i] = this.sunVX[i + 1];
+         this.sunVY[i] = this.sunVY[i + 1];
       }
       this.suns--;
       if (this.grabbed == sun) {
@@ -221,6 +401,8 @@ final class Orbits {
          return false;
       }
       this.grabbed = sun;
+      this.heldX = this.sunX[sun];
+      this.heldY = this.sunY[sun];
       this.grabDX = x - this.sunX[sun];
       this.grabDY = y - this.sunY[sun];
       return true;
