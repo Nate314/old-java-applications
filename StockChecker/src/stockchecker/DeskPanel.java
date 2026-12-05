@@ -35,6 +35,8 @@ final class DeskPanel extends JPanel {
    private static final Color WARN = new Color(255, 200, 70);
    private static final Color TEXT = new Color(240, 244, 255);
    private static final Color MUTED = new Color(170, 184, 220);
+   /** Your last try of a replayed day (Try again), on the chart and the Race tab. */
+   private static final Color GHOST = new Color(255, 255, 255, 150);
    /** Hal, Mo, Val and Nell (in {@link Rival} order); you are drawn in {@link #TEXT}. */
    private static final Color[] RIVALS = {new Color(120, 196, 255), new Color(255, 172, 64), new Color(196, 150, 255), new Color(255, 128, 200)};
    private static final Font BIG = new Font("SansSerif", Font.BOLD, 18);
@@ -244,9 +246,11 @@ final class DeskPanel extends JPanel {
          buttons.add(button);
       }
       int footY = closeCard.y + closeCard.height - closeFoot + 8;
-      int footX = narrow ? w / 2 - 155 : closeCard.x + 18;
-      buttons.add(new Button("Next day", '\n', new Color(30, 140, 80), new Rectangle(footX, footY, 150, 32), closed, this::nextDay));
-      buttons.add(new Button("Start over", 'x', null, new Rectangle(footX + 160, footY, 150, 32), closed, this::startOver));
+      int footX = closeCard.x + 18;
+      int footW = Math.min(150, (closeCard.width - 56) / 3);
+      buttons.add(new Button("Next day", '\n', new Color(30, 140, 80), new Rectangle(footX, footY, footW, 32), closed, this::nextDay));
+      buttons.add(new Button("Try again", 't', new Color(40, 90, 170), new Rectangle(footX + footW + 10, footY, footW, 32), desk::canTryAgain, this::tryAgain));
+      buttons.add(new Button("Start over", 'x', null, new Rectangle(footX + 2 * (footW + 10), footY, footW, 32), closed, this::startOver));
 
       timer = new Timer(TICK_MS, event -> tick());
       timer.start();
@@ -436,6 +440,9 @@ final class DeskPanel extends JPanel {
             String[] parts = hindsight(symbol, market.minute);
             out.append(parts == null ? "In hindsight, no rise to catch yet. " : "In hindsight, " + parts[0] + ", " + parts[1] + ". ");
          }
+      }
+      if (!desk.tries.isEmpty()) {
+         out.append("Try ").append(desk.tries.size() + 1).append(" of this day. ");
       }
       out.append("Net worth ").append(Money.dollars(desk.portfolio.worth(market))).append(", ").append(ordinal(desk.rank(false)))
          .append(" of ").append(desk.rivals.size() + 1).append(". H hears the chart, L listens live.");
@@ -631,6 +638,13 @@ final class DeskPanel extends JPanel {
       desk.nextDay();
       startOverArmed = false;
       say("Day " + desk.market.day + ": the market opens at 9:30.", TEXT);
+   }
+
+   private void tryAgain() {
+      if (desk.tryAgain()) {
+         say("Day " + desk.market.day + " again from 9:30, try " + (desk.tries.size() + 1) + ". Your last try made "
+            + Money.change(desk.tries.get(desk.tries.size() - 1) - desk.portfolio.openingWorth()) + "; its trades show faintly.", TEXT);
+      }
    }
 
    private void startOver() {
@@ -1025,6 +1039,19 @@ final class DeskPanel extends JPanel {
                   }
                   String initial = rival.name.substring(0, 1);
                   text(g, initial, SMALL, buy ? new Color(10, 16, 40) : color, x - width(g, initial, SMALL) / 2, y + 4);
+               }
+            }
+         }
+         // Your last try's trades in this stock, as hollow ghosts of your markers, as the day reaches them.
+         if (desk.ghost != null) {
+            g.setColor(GHOST);
+            for (Portfolio.Trade trade : desk.ghost.trades) {
+               if (trade.symbol.equals(stock.symbol) && trade.minute <= now) {
+                  int x = xOf.applyAsInt(trade.minute);
+                  int y = yOf.applyAsInt(trade.price);
+                  int[] ty = trade.shares > 0 ? new int[] {y + 14, y + 14, y + 4} : new int[] {y - 14, y - 14, y - 4};
+                  g.drawPolygon(new int[] {x - 6, x + 6, x}, ty, 3);
+                  marks.add(new Rectangle(x - 7, Math.min(ty[0], ty[2]) - 1, 14, 12));
                }
             }
          }
@@ -1447,6 +1474,14 @@ final class DeskPanel extends JPanel {
          }
          series.add(worth);
       }
+      // Your last try of this day, a dashed ghost up to now (it holds what it held at its close, so undoing its later trades gives each minute).
+      double[] ghost = desk.ghost == null ? null : desk.ghost.worthToday(market);
+      if (ghost != null) {
+         for (int m = 0; m < ghost.length; m++) {
+            ghost[m] = ghost[m] / desk.portfolio.openingWorth() - 1;
+            reach = Math.max(reach, Math.abs(ghost[m]));
+         }
+      }
       double top = reach * 1.15;
       java.util.function.DoubleToIntFunction yOf = change -> box.y + box.height / 2 - (int) Math.round(change / top * box.height / 2);
       int end = chartEnd(now);
@@ -1465,6 +1500,19 @@ final class DeskPanel extends JPanel {
       text(g, "9:30", SMALL, MUTED, box.x, box.y + box.height + 13);
       String endLabel = Market.clock(end).replace(" AM", "").replace(" PM", "");
       text(g, endLabel, SMALL, MUTED, box.x + box.width - width(g, endLabel, SMALL), box.y + box.height + 13);
+      if (ghost != null) {
+         g.setColor(GHOST);
+         g.setStroke(new BasicStroke(1.6f));
+         for (int m = 1; m < ghost.length; m++) {
+            // Dashed by hand, 5 px on and 5 off (the browser's BasicStroke has no dashes).
+            if ((xOf.applyAsInt(m - 1) - box.x) / 5 % 2 == 0) {
+               g.drawLine(xOf.applyAsInt(m - 1), yOf.applyAsInt(ghost[m - 1]), xOf.applyAsInt(m), yOf.applyAsInt(ghost[m]));
+            }
+         }
+         g.setStroke(new BasicStroke(1f));
+         String tag = "Try " + desk.tries.size();
+         text(g, tag, SMALL, GHOST, Math.max(box.x, xOf.applyAsInt(now) - width(g, tag, SMALL) - 6), yOf.applyAsInt(ghost[now]) - 6);
+      }
       // Rivals first, you on top, thicker.
       for (int pass = 0; pass < 2; pass++) {
          for (int i = 0; i < standings.size(); i++) {
@@ -1691,7 +1739,14 @@ final class DeskPanel extends JPanel {
             worst = stock;
          }
       }
-      if (best != null) {
+      if (!desk.tries.isEmpty()) {
+         // A replayed day: this try against the best of the earlier ones, in place of the best and worst stock.
+         double before = java.util.Collections.max(desk.tries);
+         String was = Money.change(before - opening);
+         String tries = "Try " + (desk.tries.size() + 1) + ": " + Money.change(worth - opening) + (worth > before + 0.005 ? ", best yet (was " + was + ")"
+            : worth < before - 0.005 ? "; your best try made " + was : ", as good as your best");
+         text(g, fit(g, tries, SMALL, col), SMALL, worth > before + 0.005 ? UP : WARN, x, card.y + ys[5]);
+      } else if (best != null) {
          String movers = "Best " + best.symbol + " " + Money.percent(best.open(), best.close())
             + "    Worst " + worst.symbol + " " + Money.percent(worst.open(), worst.close());
          text(g, fit(g, movers, SMALL, col), SMALL, MUTED, x, card.y + ys[5]);

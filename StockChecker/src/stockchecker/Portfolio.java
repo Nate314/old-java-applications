@@ -37,6 +37,8 @@ final class Portfolio {
    final List<Trade> trades = new ArrayList<>();
    /** Net worth when each finished day closed, day 1 first. */
    final List<Double> closes = new ArrayList<>();
+   /** The cash and holdings as today opened, which Try again goes back to; null for a desk saved mid-day before they were kept. */
+   Portfolio atOpen;
 
    int shares(String symbol) {
       Holding holding = holdings.get(symbol);
@@ -183,6 +185,7 @@ final class Portfolio {
    void closeDay(Market market) {
       closes.add(cents(worth(market)));
       trades.clear();
+      markOpen();
    }
 
    /** Back to the starting cash with nothing held. */
@@ -191,6 +194,39 @@ final class Portfolio {
       holdings.clear();
       trades.clear();
       closes.clear();
+      markOpen();
+   }
+
+   /** The cash, the holdings (each copied) and today's trades; not the closes. */
+   Portfolio copy() {
+      Portfolio copy = new Portfolio();
+      copy.cash = cash;
+      for (Map.Entry<String, Holding> entry : holdings.entrySet()) {
+         Holding holding = new Holding();
+         holding.shares = entry.getValue().shares;
+         holding.cost = entry.getValue().cost;
+         copy.holdings.put(entry.getKey(), holding);
+      }
+      copy.trades.addAll(trades);
+      return copy;
+   }
+
+   /** Keeps what is held now as the day's open, for {@link #rewind}. */
+   void markOpen() {
+      atOpen = copy();
+   }
+
+   /** Back to the cash and holdings of today's open, with no trades today. False (and nothing changed) when they were not kept. */
+   boolean rewind() {
+      if (atOpen == null) {
+         return false;
+      }
+      Portfolio open = atOpen.copy();
+      cash = open.cash;
+      holdings.clear();
+      holdings.putAll(open.holdings);
+      trades.clear();
+      return true;
    }
 
    /** Net worth when today opened: the last close, or the starting cash. */
