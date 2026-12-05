@@ -147,6 +147,15 @@ public class ProgressionCheck {
 		song.setKey(1, false);
 		song.addNote(5, 59, 1);
 		check(song.notesAt(5).get(0)[1] == 59, "a note added in G stays where it was played");
+		// Drawing on the piano roll: a click snaps to the key and a click on a note takes it out, in any key.
+		check(song.nearestInKey(66.4, 60, 81) == 66 && song.nearestInKey(65, 60, 81) == 64 && song.nearestInKey(90, 60, 81) == 81,
+				"in G the roll snaps to F#, to E for F (a tie goes down), and stays in range");
+		check(!song.removeNote(5, 60) && song.notesAt(5).size() == 1, "only the note there at that pitch is taken out");
+		song.setKey(6, false);
+		int moved = song.notesAt(5).get(0)[1];
+		check(song.removeNote(5, moved) && song.notesAt(5).isEmpty(), "a note is taken out where it sounds after a key change");
+		song.setKey(1, false);
+		song.addNote(5, 59, 1);
 
 		// Saving and loading.
 		File file = File.createTempFile("songwriter", ".txt");

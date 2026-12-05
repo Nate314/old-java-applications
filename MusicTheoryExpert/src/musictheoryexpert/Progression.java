@@ -380,16 +380,41 @@ public final class Progression {
 	public List<int[]> melody() {
 		List<int[]> notes = new ArrayList<>();
 		for (int[] note : melody) {
-			int pitch = note[1] + shift(position);
-			while (pitch < Look.LOW_NOTE) {
-				pitch += 12;
-			}
-			while (pitch > Look.HIGH_NOTE) {
-				pitch -= 12;
-			}
-			notes.add(new int[] { note[0], pitch, note[2] });
+			notes.add(new int[] { note[0], heard(note), note[2] });
 		}
 		return notes;
+	}
+
+	/** A kept note's pitch in this key, moved an octave at a time into the keyboard's C3 to C7. */
+	private int heard(int[] note) {
+		int pitch = note[1] + shift(position);
+		while (pitch < Look.LOW_NOTE) {
+			pitch += 12;
+		}
+		while (pitch > Look.HIGH_NOTE) {
+			pitch -= 12;
+		}
+		return pitch;
+	}
+
+	/** Takes out the note that starts at {@code slot} and sounds {@code pitch} in this key; false if there is none. */
+	public boolean removeNote(int slot, int pitch) {
+		return melody.removeIf(note -> note[0] == slot && heard(note) == pitch);
+	}
+
+	/** The note of the key nearest to {@code pitch} (which may fall between two notes) from {@code low} to {@code high}. */
+	public int nearestInKey(double pitch, int low, int high) {
+		java.util.Set<Integer> inKey = new java.util.HashSet<>();
+		for (int note : scale()) {
+			inKey.add(Math.floorMod(note, 12));
+		}
+		int best = -1;
+		for (int note = low; note <= high; note++) {
+			if (inKey.contains(note % 12) && (best < 0 || Math.abs(note - pitch) < Math.abs(best - pitch))) {
+				best = note;
+			}
+		}
+		return best;
 	}
 
 	/** One bar's rhythm, as note lengths in eighths (each adds up to a bar); the last bar uses an ending. */
