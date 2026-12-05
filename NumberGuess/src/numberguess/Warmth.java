@@ -81,6 +81,26 @@ public final class Warmth {
 		return isFound() ? n == number : n >= low && n <= high && !guesses.contains(n);
 	}
 
+	/**
+	 * Which way each number that fits now would answer {@code guess}, against the last guess: -1 warmer, 1 colder, 0 just
+	 * as close. Call only after a first guess.
+	 */
+	public int side(int guess, int n) {
+		return Integer.signum(Math.abs(guess - n) - Math.abs(previous() - n));
+	}
+
+	/** How many numbers that fit now each answer to {@code guess} would leave: warmer, colder and just as close. */
+	public int[] split(int guess) {
+		int[] parts = new int[3];
+		for (int n = 1; n <= MAX; n++) {
+			if (n != guess && isPossible(n)) {
+				int side = side(guess, n);
+				parts[side < 0 ? 0 : side > 0 ? 1 : 2]++;
+			}
+		}
+		return parts;
+	}
+
 	/** How many numbers still fit every answer. */
 	public int left() {
 		int count = 0;
