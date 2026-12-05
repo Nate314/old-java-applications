@@ -18,7 +18,8 @@ import javax.swing.Timer;
  * During a lesson the top of the panel shows the song as falling notes: a bar per note over its key, as long as the
  * note, coming down to land on the keys. The next note sits on the keys and the song moves down a note at each right press.
  * The backing's chord names ride down with the notes, each on a line where its chord starts, and a pill at the top
- * right shows the backing (and turns it on or off when clicked). Outside a lesson the same space shows the notes you play
+ * right shows the backing (and turns it on or off when clicked). At the top left the song's words sing along, a line at a
+ * time, karaoke style: the syllables sung turn green, the next one gold. Outside a lesson the same space shows the notes you play
  * rising from their keys, each as long as it was held, gold once the keyboard knows the song (none in the looper).
  */
 public final class PianoPanel extends JPanel {
@@ -70,6 +71,7 @@ public final class PianoPanel extends JPanel {
    /** Under reduced motion a played note stays still on its key for this long, then goes. */
    private static final int STILL_MILLIS = 1500;
    private static final Color RISE_TEXT = new Color(120, 128, 150);
+   private static final Color WORDS = new Color(232, 234, 244);
 
    private final boolean[] pressed = new boolean[KEYS];
    private int hint = -1;
@@ -513,6 +515,7 @@ public final class PianoPanel extends JPanel {
          }
       }
       this.paintChords(g, width, top, beat, perBeat);
+      this.paintWords(g, top);
       // The line the notes land on, in the gold of the next key.
       g.setColor(LANDING);
       g.fillRect(0, top - 3, width, 3);
@@ -600,6 +603,56 @@ public final class PianoPanel extends JPanel {
       g.setColor(this.backing && !this.resting ? CHORD_TEXT : LABEL_SOFT);
       g.drawRoundRect(span[0], 6, span[1] - 1, PILL_HEIGHT - 1, PILL_HEIGHT, PILL_HEIGHT);
       g.drawString(this.pillText(), span[0] + 10, 6 + (PILL_HEIGHT + metrics.getAscent()) / 2 - 2);
+   }
+
+   /**
+    * The words of the line being sung, in a pill left of the backing pill (over the chord names, which pass under it):
+    * syllables sung in green (red when In time let one go by), the next in gold, the rest white. A line too wide for
+    * the room is set smaller, down to 11 px, then slides so the next syllable stays in view.
+    */
+   private void paintWords(Graphics2D g, int top) {
+      if (!this.song.hasWords() || top < PILL_HEIGHT + 12) {
+         return;
+      }
+      int at = Math.max(0, Math.min(this.next, this.song.length() - 1));
+      int first = this.song.lineStart(at);
+      int end = this.song.lineEnd(at);
+      int room = this.pillSpan()[0] - 8 - 6 - 20;
+      int size = 15;
+      FontMetrics metrics;
+      int lineWidth;
+      do {
+         size--;
+         metrics = this.getFontMetrics(new Font("SansSerif", Font.BOLD, size));
+         lineWidth = 0;
+         for (int note = first; note < end; note++) {
+            lineWidth += metrics.stringWidth(this.song.word(note));
+         }
+      } while (lineWidth > room && size > 11);
+      int shown = Math.min(lineWidth, room);
+      if (shown < 40) {
+         return;
+      }
+      int slide = 0;
+      if (lineWidth > room) {
+         for (int note = first; note < Math.min(this.next, end); note++) {
+            slide += metrics.stringWidth(this.song.word(note));
+         }
+         slide = Math.max(0, Math.min(lineWidth - room, slide - room / 3));
+      }
+      g.setColor(PILL_OFF);
+      g.fillRoundRect(6, 6, shown + 20, PILL_HEIGHT, PILL_HEIGHT, PILL_HEIGHT);
+      Graphics2D words = (Graphics2D)g.create();
+      words.clipRect(16, 6, shown, PILL_HEIGHT);
+      words.setFont(metrics.getFont());
+      int x = 16 - slide;
+      for (int note = first; note < end; note++) {
+         boolean played = this.timing == null ? note < this.next : this.timing.grade(note) != Timing.MISSED;
+         words.setColor(played ? PLAYED : note < this.next ? MISSED : note == this.next ? HINT : WORDS);
+         words.drawString(this.song.word(note), x, 6 + (PILL_HEIGHT + metrics.getAscent()) / 2 - 2);
+         x += metrics.stringWidth(this.song.word(note));
+      }
+      words.dispose();
    }
 
    /** The computer key's letter at the bottom of a key, with the note name (or chord name) above it. */

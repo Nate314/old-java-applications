@@ -15,6 +15,7 @@ public final class LessonCheck {
       }
       checkSongs();
       checkFall();
+      checkWords();
       checkLesson();
       checkTiming();
       checkRecords();
@@ -231,6 +232,62 @@ public final class LessonCheck {
       assert brightness(down, 10, edge) > upFront + 40 : "a pressed key's face covers its front edge";
       assert brightness(down, 10, 2) < brightness(down, 10, 40) : "a pressed key is shaded where it dips under the panel";
       piano.setPressed(0, false);
+   }
+
+   /** Every song has its words, a syllable per note in lines, and the falling notes show the line being sung, the next syllable gold. */
+   private static void checkWords() {
+      for (Song song : Song.ALL) {
+         assert song.hasWords() : song.id() + " has words";
+         for (int note = 0; note < song.length(); note++) {
+            assert !song.word(note).trim().isEmpty() : song.id() + " note " + note + " has a syllable";
+         }
+      }
+      Song mary = Song.ALL[0];
+      String line = "";
+      for (int note = mary.lineStart(5); note < mary.lineEnd(5); note++) {
+         line += mary.word(note);
+      }
+      assert line.equals("Mary had a little lamb, little lamb, little lamb, ") : line;
+      assert mary.lineStart(20) == 13 && mary.lineEnd(20) == mary.length() && mary.word(25).equals("snow. ");
+      assert Song.ALL[2].word(2).equals("schö") : "Ode to Joy has Schiller's words";
+      assert !Tune.decode("e2c2a4", Tune.FRIENDS).hasWords() : "a tune has no words";
+      try {
+         new Song("BAD", "Bad", "Bad", "C D E", "one two");
+         assert false : "too few syllables accepted";
+      } catch (IllegalArgumentException expected) {
+         // as it should be
+      }
+
+      PianoPanel piano = new PianoPanel();
+      piano.setSize(802, 300);
+      piano.setSong(mary);
+      assert goldIn(paint(piano), 16, 40) : "the first syllable is gold";
+      piano.follow(7, 0);
+      // "Mary had a little lamb, " is sung: the gold "lit" sits further right, and green before it.
+      java.awt.image.BufferedImage sung = paint(piano);
+      assert !goldIn(sung, 16, 40) && goldIn(sung, 140, 230) : "the next syllable is gold";
+      // Every line paints at a phone's width, sliding where it is too long.
+      for (Song song : Song.ALL) {
+         piano.setSize(390, 670);
+         piano.setSong(song);
+         for (int note = 0; note <= song.length(); note++) {
+            piano.follow(note, 0);
+            paint(piano);
+         }
+      }
+   }
+
+   /** Whether the words' pill has a gold pixel between {@code left} and {@code right}. */
+   private static boolean goldIn(java.awt.image.BufferedImage image, int left, int right) {
+      for (int x = left; x < right; x++) {
+         for (int y = 8; y < 26; y++) {
+            int rgb = image.getRGB(x, y);
+            if (((rgb >> 16) & 255) > 230 && ((rgb >> 8) & 255) > 170 && ((rgb >> 8) & 255) < 220 && (rgb & 255) < 90) {
+               return true;
+            }
+         }
+      }
+      return false;
    }
 
    /** A note played outside a lesson grows from its key while held, then rises at the falling notes' scale. */
