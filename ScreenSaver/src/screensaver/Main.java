@@ -279,7 +279,7 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
          return;
       }
       if (this.upNext == null) {
-         this.upNext = this.savers.get((this.index() + 1) % this.savers.size());
+         this.upNext = this.savers.get(this.settings.nextInTurn(this.index(), this.savers.size()));
          this.upNext.reset(this.SCREEN_WIDTH, this.SCREEN_HEIGHT, this.random);
       }
       Saver next = this.upNext;
@@ -373,6 +373,7 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
       }
       this.gallery = new Gallery(this.savers, this.index());
       this.gallery.music = this.music;
+      this.gallery.out = this.settings.out;
       this.captionLeft = 0;
       this.fadeLeft = 0;
    }
@@ -417,12 +418,21 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
    private void press(int button) {
       if (button == Gallery.TURNS) {
          this.settings.cycle = true;
-         this.pick(this.gallery.selected, false);
+         int from = this.gallery.selected;
+         // Cycling starts from the lit one, or the next to take a turn if it is left out.
+         this.pick(this.settings.out.get(from) ? this.settings.nextInTurn(from, this.savers.size()) : from, false);
       } else if (button == Gallery.MUSIC) {
          this.gallery.music = this.music = !this.music;
       } else {
          this.kill();
       }
+   }
+
+   /** Saver index into the turns or out of them (its In turn box, or X on the wall), lit, and kept for next time. */
+   private void toggleTurn(int index) {
+      this.settings.toggleTurn(index, this.savers.size());
+      this.gallery.selected = index;
+      this.settings.save();
    }
 
    /** The Done chip, top right while playing, so a finger (with no keyboard for T) can stop playing and get back to the wall. */
@@ -668,6 +678,8 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
          this.press(Gallery.MUSIC);
       } else if (keyCode == KeyEvent.VK_C) {
          this.press(Gallery.TURNS);
+      } else if (keyCode == KeyEvent.VK_X) {
+         this.toggleTurn(g.selected);
       } else if (keyCode == KeyEvent.VK_ENTER || keyCode == KeyEvent.VK_SPACE) {
          this.pick(g.selected, true);
       } else if (keyCode >= KeyEvent.VK_0 && keyCode <= KeyEvent.VK_9) {
@@ -703,11 +715,14 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
          this.wakeHeld = this.wakeHeld && release;
          int button = release ? this.gallery.button(e.getX(), e.getY()) : -1;
          int toPlay = release ? this.gallery.playAt(e.getX(), e.getY()) : -1;
+         int turn = release ? this.gallery.turnAt(e.getX(), e.getY()) : -1;
          int index = release ? this.gallery.at(e.getX(), e.getY()) : -1;
          if (button >= 0) {
             this.press(button);
          } else if (toPlay >= 0) {
             this.pickToPlay(toPlay);
+         } else if (turn >= 0) {
+            this.toggleTurn(turn);
          } else if (index >= 0) {
             this.pick(index, true);
          }

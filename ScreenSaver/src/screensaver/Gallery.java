@@ -8,6 +8,7 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
+import java.util.BitSet;
 import java.util.List;
 
 /**
@@ -24,6 +25,8 @@ class Gallery {
    boolean woke;
    /** Whether the music is on, for its button's label. */
    boolean music;
+   /** The savers left out of the turns (the settings' own set): their screens are dimmed and their In turn box empty. */
+   BitSet out = new BitSet();
    /** The buttons along the bottom, so a mouse or a finger can do what the keys do. */
    static final int TURNS = 0, MUSIC = 1, CLOSE = 2;
    private Rectangle[] buttons = new Rectangle[0];
@@ -106,6 +109,22 @@ class Gallery {
       return new Rectangle(c.x + c.width - w - 3, c.y + c.height - h - 3, w, h);
    }
 
+   /** The In turn box in the top left corner of a screen: a press on it takes that saver out of the turns, or back in. */
+   static Rectangle turnBox(Rectangle c, int size) {
+      Rectangle b = badge(c, size);
+      return new Rectangle(c.x + 3, c.y + 3, Math.min(c.width / 2 - 6, b.height * 3), b.height);
+   }
+
+   /** The saver whose In turn box is at (x, y), or -1. */
+   int turnAt(int x, int y) {
+      for (int i = 0; i < this.cells.length; i++) {
+         if (turnBox(this.cells[i], this.textSize).contains(x, y)) {
+            return i;
+         }
+      }
+      return -1;
+   }
+
    /** The button at (x, y) (TURNS, MUSIC or CLOSE), or -1. */
    int button(int x, int y) {
       for (int i = 0; i < this.buttons.length; i++) {
@@ -185,7 +204,7 @@ class Gallery {
       g.drawString(title, margin, margin + size);
       g.setFont(plain);
       g.setColor(new Color(200, 200, 200));
-      String keys = "Click one to watch it, or its Play to play with it   Arrows, Enter, T: the same by keys   G: back   Esc: close";
+      String keys = "Click one to watch it, or its Play to play with it   Arrows, Enter, T: the same by keys   X: in turn or not   G: back   Esc: close";
       if (g.getFontMetrics().stringWidth(keys) > width - margin * 2) {
          keys = "Click one to watch it, or its Play to play with it";
       }
@@ -206,6 +225,10 @@ class Gallery {
          this.savers.get(i).paint(small);
          small.dispose();
          g.drawImage(this.images[i], c.x, c.y, null);
+         if (this.out.get(i)) {
+            g.setColor(new Color(0, 0, 0, 170));
+            g.fillRect(c.x, c.y, c.width, c.height);
+         }
          boolean on = i == this.selected;
          g.setStroke(new BasicStroke(on ? 3 : 1));
          g.setColor(on ? GREEN : new Color(70, 70, 70));
@@ -220,12 +243,45 @@ class Gallery {
          }
          g.drawString(name, c.x + (c.width - metrics.stringWidth(name)) / 2, c.y + c.height + size * 3 / 2);
          paintButton(g, badge(c, size), "Play", on, plain);
+         paintTurnBox(g, turnBox(c, size), !this.out.get(i), plain);
       }
-      String[] labels = {"Each in turn", this.music ? "Music: on" : "Music: off", "Close"};
+      int left = this.out.get(0, this.savers.size()).cardinality();
+      String[] labels = {left == 0 ? "Each in turn" : this.savers.size() - left + " in turn", this.music ? "Music: on" : "Music: off", "Close"};
       for (int i = 0; i < this.buttons.length; i++) {
          paintButton(g, this.buttons[i], labels[i], i == MUSIC && this.music, bold);
       }
       g.setStroke(new BasicStroke(1));
+   }
+
+   /** A check box and the words In turn on a dark glass chip: ticked in green when the saver takes its turn. */
+   static void paintTurnBox(Graphics2D g, Rectangle r, boolean in, Font font) {
+      g.setColor(new Color(20, 24, 20, 215));
+      g.fillRoundRect(r.x, r.y, r.width, r.height, r.height / 2, r.height / 2);
+      int box = r.height * 11 / 20;
+      int bx = r.x + r.height / 4;
+      int by = r.y + (r.height - box) / 2;
+      g.setColor(in ? GREEN : new Color(150, 150, 150));
+      if (in) {
+         g.fillRect(bx, by, box, box);
+         g.setColor(Color.BLACK);
+         g.setStroke(new BasicStroke(Math.max(1.5f, box / 6f), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+         // Two lines, not drawPolyline: the site's shim has no drawPolyline.
+         g.drawLine(bx + box / 5, by + box / 2, bx + box * 2 / 5, by + box * 3 / 4);
+         g.drawLine(bx + box * 2 / 5, by + box * 3 / 4, bx + box * 4 / 5, by + box / 4);
+      } else {
+         g.setStroke(new BasicStroke(1.5f));
+         g.drawRect(bx, by, box, box);
+      }
+      g.setStroke(new BasicStroke(1));
+      int size = font.getSize();
+      g.setFont(font);
+      int room = r.x + r.width - (bx + box + r.height / 4) - 4;
+      while (size > 8 && g.getFontMetrics().stringWidth("In turn") > room) {
+         g.setFont(font = font.deriveFont((float)--size));
+      }
+      FontMetrics m = g.getFontMetrics();
+      g.setColor(in ? new Color(225, 235, 225) : new Color(150, 150, 150));
+      g.drawString("In turn", bx + box + r.height / 4, r.y + (r.height - m.getHeight()) / 2 + m.getAscent());
    }
 
    /** A rounded button: lit (green, dark text) or plain (a dark glass with a grey edge), its label centered and fitted. */
