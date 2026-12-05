@@ -176,8 +176,14 @@ public class Tank
      */
     public Sight sight(int width, int height, Arena arena, Tank other, Supply supply)
     {
+        return sight(width, height, arena, other, supply, 0);
+    }
+
+    /** The aiming line of a shell fired {@code angle} degrees off the barrel, as if the tank had turned that far. */
+    public Sight sight(int width, int height, Arena arena, Tank other, Supply supply, int angle)
+    {
         Sight sight = new Sight();
-        Shell shell = shell(0);
+        Shell shell = shell(angle);
         sight.points.add(new double[] { shell.x(), shell.y() });
         // 160 ticks is 1600 px, more than three bounces across the field.
         for (int tick = 0; tick < 160; tick++)
