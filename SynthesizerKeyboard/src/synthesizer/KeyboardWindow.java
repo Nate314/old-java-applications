@@ -374,6 +374,8 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
          this.looper.togglePlay();
       } else if (button == LessonBar.LOOP_RECORD) {
          this.recordLayer();
+      } else if (button == LessonBar.LOOP_BAND) {
+         this.band();
       } else if (button == LessonBar.LOOP_SLOWER || button == LessonBar.LOOP_FASTER) {
          this.looper.changeTempo(button == LessonBar.LOOP_SLOWER ? -Loop.TEMPO_STEP : Loop.TEMPO_STEP);
       } else if (button == LessonBar.LOOP_CLICK) {
@@ -401,6 +403,19 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
       this.looper.record();
    }
 
+   /** Starts an empty loop as a band (bass and chords) and plays it; on a band already, the next groove. */
+   private void band() {
+      int groove = Groove.of(this.looper.loop());
+      if (groove < 0 && !this.looper.loop().layers().isEmpty()) {
+         // Short notices: the strip drops one that does not fit beside the headline.
+         this.bar.setNotice("Band: Clear first");
+         return;
+      }
+      int next = (groove + 1) % Groove.COUNT;
+      this.looper.replace(Groove.layers(next));
+      this.bar.setNotice(Groove.name(next) + ": " + Groove.chords(next));
+   }
+
    /** A click on a lane: a layer's lane mutes or unmutes it, the empty lane records the next layer. */
    private void loopLaneClicked(int lane) {
       if (lane < 0) {
@@ -422,6 +437,8 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
          }
       } else if (keyCode == KeyEvent.VK_P) {
          this.loopButton(LessonBar.LOOP_PLAY);
+      } else if (keyCode == KeyEvent.VK_E) {
+         this.loopButton(LessonBar.LOOP_BAND);
       } else if (keyCode == KeyEvent.VK_MINUS) {
          this.loopButton(LessonBar.LOOP_SLOWER);
       } else if (keyCode == KeyEvent.VK_EQUALS || keyCode == KeyEvent.VK_PLUS) {

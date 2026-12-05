@@ -180,7 +180,7 @@ public final class LoopView extends JPanel {
          g.setFont(SMALL);
          g.setColor(SOFT);
          String hint = lane == 0
-            ? "Space: record two bars. A bar of clicks counts you in; it then loops while you add layers."
+            ? "Band (E): a bass and chords to play over. Or Space: record two bars after a bar of clicks."
             : "Space: add layer " + (lane + 1) + " at the next bar. Up / Down picks its sound, Left / Right its octave.";
          this.fitString(g, hint, left, baseline, this.getWidth() - MARGIN - left);
          return;
