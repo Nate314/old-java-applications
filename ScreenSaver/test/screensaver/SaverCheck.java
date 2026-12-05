@@ -162,6 +162,7 @@ public class SaverCheck {
       checkMusic();
       checkCalm();
       checkSwipe();
+      checkMirror();
 
       System.out.println("SaverCheck passed");
    }
@@ -786,6 +787,78 @@ public class SaverCheck {
          }
       }
       check(Main.phoneCaption("Aquarium   9 of 10", new Aquarium(new Tank(), Date::new, () -> { }), false).length == 4, "the aquarium keeps its status line on a phone");
+   }
+
+   /** Mirror (K): the kaleidoscope draws each spot from where source says, so play lands under the finger; kept and on the wall. */
+   private static void checkMirror() throws Exception {
+      Random random = new Random(11);
+      for (int[] size : new int[][] {{1920, 1080}, {390, 800}, {900, 600}}) {
+         int w = size[0];
+         int h = size[1];
+         String at = " at " + w + "x" + h;
+         // A patchwork of colors, one per 30 px block, so a wrong source shows as a wrong color.
+         BufferedImage src = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+         for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+               src.setRGB(x, y, 0x101010 + (x / 30) * 0x0b0300 + (y / 30) * 0x00050d);
+            }
+         }
+         BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+         Graphics2D g = out.createGraphics();
+         Kaleidoscope.paint(g, src, w, h);
+         g.dispose();
+         int tried = 0;
+         for (int i = 0; i < 3000; i++) {
+            int x = random.nextInt(w);
+            int y = random.nextInt(h);
+            java.awt.Point s = Kaleidoscope.source(x, y, w, h);
+            check(s.x >= 0 && s.x < w && s.y >= 0 && s.y < h, "every spot comes from inside the picture" + at + ": " + x + "," + y + " from " + s);
+            double angle = Math.toDegrees(Math.atan2(y - h / 2.0, x - w / 2.0)) + (w >= h ? 0 : -90);
+            double fromEdge = Math.abs(((angle % 30) + 30 + 15) % 30 - 15);
+            boolean nearBlockEdge = s.x % 30 < 3 || s.x % 30 > 27 || s.y % 30 < 3 || s.y % 30 > 27;
+            if (Math.hypot(x - w / 2.0, y - h / 2.0) < 20 || Math.abs(fromEdge - 15) < 1.5 || nearBlockEdge) {
+               continue;
+            }
+            tried++;
+            check(out.getRGB(x, y) == src.getRGB(s.x, s.y), "the mirror shows at " + x + "," + y + " what source says (" + s + ")" + at);
+         }
+         check(tried > 1000, "enough spots tried" + at + ": " + tried);
+         // Six-fold: a spot and the same spot turned a sixth of the way round show the same.
+         java.awt.Point p = Kaleidoscope.source(w / 2 + 100, h / 2 + 37, w, h);
+         double turn = Math.PI / 3;
+         int rx = (int)Math.round(w / 2.0 + 100 * Math.cos(turn) - 37 * Math.sin(turn));
+         int ry = (int)Math.round(h / 2.0 + 100 * Math.sin(turn) + 37 * Math.cos(turn));
+         check(Kaleidoscope.source(rx, ry, w, h).distance(p) <= 2, "turned a sixth of the way round, the same spot" + at);
+      }
+      // Kept in the settings file, off by default.
+      File file = File.createTempFile("screensaver", ".txt");
+      file.deleteOnExit();
+      Settings settings = new Settings(file);
+      check(!settings.mirror, "the mirror starts off");
+      settings.mirror = true;
+      settings.save();
+      Settings loaded = new Settings(file);
+      loaded.load();
+      check(loaded.mirror, "the mirror round-trips");
+      // On the wall: the Mirror button lights and every little screen still shows its saver.
+      List<Saver> list = savers();
+      for (Saver s : list) {
+         s.reset(1920, 1080, new Random(5));
+         s.tick(2000);
+      }
+      Gallery gallery = new Gallery(list, 0);
+      gallery.mirror = true;
+      BufferedImage image = new BufferedImage(960, 540, BufferedImage.TYPE_INT_RGB);
+      Graphics2D g = image.createGraphics();
+      gallery.paint(g, 960, 540, 1920, 1080);
+      g.dispose();
+      java.awt.Rectangle button = Gallery.buttons(960, 540)[Gallery.MIRROR];
+      check(greenPixels(image.getSubimage(button.x, button.y, button.width, button.height)) > button.width * button.height / 30, "the Mirror button is lit");
+      check(gallery.button(button.x + button.width / 2, button.y + button.height / 2) == Gallery.MIRROR, "a click on Mirror presses it");
+      for (int i = 0; i < list.size(); i++) {
+         java.awt.Rectangle c = gallery.cell(i);
+         check(litPixels(image.getSubimage(c.x, c.y, c.width, c.height)) > 0, list.get(i).name() + " shows mirrored on its little screen");
+      }
    }
 
    private static int litPixels(BufferedImage image) {

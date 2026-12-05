@@ -40,6 +40,8 @@ final class Market {
       /** Daily volatility, 0.8% to 2%. */
       final double sigma;
       final double[] path = new double[CLOSE + 1];
+      /** The minute it reports today (on a quarter hour, 10:30 AM to 2:30 PM), when its price jumps 3% to 7%; or -1. */
+      int report = -1;
 
       Stock(String symbol, double sigma) {
          this.symbol = symbol;
@@ -76,8 +78,8 @@ final class Market {
       // Most days have one market-wide swing of half a percent to a percent and a half.
       if (random.nextDouble() < 0.6) {
          boolean up = random.nextBoolean();
-         int start = 30 + random.nextInt(270);
-         int length = 30 + random.nextInt(31);
+         int start = 30 + below(random, 270);
+         int length = 30 + below(random, 31);
          double size = 0.005 + random.nextDouble() * 0.01;
          for (int m = start; m < start + length && m <= CLOSE; m++) {
             marketDrift[m] = (up ? size : -size) / length;
@@ -108,6 +110,15 @@ final class Market {
          start = first != null && first > 0 ? first : madeUpPrice(symbol);
       }
       stock.path[0] = round(start);
+      // About one stock in four reports on a given day. Its own seed, so the walk below is the same with or without it.
+      Random reporting = new Random(seed(day, symbol + "/report"));
+      double jump = 0;
+      if (reporting.nextDouble() < 0.25) {
+         stock.report = 60 + 15 * below(reporting, 17);
+         boolean up = reporting.nextBoolean();
+         jump = (up ? 1 : -1) * (0.03 + reporting.nextDouble() * 0.04);
+         addHeadline(new Headline(stock.report, symbol + (up ? " jumps on its report" : " sinks on its report"), up, symbol, 1));
+      }
       double perMinute = stock.sigma / Math.sqrt(CLOSE);
       double drift = 0;
       int driftLeft = 0;
@@ -126,7 +137,7 @@ final class Market {
             String[] lines = up ? UP : DOWN;
             addHeadline(new Headline(m, lines[(int) (b * lines.length) % lines.length].replace("%", symbol), up, symbol, driftLeft));
          }
-         double move = perMinute * (0.55 * market[m] + 0.835 * own) + marketDrift[m] + (driftLeft > 0 ? drift : 0);
+         double move = perMinute * (0.55 * market[m] + 0.835 * own) + marketDrift[m] + (driftLeft > 0 ? drift : 0) + (m == stock.report ? jump : 0);
          if (driftLeft > 0) {
             driftLeft--;
          }
@@ -223,6 +234,20 @@ final class Market {
 
    private static long seed(int day, String symbol) {
       return day * 0x9E3779B97F4A7C15L + symbol.hashCode() * 1000003L + 2016;
+   }
+
+   /**
+    * The JDK's {@code random.nextInt(bound)} for a bound that is not a power of two, spelled out: TeaVM's own takes
+    * other draws, so the browser would get another day than the desktop.
+    */
+   static int below(Random random, int bound) {
+      int bits;
+      int value;
+      do {
+         bits = random.nextInt() >>> 1;
+         value = bits % bound;
+      } while (bits - value + (bound - 1) < 0);
+      return value;
    }
 
    private static double round(double price) {

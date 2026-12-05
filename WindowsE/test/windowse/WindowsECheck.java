@@ -63,6 +63,7 @@ public class WindowsECheck {
       pillChecks();
       moveChecks();
       touchChecks();
+      showChecks();
       System.out.println("WindowsECheck: all checks passed");
       System.exit(0);
    }
@@ -407,6 +408,62 @@ public class WindowsECheck {
          check(copied.equals(Arrays.asList("Ex10-Left", "Ex10-Left-Ex2", "Ex10-Left-Ex2-Win")),
             "a swipe, two taps and the Start button list Win+E x10, Win+Left, Win+E x2, Win" + where + ": " + copied);
          check(keys.log.isEmpty(), "the monitor's taps press nothing" + where);
+      }
+   }
+
+   /**
+    * The opening show: a window opens playing its plan on the little monitor, a friend's frames lighting in turn, for
+    * three plays and then rests; a long plan has none; a touch ends it; none of it presses a key.
+    */
+   static void showChecks() throws Exception {
+      if (java.awt.GraphicsEnvironment.isHeadless()) {
+         return;
+      }
+      for (int pad = 0; pad < 3; pad++) {
+         boolean pocket = pad > 0, lap = pad == 2;
+         Recorder keys = new Recorder();
+         String[] got = new String[4];
+         SwingUtilities.invokeAndWait(() -> {
+            WindowsEWindow w = new WindowsEWindow(keys, t -> { }, null, Step.parse("Ex2-Left"), pocket, lap);
+            ShortcutBoard board = (ShortcutBoard) touch(w).getParent();
+            boolean opened = board.showing();
+            StringBuilder lit = new StringBuilder();
+            for (int beat = 0; beat < 3; beat++) {   // three presses: Win+E, Win+E, Win+Left
+               board.showNext();
+               for (StepPill pill : pills(w)) {
+                  lit.append(pill.lit() ? pill.index : "");
+               }
+            }
+            int beats = 0;
+            while (board.showing() && beats < 100) {
+               board.showNext();
+               beats++;
+            }
+            got[0] = opened + " " + lit + " " + beats;
+            boolean litAfter = false;
+            for (StepPill pill : pills(w)) {
+               litAfter |= pill.lit();
+            }
+            got[1] = String.valueOf(litAfter);
+            w.dispose();
+            WindowsEWindow touched = new WindowsEWindow(keys, t -> { }, null, null, pocket, lap);
+            ShortcutBoard b = (ShortcutBoard) touch(touched).getParent();
+            boolean before = b.showing();
+            b.showNext();
+            button(touched, "Record").doClick();
+            got[2] = before + " " + b.showing();
+            touched.dispose();
+            WindowsEWindow long_ = new WindowsEWindow(keys, t -> { }, null, Step.parse("Ex41"), pocket, lap);
+            got[3] = String.valueOf(((ShortcutBoard) touch(long_).getParent()).showing());
+            long_.dispose();
+         });
+         String where = " (pocket " + pocket + ", lap " + lap + ")";
+         // After the first play: the rest on its end, then the second and third plays (a clear beat and three presses each).
+         check(("true 001 " + (1 + 2 * 4)).equals(got[0]), "a friend's list plays on open, its frames lit in turn, three times" + where + ": " + got[0]);
+         check("false".equals(got[1]), "after the show no frame stays lit" + where);
+         check("true false".equals(got[2]), "Win+E x10 plays on open and a touch ends it" + where + ": " + got[2]);
+         check("false".equals(got[3]), "a plan of 41 presses has no show" + where);
+         check(keys.log.isEmpty(), "the show presses nothing" + where);
       }
    }
 

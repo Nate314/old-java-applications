@@ -71,6 +71,42 @@ public class LeadSheetCheck {
 		check(signs(notes(6, 65, 4), 2, 1).equals("r 0 . r"), "tied over: no second sign");
 		// C major has no signs but its sharps.
 		check(signs(notes(0, 61, 1, 1, 60, 1), 1, 0).startsWith("1 0"), "C# then C natural");
+
+		// The guitar chart: every chord of every key has a shape that rings just its notes, its root in the bass.
+		Progression song = new Progression();
+		for (int p = 0; p < 12; p++) {
+			for (boolean minor : new boolean[] { false, true }) {
+				song.setKey(p, minor);
+				for (int degree = 1; degree <= 7; degree++) {
+					int[] frets = LeadSheet.shape(song, degree);
+					check(frets != null && Guitar.playable(frets), "a shape for " + song.chordName(degree));
+					List<Integer> rung = Guitar.notes(frets), triad = new ArrayList<>();
+					for (int note : song.triad(degree)) {
+						triad.add(note);
+					}
+					check(ChordNamer.maskOf(rung) == ChordNamer.maskOf(triad) && rung.get(0) % 12 == triad.get(0) % 12,
+							song.chordName(degree) + " rings its notes, root in the bass: " + Guitar.text(frets));
+				}
+			}
+		}
+		check(Guitar.text(LeadSheet.shape(new Progression(), 1)).equals("320003"), "G is the open G shape");
+		// Each chord once, in the order it first plays, side by side inside the sheet.
+		song.setKey(0, false);
+		song.apply(Progression.Preset.CANON);
+		java.awt.Rectangle sheet = new java.awt.Rectangle(8, 58, 380, 500);
+		java.util.Map<Integer, java.awt.Rectangle> chart = LeadSheet.chart(sheet, song);
+		check(chart.keySet().toString().equals("[1, 5, 6, 3, 4]"), "the canon's chords once each: " + chart.keySet());
+		int right = sheet.x;
+		for (java.awt.Rectangle box : chart.values()) {
+			check(box.x >= right && sheet.contains(box), "boxes side by side inside the sheet");
+			right = box.x + box.width;
+		}
+		check(right - chart.get(1).x == 5 * chart.get(1).width && chart.get(1).y == sheet.y + 40, "under the title");
+		// A sheet as short as a phone on its side: a smaller chart in the title's place.
+		java.awt.Rectangle low = LeadSheet.chart(new java.awt.Rectangle(8, 2, 784, 223), song).get(1);
+		check(low.y == 6 && low.height < chart.get(1).height, "a smaller chart on a short sheet: " + low);
+		song.clear();
+		check(LeadSheet.chart(sheet, song).isEmpty(), "no chords, no chart");
 		System.out.println("LeadSheetCheck: all checks passed.");
 	}
 

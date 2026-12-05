@@ -148,6 +148,17 @@ final class ShortcutBoard extends JPanel {
    /** A swipe held on the monitor, the arrow it would add; null when none is. */
    private Shortcut swiping;
    private final Consumer<Shortcut> onAct;
+   /**
+    * The opening show: when the window opens, the little monitor plays what DO IT!!! will do (the keys going down with
+    * each press, a friend's frames lighting in turn) a few times, until anything is touched. It presses no key.
+    */
+   static final int SHOW_PLAYS = 3;
+   /** Longer than this many presses, the show would drag on: the monitor just shows where it ends, as before. */
+   static final int SHOW_MOST = 40;
+   private final Timer show = new Timer(0, event -> this.showNext());
+   private boolean showing;
+   private boolean friend;
+   private int plays;
 
    /**
     * onPick runs when a key is clicked; onPress when one is double-clicked (pick it and press it). count: the field
@@ -192,6 +203,7 @@ final class ShortcutBoard extends JPanel {
       this.setPreferredSize(new Dimension(width,
          this.head + 2 * PAD + this.layout.length * this.unit + MARGIN));
       this.release.setRepeats(false);
+      this.show.setRepeats(false);
       for (int row = 0; row < this.layout.length; row++) {
          int tenths = 0;
          for (Slot slot : this.layout[row]) {
@@ -279,6 +291,7 @@ final class ShortcutBoard extends JPanel {
       if (this.running) {
          return;
       }
+      this.endShow();
       if (this.dragged != pill) {
          this.dragged = pill;
          this.grab = grab;
@@ -336,6 +349,9 @@ final class ShortcutBoard extends JPanel {
 
    /** Show on the little monitor the screen after step i (from 0), or the whole plan again (-1). */
    void peek(int i) {
+      if (i >= 0) {
+         this.endShow();
+      }
       int was = this.peek;
       this.peek = this.running || this.dragged != null || i >= this.shown.size() ? -1 : i;
       if (this.peek != was) {
@@ -346,6 +362,9 @@ final class ShortcutBoard extends JPanel {
 
    /** Show on the little monitor the screen a ready list leaves, or the plan again (null). */
    private void hint(ReadyList.Recipe recipe) {
+      if (recipe != null) {
+         this.endShow();
+      }
       if (this.hint != recipe) {
          this.hint = recipe;
          this.repaint();
@@ -354,7 +373,7 @@ final class ShortcutBoard extends JPanel {
 
    /** Each pill drawn lit (being pressed) or peeked (its screen on the monitor). */
    private void light() {
-      int lit = this.running && this.run.equals(this.shown) && this.done > 0 ? this.stepAt(this.done - 1) : -1;
+      int lit = (this.running || this.showing) && this.run.equals(this.shown) && this.done > 0 ? this.stepAt(this.done - 1) : -1;
       for (StepPill pill : this.pills) {
          pill.show(pill.index == lit, pill.index == this.peek);
       }
@@ -362,11 +381,78 @@ final class ShortcutBoard extends JPanel {
 
    /** What DO IT!!! would press now; the little screen shows what that does. */
    void plan(List<Step> plan) {
+      this.endShow();
       this.planned = new ArrayList<>(plan);
       this.swiping = null;
       this.after = Screen.after(plan);
       this.live = null;
       this.repaint();
+   }
+
+   /** The window has opened: the show starts (friend: the list came from a friend's link), unless motion is unwanted or the plan is long. */
+   void opened(boolean friend) {
+      int presses = 0;
+      for (Step step : this.planned) {
+         presses += step.times;
+      }
+      if (presses == 0 || presses > SHOW_MOST || reducedMotion()) {
+         return;
+      }
+      this.friend = friend;
+      this.showing = true;
+      this.plays = 0;
+      this.run = this.planned;
+      this.total = presses;
+      this.done = 0;
+      this.live = new Screen();
+      this.show.setInitialDelay(700);
+      this.show.restart();
+      this.light();
+      this.repaint();
+   }
+
+   boolean showing() {
+      return this.showing;
+   }
+
+   /** The show's next beat: one more press on the monitor, or after the last a rest on where it ends, then again from a clear desktop. */
+   void showNext() {
+      if (!this.showing) {
+         return;
+      }
+      if (this.done < this.total) {
+         this.tapped(this.done + 1);
+         // About two and a half seconds a play, but no press quicker than the eye follows or slower than a beat.
+         this.show.setInitialDelay(this.done == this.total ? 1800 : Math.max(120, Math.min(450, 2400 / this.total)));
+      } else if (++this.plays < SHOW_PLAYS) {
+         this.done = 0;
+         this.live = new Screen();
+         this.light();
+         this.repaint();
+         this.show.setInitialDelay(600);
+      } else {
+         this.endShow();
+         return;
+      }
+      this.show.restart();
+   }
+
+   /** Anything touched (or the plays are over): the show stops, and the monitor shows where the plan ends, as before. */
+   void endShow() {
+      if (this.showing) {
+         this.showing = false;
+         this.show.stop();
+         this.live = null;
+         this.done = 0;
+         this.release.stop();
+         this.letGo();
+         this.light();
+         this.repaint();
+      }
+   }
+
+   private static boolean reducedMotion() {
+      return Boolean.TRUE.equals(Toolkit.getDefaultToolkit().getDesktopProperty("oldjava.reducedMotion"));
    }
 
    /** The screen a tap on the monitor acts on: the one DO IT!!! would leave. */
@@ -379,6 +465,7 @@ final class ShortcutBoard extends JPanel {
       if (this.running || arrow == this.swiping) {
          return;
       }
+      this.endShow();
       this.swiping = arrow;
       this.peek = -1;
       this.hint = null;
@@ -407,6 +494,7 @@ final class ShortcutBoard extends JPanel {
 
    /** A run of these steps starts (the list itself, or one step of the picked key); dry: only on the little screen. */
    void started(List<Step> run, boolean dry) {
+      this.endShow();
       this.running = true;
       this.dry = dry;
       this.live = new Screen();
@@ -598,10 +686,11 @@ final class ShortcutBoard extends JPanel {
       g.drawString("STEPS", x, y + 14);
       g.setFont(new Font("SansSerif", Font.PLAIN, 12));
       int n = this.shown.size();
-      String says = this.recording ? (this.pocket ? "Recording: tap keys, Done when done" : "Recording: each key you tap goes on the list (tap it again to count it twice). Done stops.")
+      String says = this.showing && this.friend ? (this.pocket ? "A friend sent this list: watch the little monitor" : "A friend sent you this list: watch it play on the little monitor, then Preview it or DO IT!!!")
+         : this.recording ? (this.pocket ? "Recording: tap keys, Done when done" : "Recording: each key you tap goes on the list (tap it again to count it twice). Done stops.")
          : n == 0 ? (this.pocket ? "Add step, or start from a ready list:" : "Add step lists the picked key, or start from a ready list; DO IT!!! presses it in order.")
          : n + " of " + WindowsEWindow.MAX_STEPS + (this.pocket ? ", each the screen after it; drag to reorder" : ", each frame the screen after it: point at one to see it bigger, drag one to reorder");
-      g.setColor(this.recording ? WindowsEWindow.RECORDING : MUTED);
+      g.setColor(this.recording ? WindowsEWindow.RECORDING : this.showing && this.friend ? KeyCap.ACCENT : MUTED);
       g.drawString(says, x + 48, y + 14);
       for (int i = 0; i < WindowsEWindow.MAX_STEPS; i++) {
          java.awt.Rectangle r = this.frame(i);
@@ -633,7 +722,7 @@ final class ShortcutBoard extends JPanel {
       g.fillRoundRect(x, y, mw, sh + 2 * BEZEL, 10, 10);
       g.fillRect(x + mw / 2 - 10, y + sh + 2 * BEZEL, 20, 10);
       g.fillRoundRect(x + mw / 2 - 36, y + sh + 2 * BEZEL + 10, 72, 5, 4, 4);
-      if (Boolean.TRUE.equals(Toolkit.getDefaultToolkit().getDesktopProperty("oldjava.reducedMotion"))) {
+      if (reducedMotion()) {
          MiniScreen.paint(g, screen, x + BEZEL, y + BEZEL, this.screenW, sh);
          this.glide.stop();
       } else {
@@ -649,9 +738,10 @@ final class ShortcutBoard extends JPanel {
       String label = this.swiping != null ? "LET GO FOR " + this.swiping.combo().toUpperCase()
          : this.dragged != null ? "IF DROPPED THERE" : this.peek >= 0 ? "AFTER STEP " + (this.peek + 1) + " OF " + this.shown.size()
          : hinted ? "READY LIST: " + this.hint.name.toUpperCase()
+         : this.showing ? "WHAT DO IT!!! WILL DO"
          : this.running ? (this.dry ? "PREVIEW, NO KEYS PRESSED" : "PRESSING")
          : this.live != null ? (this.dry ? "PREVIEW" : "WHAT IT DID") : "AFTER DO IT!!!";
-      g.setColor(this.running ? KeyCap.ACCENT : MUTED);
+      g.setColor(this.running || this.showing ? KeyCap.ACCENT : MUTED);
       g.setFont(new Font("SansSerif", Font.BOLD, 11));
       int ty = y + sh + 2 * BEZEL + 30;
       g.drawString(label, x, ty);
