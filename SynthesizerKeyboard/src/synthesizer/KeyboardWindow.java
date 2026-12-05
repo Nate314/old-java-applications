@@ -78,6 +78,19 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
    /** The key and MIDI note Listen is sounding, or -1. */
    private int listenKey = -1;
    private int listenMidi;
+   /**
+    * An In time run of the lesson's song (see Timing), under way or just over, or null; {@code timingRun} changes when
+    * one starts or stops, so its pending timers do nothing. {@code timingStart} is when its first note lands, and
+    * {@code timingNote} the note on the keys (-1 in the count-in, the song's length once over).
+    */
+   private Timing timing;
+   private int timingRun;
+   private long timingStart;
+   private int timingNote;
+   /** In time counts in with a bar of clicks, on the General MIDI drum channel as the looper's are. */
+   private static final int COUNT_IN = 4;
+   private static final int CLICK_CHANNEL = 9;
+   private static final int CLICK_NOTE = 76;
    private final Microphone microphone = new Microphone(new Microphone.Ears() {
       @Override
       public void listening() {
@@ -490,8 +503,82 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
 
    /** Shows the lesson state on the bar and lights the next key. */
    private void refresh() {
-      this.bar.show(this.lesson, this.listenNote, this.newBest);
-      this.piano.setHint(this.lesson == null || this.listenNote >= 0 ? -1 : this.lesson.expectedKey());
+      this.bar.show(this.lesson, this.listenNote, this.newBest, this.timing, this.timingNote);
+      this.piano.setHint(this.timing != null ? this.timingKey() : this.lesson == null || this.listenNote >= 0 ? -1 : this.lesson.expectedKey());
+   }
+
+   /** In time: the key of the note on the keys now, or -1 in the count-in and once the run is over. */
+   private int timingKey() {
+      return this.timingNote >= 0 && this.timingNote < this.timing.song().length() ? this.timing.song().key(this.timingNote) : -1;
+   }
+
+   /**
+    * In time (P, or its button): the song plays its backing at tempo after a bar of clicks and does not wait, and
+    * each note played is judged by when it lands (see Timing). During a run, P stops it.
+    */
+   private void inTime() {
+      boolean running = this.timing != null && this.timingNote < this.timing.song().length();
+      this.startSong(Math.max(0, this.songIndex()));
+      if (running) {
+         return;
+      }
+      Song song = this.lesson.song();
+      Timing run = new Timing(song, BEAT_MILLIS);
+      this.timing = run;
+      this.timingNote = -1;
+      this.timingStart = System.currentTimeMillis() + COUNT_IN * BEAT_MILLIS;
+      int id = this.timingRun;
+      this.piano.run(run, COUNT_IN, BEAT_MILLIS);
+      for (int beat = 0; beat < COUNT_IN; beat++) {
+         int velocity = beat == 0 ? 110 : 80;
+         later(beat * BEAT_MILLIS, () -> {
+            if (id == this.timingRun) {
+               this.midiPlayer.noteOn(CLICK_CHANNEL, CLICK_NOTE, velocity);
+               later(80, () -> this.midiPlayer.noteOff(CLICK_CHANNEL, CLICK_NOTE));
+            }
+         });
+      }
+      for (int note = 0; note <= song.length(); note++) {
+         int step = note;
+         // The run is over once a late press on the last note could no longer count.
+         later((int)(this.timingStart - System.currentTimeMillis() + run.at(note)) + (note == song.length() ? Timing.CLOSE_MILLIS : 0),
+            () -> this.timingStep(id, step));
+      }
+      this.refresh();
+   }
+
+   /** In time: note {@code note} lands on the keys (its chord with it), or the run is over for the song's length. */
+   private void timingStep(int id, int note) {
+      if (id != this.timingRun) {
+         return;
+      }
+      this.timingNote = note;
+      this.piano.setNext(note);
+      if (note < this.timing.song().length()) {
+         this.backChord(note);
+      } else {
+         this.stopBacking();
+         this.bar.setNotice(null);
+         if (this.timing.stars() == 3) {
+            this.fanfare();
+         }
+      }
+      this.refresh();
+   }
+
+   /** In time: judges key {@code key}, pressed or heard now; presses in the count-in before the first note's reach do not count. */
+   private void timed(int key) {
+      long millis = System.currentTimeMillis() - this.timingStart;
+      if (this.timingNote >= this.timing.song().length() || millis < -Timing.CLOSE_MILLIS) {
+         return;
+      }
+      int note = this.timing.press(key, millis);
+      if (note < 0) {
+         this.piano.miss(key);
+      } else {
+         this.piano.repaint();
+         this.bar.setNotice(this.timing.grade(note) == Timing.ON_TIME ? "On time!" : millis < this.timing.at(note) ? "Early" : "Late");
+      }
    }
 
    /** Starts sounding key {@code key}, held by {@code holder} (a key code or MOUSE), and counts it in the lesson. */
@@ -578,7 +665,8 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
          return;
       }
       int key = Math.floorMod(midi, 12);
-      if (key == 0 && this.lesson != null && this.lesson.expectedKey() == 12) {
+      int expected = this.timing != null ? this.timingKey() : this.lesson != null ? this.lesson.expectedKey() : -1;
+      if (key == 0 && expected == 12) {
          key = 12;
       }
       this.played(key);
@@ -602,7 +690,9 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
          this.bar.setFound(this.finder.song(), this.finder.inKey());
          this.piano.setFound(this.finder.song() != null);
       }
-      if (this.lesson != null && !this.lesson.finished()) {
+      if (this.timing != null) {
+         this.timed(key);
+      } else if (this.lesson != null && !this.lesson.finished()) {
          if (this.lesson.press(key)) {
             this.backChord(this.lesson.position() - 1);
             this.piano.follow(this.lesson.position(), FOLLOW_MILLIS);
@@ -648,6 +738,8 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
    /** Starts song {@code index} of the menu from its first note, or free play for -1. */
    private void startSong(int index) {
       this.stopListening();
+      this.timing = null;
+      this.timingRun++;
       this.bar.setNotice(null);
       Song song = index < 0 ? null : this.menu()[index];
       // The song just heard in free play, in its own key, carries on after the notes played.
@@ -669,15 +761,17 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
 
    /** A lesson's button in the strip (see LessonBar.lessonChipAt): what L, R, T, Space and 0 do, for a mouse or a finger. */
    private void lessonButton(int chip) {
-      boolean done = this.lesson.finished();
-      if (chip == 2) {
+      boolean done = this.lesson.finished() || this.timing != null && this.timingNote >= this.timing.song().length();
+      if (chip == 3) {
          this.startSong(-1);
+      } else if (chip == 1) {
+         this.inTime();
       } else if (chip == 0 && !done) {
          this.listen();
-      } else if (chip == 1 && done && this.lesson.song().id() == null) {
+      } else if (chip == 2 && done && this.lesson.song().id() == null) {
          this.startRecording();
       } else {
-         this.startSong(chip == 1 && done ? (this.songIndex() + 1) % this.menu().length : this.songIndex());
+         this.startSong(chip == 2 && done ? (this.songIndex() + 1) % this.menu().length : this.songIndex());
       }
    }
 
@@ -693,7 +787,7 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
 
    /** Plays the current song (the first one in free play) to the visitor, lighting each key; any piano key takes over. */
    private void listen() {
-      if (this.lesson == null || this.lesson.finished()) {
+      if (this.lesson == null || this.lesson.finished() || this.timing != null) {
          this.startSong(Math.max(0, this.songIndex()));
       }
       this.stopListening();
@@ -876,6 +970,8 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
          this.startSong(this.songIndex());
       } else if (keyCode == KeyEvent.VK_L) {
          this.listen();
+      } else if (keyCode == KeyEvent.VK_P) {
+         this.inTime();
       }
       this.updateTitle();
 
