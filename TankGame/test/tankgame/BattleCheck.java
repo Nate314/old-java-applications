@@ -361,6 +361,44 @@ public final class BattleCheck
         }
     }
 
+    /**
+     * After the round's banner the round's last ticks play back: green whole at the start and a wreck at the end, the
+     * winning shell's path running from red's barrel to green, the last part slowed down. A fire press during the blast
+     * skips nothing; one during the replay skips it (round 2), or it plays to the end (round 1). Called right after red
+     * destroyed green in a two-player match.
+     */
+    private static void replayOfTheWinningShot(Battle battle, Script redKeys, Script greenKeys, Tank red, boolean skip)
+    {
+        assert battle.replayNow() == null : "the replay waits for the blast and the banner";
+        redKeys.fire = true;                     // mashed at the end of the round: dropped
+        for (int i = 0; i < Battle.ROUND_OVER_TICKS; i++) battle.tick(W, H);
+        Battle.Frame first = battle.replayNow();
+        assert battle.phase() == Battle.Phase.ROUND_OVER && first != null : "no replay after the banner";
+        assert first.green.health() == Tank.MAX_HEALTH && first.red.x() == red.x() : "the replay starts before the hits";
+        assert !battle.replaySlow();
+        int ticks = 0;
+        while (!battle.replaySlow() && ticks++ < 1000) battle.tick(W, H);
+        int fast = ticks;
+        // Played to the last frame, the wreck: the winning shell's path runs from red's barrel to green.
+        while (battle.replayNow().green.isAlive() && ticks++ < 1000) battle.tick(W, H);
+        assert ticks - fast >= (Battle.REPLAY_SLOW - 1) * 3 : "the end is slowed down: " + (ticks - fast);
+        List<double[]> path = battle.fatalPath();
+        assert path.size() > 5 && path.get(0)[0] < 200 : "the winning shot's path starts by red";
+        for (int i = 1; i < path.size(); i++) assert path.get(i)[0] > path.get(i - 1)[0] : "the path runs toward green";
+        assert battle.green().contains(path.get(path.size() - 1)[0], path.get(path.size() - 1)[1]) : "the path ends on green";
+        if (skip)
+        {
+            greenKeys.fire = true;               // a fresh press during the replay skips it
+            battle.tick(W, H);
+            assert battle.phase() == Battle.Phase.ROUND_START : "fire did not skip the replay";
+            return;
+        }
+        ticks = 0;
+        while (battle.replayNow() != null && ticks++ < 1000) battle.tick(W, H);
+        assert ticks >= Battle.REPLAY_HOLD : "the wreck is held: " + ticks;
+        assert battle.phase() == Battle.Phase.ROUND_START : "the replay ran into the next round";
+    }
+
     private static void matchRulesAndRecord() throws Exception
     {
         File file = File.createTempFile("tankgame-record", ".txt");
@@ -400,6 +438,7 @@ public final class BattleCheck
             }
             // The destroying hit is one blast (the panel plays it in slow motion) and shakes the field hard.
             assert battle.blasts() == round && battle.shake() >= 10 : battle.blasts() + " " + battle.shake();
+            if (round < Battle.ROUNDS_TO_WIN) replayOfTheWinningShot(battle, redKeys, greenKeys, red, round == 2);
             while (battle.phase() == Battle.Phase.ROUND_OVER) battle.tick(W, H);
             assert battle.shake() == 0 : "the shake dies down";
             if (round < Battle.ROUNDS_TO_WIN)

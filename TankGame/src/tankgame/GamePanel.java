@@ -473,6 +473,38 @@ public class GamePanel extends JPanel
         g.translate(shakeX, shakeY);
         if (ground != null) g.drawImage(ground, 0, 0, getWidth(), getHeight(), null);
         for (Arena.Wall wall : battle.arena().walls()) terrain.wall(g, wall);
+        // The replay shows the tanks and shells as they were; the field's live bits wait for the next round.
+        Battle.Frame replay = battle.replayNow();
+        if (replay != null) replay(g, replay);
+        else live(g);
+        g.translate(-shakeX, -shakeY);
+        // The air holds still while the field shakes, and stays clear when the browser asks for less motion.
+        if (weather != null && !calm()) weather.paint(g);
+        // The match-over box shows the score where the score bars would be.
+        if (battle.phase() != Battle.Phase.TITLE && battle.phase() != Battle.Phase.MATCH_OVER && !building())
+        {
+            scoreBar(g, replay != null ? replay.red : battle.red(), battle.redWins(), false);
+            scoreBar(g, replay != null ? replay.green : battle.green(), battle.greenWins(), true);
+            if (replay == null)
+            {
+                notice(g);
+                clashWord(g);
+            }
+        }
+        // A pause card or countdown takes the round banner's place in the middle.
+        if (!battle.held()) banner(g);
+        if (building()) builder(g);
+        // On the title card and match-over screen the Watch button says so instead.
+        if (battle.watching() && battle.phase() != Battle.Phase.TITLE && battle.phase() != Battle.Phase.MATCH_OVER)
+            watchNote(g);
+        if (battle.paused()) pauseCard(g);
+        else if (battle.held()) countdown(g);
+        else if (inMatch()) pauseButton(g);
+    }
+
+    /** What is on the field now: what the tracks threw up, the crate, the aiming lines, the tanks, shells and sparks. */
+    private void live(Graphics2D g)
+    {
         for (Spark kick : kicks) kick.paint(g);
         // A landed crate lies under the tanks; a falling one is above everything on the ground.
         Supply supply = battle.supply();
@@ -489,26 +521,71 @@ public class GamePanel extends JPanel
         if (supply != null && !supply.landed()) supply.paint(g, ticks);
         for (Shell shell : battle.shells()) shell.paint(g);
         for (Spark spark : battle.sparks()) spark.paint(g);
-        g.translate(-shakeX, -shakeY);
-        // The air holds still while the field shakes, and stays clear when the browser asks for less motion.
-        if (weather != null && !calm()) weather.paint(g);
-        // The match-over box shows the score where the score bars would be.
-        if (battle.phase() != Battle.Phase.TITLE && battle.phase() != Battle.Phase.MATCH_OVER && !building())
+    }
+
+    /**
+     * The replay of the winning shot: the tanks and shells as they were on one tick, and the winning shell's path so
+     * far drawn in its tank's color, bounces and all.
+     */
+    private void replay(Graphics2D g, Battle.Frame frame)
+    {
+        frame.red.paint(g);
+        frame.green.paint(g);
+        List<double[]> path = battle.fatalPath();
+        // A dark band with beads of the winner's color every 9 px along it (the web shim has no dashed strokes).
+        g.setStroke(new BasicStroke(7, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g.setColor(new Color(0, 0, 0, 80));
+        for (int i = 1; i < path.size(); i++)
+            g.drawLine((int) path.get(i - 1)[0], (int) path.get(i - 1)[1], (int) path.get(i)[0], (int) path.get(i)[1]);
+        g.setStroke(new BasicStroke(1));
+        g.setColor(light(battle.winner()));
+        double along = 0;
+        double next = 0;
+        for (int i = 1; i < path.size(); i++)
         {
-            scoreBar(g, battle.red(), battle.redWins(), false);
-            scoreBar(g, battle.green(), battle.greenWins(), true);
-            notice(g);
-            clashWord(g);
+            double[] a = path.get(i - 1);
+            double[] b = path.get(i);
+            double length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            for (; length > 0 && next <= along + length; next += 9)
+            {
+                double f = (next - along) / length;
+                g.fillOval((int) Math.round(a[0] + (b[0] - a[0]) * f) - 3, (int) Math.round(a[1] + (b[1] - a[1]) * f) - 3, 6, 6);
+            }
+            along += length;
         }
-        // A pause card or countdown takes the round banner's place in the middle.
-        if (!battle.held()) banner(g);
-        if (building()) builder(g);
-        // On the title card and match-over screen the Watch button says so instead.
-        if (battle.watching() && battle.phase() != Battle.Phase.TITLE && battle.phase() != Battle.Phase.MATCH_OVER)
-            watchNote(g);
-        if (battle.paused()) pauseCard(g);
-        else if (battle.held()) countdown(g);
-        else if (inMatch()) pauseButton(g);
+        for (Shell shell : frame.shells) shell.paint(g);
+    }
+
+    /**
+     * Over the replay: a camera's corner marks round the field, a blinking REPLAY, what part plays, and how to skip;
+     * a click or tap below the score bars skips it.
+     */
+    private void replayCard(Graphics2D g)
+    {
+        int w = getWidth();
+        int h = getHeight();
+        int top = 70;
+        int arm = 26;
+        g.setStroke(new BasicStroke(3));
+        g.setColor(new Color(255, 255, 255, 170));
+        for (int[] c : new int[][] { { 10, top, 1, 1 }, { w - 10, top, -1, 1 }, { 10, h - 10, 1, -1 }, { w - 10, h - 10, -1, -1 } })
+        {
+            g.drawLine(c[0], c[1], c[0] + c[2] * arm, c[1]);
+            g.drawLine(c[0], c[1], c[0], c[1] + c[3] * arm);
+        }
+        g.setStroke(new BasicStroke(1));
+        outlined(g, "REPLAY", MEDIUM, TEXT, w / 2.0 + 9, top + 22, 255);
+        g.setFont(MEDIUM);
+        int dotX = (int) (w / 2.0 + 9 - g.getFontMetrics().stringWidth("REPLAY") / 2.0) - 18;
+        if (ticks / 20 % 2 == 0)
+        {
+            g.setColor(new Color(230, 40, 40));
+            g.fillOval(dotX, top + 9, 12, 12);
+        }
+        outlined(g, battle.replaySlow() ? "The winning shot, slowed down" : "How the round was won", SMALL, DIM, w / 2.0,
+                        top + 42, 255);
+        outlined(g, "Q, M or a " + (w >= 440 ? "click" : "tap") + " skips", SMALL, DIM, w / 2.0, top + 60, 200);
+        taps.put(new Rectangle(0, 64, w, h - 64), battle::skipReplay);
     }
 
     private boolean inMatch()
@@ -705,6 +782,11 @@ public class GamePanel extends JPanel
             case ROUND_OVER:
                 // The blast plays out in slow motion before the banner covers it.
                 if (slowFrames > 0) break;
+                if (battle.replayNow() != null)
+                {
+                    replayCard(g);
+                    break;
+                }
                 panel(g, new Line[] { winner == null ? new Line("Both tanks destroyed", MEDIUM, TEXT)
                                 : new Line(winner.name() + " wins the round", MEDIUM, light(winner)),
                                 new Line(winner == null ? "No point: play the round again"
