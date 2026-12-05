@@ -49,7 +49,7 @@ const PADS: Record<string, PadGroup[]> = {
                 { k: 'Space', label: 'Record' }, { k: 'Enter', label: 'Copy link' }, { k: 'I', label: 'Mic' },
                 { k: 'O', label: 'Looper' }, { k: 'P', label: 'In time / Play loop' }] },
     { buttons: [{ k: 'ArrowLeft', label: 'Octave −' }, { k: 'ArrowRight', label: 'Octave +' },
-                { k: 'ArrowDown', label: 'Sound −' }, { k: 'ArrowUp', label: 'Sound +' }] }
+                { k: 'ArrowDown', label: 'Sound −' }, { k: 'ArrowUp', label: 'Sound +' }, { k: 'W', label: 'Duet' }] }
   ],
   SpriteFloatyStars: [
     // SpriteFloatyStars: on a phone, either way up, Star Catcher is played by tapping the stars, so its net's D-pad

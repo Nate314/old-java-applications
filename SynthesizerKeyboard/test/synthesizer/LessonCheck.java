@@ -26,6 +26,7 @@ public final class LessonCheck {
       checkFinder();
       checkRange();
       checkPhone();
+      checkDuet();
       System.out.println("LessonCheck: all checks passed");
    }
 
@@ -66,6 +67,38 @@ public final class LessonCheck {
          paint(bar);
          assert bar.lessonChipAt(width - 12, 60) == 3 : "Songs is the last button after a run";
       }
+   }
+
+   /** Duet: the answer starts where the phrase ended, moves the other way in its rhythm, comes home, and rises in lilac with a pill to turn it off. */
+   private static void checkDuet() {
+      assert Duet.answer(Tune.decode("e2c2", "x")) != null && Duet.answer(new Song("x", new int[]{4}, new double[]{1})) == null : "one note gets no answer";
+      // C D E (one beat each, the last two) is answered E D C in the same rhythm.
+      Song answer = Duet.answer(Tune.decode("a2c2e4", "x"));
+      assert Tune.encode(answer).equals("e2c2a4") : Tune.encode(answer);
+      // Mary's E D C D E E E: from E, down where it went up; F# and G# are off the phrase's notes, so G and A.
+      assert Tune.encode(Duet.answer(Tune.decode("e2c2a2c2e2e2e4", "x"))).equals("e2h2j2h2e2e2e4") : Tune.encode(Duet.answer(Tune.decode("e2c2a2c2e2e2e4", "x")));
+      // The high C and low C fold onto the keys; black keys the phrase used stay; ten notes are answered by their last eight.
+      assert Tune.encode(Duet.answer(Tune.decode("m2a2", "x"))).equals("a2m2");
+      assert Tune.encode(Duet.answer(Tune.decode("g2i2", "x"))).equals("i2g2");
+      Song ten = Duet.answer(Tune.decode("a1c1e1f1h1j1l1m1l1j2", "x"));
+      assert ten.length() == Duet.MAX_NOTES && ten.key(ten.length() - 1) == 4 && ten.beats(0) == 0.5 : Tune.encode(ten);
+      for (Song song : Song.ALL) {
+         Song reply = Duet.answer(song);
+         for (int note = 0; note < reply.length(); note++) {
+            assert reply.key(note) >= 0 && reply.key(note) < PianoPanel.KEYS && !PianoPanel.isBlack(reply.key(note)) : song.id() + " answered off the white keys";
+         }
+      }
+
+      PianoPanel piano = new PianoPanel();
+      piano.setSize(802, 300);
+      assert !piano.duetAt(780, 15) : "no pill until free play shows it";
+      piano.setDuet(1);
+      assert piano.duetAt(780, 15) && !piano.duetAt(780, 40) && !piano.duetAt(500, 15) : "the pill sits at the top right";
+      piano.setPartner(0, true);
+      assert (paint(piano).getRGB(50, 118) & 0xffffff) == 0xc8aaff : "the answer's held C rises in lilac";
+      piano.setPartner(0, false);
+      piano.setSong(Song.ALL[0]);
+      assert !piano.duetAt(780, 15) && piano.backingAt(780, 15) : "a lesson's pill is the backing's";
    }
 
    /** In time: a press is judged by how far it is from its note's beat, takes the nearest unplayed note on its key, and scores stars. */
