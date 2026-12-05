@@ -25,6 +25,14 @@ interface Saver {
    }
 
    /**
+    * Play (T): the pointer has left the screen, as it does in the browser each time a finger lifts. Most savers take it
+    * as the pointer gone; the Maze keeps being led by the third it was last in.
+    */
+   default void pointerLeft() {
+      this.touch(null, false);
+   }
+
+   /**
     * How far a thing at (x, y) is pushed away from the pointer: up to most pixels when on it, fading to nothing at
     * radius. Returns {dx, dy}, both 0 with no pointer.
     */
