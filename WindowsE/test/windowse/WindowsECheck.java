@@ -64,6 +64,7 @@ public class WindowsECheck {
       moveChecks();
       touchChecks();
       showChecks();
+      matchChecks();
       System.out.println("WindowsECheck: all checks passed");
       System.exit(0);
    }
@@ -567,6 +568,75 @@ public class WindowsECheck {
          check(String.valueOf(ReadyList.RECIPES.length).equals(got[2]), "Clear brings the ready lists back" + where + ": " + got[2]);
          check(keys.log.isEmpty(), "a ready list presses nothing" + where);
       }
+   }
+
+   /**
+    * Match: each goal is a screen of its own that its list makes, and no list of fewer presses makes it; with a display,
+    * on all three keyboards, Match shows the goal's card in the last two frames' place, the goal's list matches it,
+    * a click goes on to the next goal, End match puts it away, and none of it presses a key.
+    */
+   static void matchChecks() throws Exception {
+      check(Screen.after(Step.parse("E-Right-Left")).look().equals(Screen.after(Step.parse("E")).look()), "a snap and back looks as before");
+      check(!Screen.after(Step.parse("E-Left")).look().equals(Screen.after(Step.parse("E")).look()), "a snap looks different");
+      java.util.Set<String> looks = new java.util.HashSet<>();
+      for (ReadyList.Recipe goal : ReadyList.GOALS) {
+         String look = goal.after.look();
+         check(looks.add(look), goal.name + " is a screen of its own: " + look);
+         int par = ShortcutBoard.presses(goal.steps);
+         check(!fewer(new ArrayList<>(), par - 1, look), goal.name + " cannot be made in fewer than " + par + " presses");
+      }
+      if (java.awt.GraphicsEnvironment.isHeadless()) {
+         return;
+      }
+      for (int pad = 0; pad < 3; pad++) {
+         boolean pocket = pad > 0, lap = pad == 2;
+         Recorder keys = new Recorder();
+         String[] got = new String[5];
+         SwingUtilities.invokeAndWait(() -> {
+            WindowsEWindow w = new WindowsEWindow(keys, t -> { }, null, null, pocket, lap);
+            button(w, "Match").doClick();
+            List<ReadyList> cards = cards(w);
+            ShortcutBoard board = (ShortcutBoard) touch(w).getParent();
+            java.awt.Rectangle r = cards.get(0).getBounds();
+            boolean on = r.x >= 0 && r.x + r.width <= board.getPreferredSize().width && r.y + r.height <= board.getPreferredSize().height
+               && r.equals(board.frame(6).union(board.frame(7)));
+            got[0] = cards.size() + (on ? " in place" : " off its place") + ", " + cards.get(0).getAccessibleContext().getAccessibleName();
+            button(w, "Record").doClick();
+            cap(w, Shortcut.EXPLORER).doClick();
+            cap(w, Shortcut.LEFT).doClick();
+            got[1] = cards(w).get(0).getAccessibleContext().getAccessibleName();
+            cards(w).get(0).doClick();
+            got[2] = cards(w).get(0).getAccessibleContext().getAccessibleName();
+            button(w, "End match").doClick();
+            got[3] = cards(w).size() + " cards";
+            button(w, "Clear").doClick();
+            got[4] = cards(w).size() + " cards";
+            w.dispose();
+         });
+         String where = " (pad " + pad + ")";
+         check(got[0].startsWith("1 in place, Goal 1 of 8, Lean left") && got[0].contains("Make it in 2 presses"), "Match shows the first goal in the last frames' place" + where + ": " + got[0]);
+         check(got[1].contains("Matched in 2: the fewest!"), "E, Left matches Lean left" + where + ": " + got[1]);
+         check(got[2].startsWith("Goal 2 of 8, Big behind") && got[2].contains("Make it in 3"), "a click goes on to the next goal" + where + ": " + got[2]);
+         check("0 cards".equals(got[3]), "End match puts the goal away" + where + ": " + got[3]);
+         check(("" + ReadyList.RECIPES.length + " cards").equals(got[4]), "the ready lists come back after Match" + where + ": " + got[4]);
+         check(keys.log.isEmpty(), "Match presses nothing" + where);
+      }
+   }
+
+   /** Whether some sequence of up to left more presses after these makes a screen that looks like look. */
+   private static boolean fewer(List<Step> pressed, int left, String look) {
+      if (Screen.after(pressed).look().equals(look)) {
+         return true;
+      }
+      for (int i = 0; left > 0 && i < Shortcut.values().length; i++) {
+         pressed.add(new Step(Shortcut.values()[i], 1));
+         boolean found = fewer(pressed, left - 1, look);
+         pressed.remove(pressed.size() - 1);
+         if (found) {
+            return true;
+         }
+      }
+      return false;
    }
 
    /** Record: taps go on the list, a repeat counts the last step once more, at most 8 steps, and nothing is pressed. */
