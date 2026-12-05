@@ -213,11 +213,43 @@ public class GameStateCheck {
       check(!GameFrame.swapsSides(Mode.EASY, Mode.EASY, "X", true), "after watching, sides stay");
       check(!GameFrame.swapsSides(Mode.TWO_PLAYERS, Mode.EASY, "X", false), "from Two players, sides stay");
       check(!GameFrame.swapsSides(Mode.HARD, Mode.FRIEND, GameState.DRAW, false), "to Friend by link, sides stay");
+      check(!GameFrame.swapsSides(Mode.PUZZLE, Mode.PUZZLE, "X", false) && !GameFrame.swapsSides(Mode.EASY, Mode.PUZZLE, "O", false), "puzzles never swap sides");
+      checkPuzzles();
 
       checkLesson();
       checkSounds();
       checkCloseUp();
       System.out.println("GameStateCheck passed (hard beat easy " + hardWins + " of " + games + ")");
+   }
+
+   /**
+    * Win in two: each puzzle is a live game, X to move, with no win at once; one or two of X's moves force the win, and
+    * after one of them every answer of O's leaves X a winning move, while any other move lets O off.
+    */
+   private static void checkPuzzles() {
+      Random random = new Random(7);
+      for (int i = 0; i < 20; i++) {
+         String code = Puzzle.make(random);
+         GameState puzzle = FriendLink.replay(code);
+         check(puzzle != null && puzzle.winner == null && puzzle.xTurn, "puzzle " + code + " is a live game with X to move");
+         check(Computer.winningMove(puzzle, puzzle.legalMoves()) < 0, "puzzle " + code + " has no win in one");
+         int[] first = Puzzle.firstMoves(puzzle);
+         check(first.length >= 1 && first.length <= 2, "puzzle " + code + " has one or two forcing moves, got " + first.length);
+         for (int move : puzzle.legalMoves()) {
+            GameState after = puzzle.copy();
+            after.play(move / 9, move % 9);
+            boolean forcing = move == first[0] || first.length > 1 && move == first[1];
+            check(Puzzle.forces(after) == forcing, "puzzle " + code + ": move " + move + " forces only if listed");
+            if (forcing) {
+               for (int reply : after.legalMoves()) {
+                  GameState next = after.copy();
+                  next.play(reply / 9, reply % 9);
+                  check(Computer.winningMove(next, next.legalMoves()) >= 0, "puzzle " + code + ": X wins after every reply");
+               }
+            }
+         }
+      }
+      check(Mode.PUZZLE.againstComputer() && !Mode.PUZZLE.vsComputer() && Mode.HARD.againstComputer() && !Mode.FRIEND.againstComputer(), "a puzzle is against the computer but keeps no record");
    }
 
    /**

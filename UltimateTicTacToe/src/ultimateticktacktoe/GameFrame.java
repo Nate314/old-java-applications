@@ -176,6 +176,12 @@ public final class GameFrame extends JFrame {
    /** The game's notes (M turns them off and on; the setting is kept in the record file). */
    private final Sounds sounds;
    private final JButton soundButton = new JButton("Sound");
+   /** Win in two: how many moves (code characters) led to the puzzle, and how it went (0 still open, 1 solved, -1 missed). */
+   private int puzzleFrom;
+   private int puzzleOutcome;
+   /** Puzzles solved and missed since the window opened (without hints). */
+   private int puzzlesSolved;
+   private int puzzlesMissed;
 
    /** {@code page} and {@code code} come from the arguments (see Main); either may be null. */
    public GameFrame(String page, String code) {
@@ -186,6 +192,8 @@ public final class GameFrame extends JFrame {
       this.sounds = Sounds.open(this.record.soundOn());
       if (this.mode == Mode.FRIEND) {
          this.restoreFriendGame();
+      } else if (this.mode == Mode.PUZZLE) {
+         this.startPuzzle();
       }
       this.computerTimer.setRepeats(false);
       this.nextGameTimer.setRepeats(false);
@@ -400,6 +408,13 @@ public final class GameFrame extends JFrame {
       if (bar.getPreferredSize().width > width) {
          this.soundButton.setText("♪");   // a note, on a phone-sized board
       }
+      if (bar.getPreferredSize().width > width && !column) {
+         // An upright phone: the shortest labels, closer together, so Sound (the only way to mute without a keyboard) stays.
+         for (Mode choice : Mode.values()) {
+            this.modeButtons[choice.ordinal()].setText(choice.tinyLabel);
+         }
+         bar.setLayout(new FlowLayout(FlowLayout.CENTER, 2, 4));
+      }
       if (bar.getPreferredSize().width > width) {
          bar.remove(this.soundButton);   // no room on a short screen: M still works
       }
@@ -535,6 +550,8 @@ public final class GameFrame extends JFrame {
       this.record.setLastMode(choice);
       if (backToFriend) {
          this.restoreFriendGame();   // the game with the friend, which another mode only set aside
+      } else if (choice == Mode.PUZZLE) {
+         this.startPuzzle();
       } else {
          this.setState(new GameState());
          this.moves = "";
@@ -543,6 +560,36 @@ public final class GameFrame extends JFrame {
       }
       this.refresh();
       this.moveSoon();
+   }
+
+   /** Win in two: a new puzzle on the board, you as X to move (and X again in the games after it). */
+   private void startPuzzle() {
+      this.moves = Puzzle.make(this.random);
+      this.setState(FriendLink.replay(this.moves));
+      this.puzzleFrom = this.moves.length();
+      this.puzzleOutcome = 0;
+      this.youX = true;
+      this.computerPlayedX = true;   // the moves before the puzzle were the computer's, so a review calls the sides X and O
+   }
+
+   /** How many moves have been played since the puzzle was set. */
+   private int puzzlePlayed() {
+      return (this.moves.length() - this.puzzleFrom) / 2;
+   }
+
+   /** After a move in a puzzle: solved once the third move wins the game, missed once the first lets O off or the third does not win. */
+   private void judgePuzzle() {
+      if (this.mode != Mode.PUZZLE || this.fromReview || this.puzzleOutcome != 0) {
+         return;
+      }
+      int played = this.puzzlePlayed();
+      if (played == 1 && !Puzzle.forces(this.state) || played == 3 && !"X".equals(this.state.winner)) {
+         this.puzzleOutcome = -1;
+         this.puzzlesMissed += this.hinted ? 0 : 1;
+      } else if (played == 3) {
+         this.puzzleOutcome = 1;
+         this.puzzlesSolved += this.hinted ? 0 : 1;
+      }
    }
 
    /**
@@ -832,11 +879,11 @@ public final class GameFrame extends JFrame {
 
    /** Who moves after the player previewing a move, as the status line names them. */
    private String opponent() {
-      return this.lessonStep >= 0 ? "O" : this.mode.vsComputer() ? "the computer" : this.mode == Mode.FRIEND ? "your friend" : this.state.xTurn ? "O" : "X";
+      return this.lessonStep >= 0 ? "O" : this.mode.againstComputer() ? "the computer" : this.mode == Mode.FRIEND ? "your friend" : this.state.xTurn ? "O" : "X";
    }
 
    private boolean computerToMove() {
-      return this.lessonStep < 0 && this.state.winner == null && (this.watching || this.mode.vsComputer() && this.state.xTurn != this.youX);
+      return this.lessonStep < 0 && this.state.winner == null && (this.watching || this.mode.againstComputer() && this.state.xTurn != this.youX);
    }
 
    /** A cell was clicked: play there, or start over if the game has ended. Clicks wait while the computer thinks. */
@@ -891,7 +938,7 @@ public final class GameFrame extends JFrame {
          return;
       }
       int win = Computer.winningMove(this.state, this.state.legalMoves());
-      if (win >= 0 || !this.watching && this.mode != Mode.HARD) {
+      if (win >= 0 || !this.watching && this.mode == Mode.EASY) {
          this.computerPlays(win >= 0 ? win : Computer.easyMove(this.state, this.random));
          return;
       }
@@ -936,6 +983,7 @@ public final class GameFrame extends JFrame {
 
    /** After any move: count a finished game against the computer, redraw, and hand the turn to the computer if it is its. */
    private void moved() {
+      this.judgePuzzle();
       String winner = this.state.winner;
       if (winner != null && this.mode.vsComputer() && !this.computerPlayedX && !this.hinted && !this.fromReview) {
          // The record counts from your side: playing O, an O win is yours.
@@ -1006,6 +1054,7 @@ public final class GameFrame extends JFrame {
       String[] tallies = this.watching ? new String[]{"Games the computer plays X in do not count.", "Computer's games don't count."}
          : this.hinted && winner == null ? new String[]{"With hints, this game won't count.", "Hints on: won't count."}
          : this.fromReview && winner == null && this.mode.vsComputer() ? new String[]{"Played on from a review: won't count.", "From a review: won't count."}
+         : this.mode == Mode.PUZZLE ? new String[]{"Puzzles: " + this.puzzlesSolved + " solved, " + this.puzzlesMissed + " missed.", this.puzzlesSolved + " solved, " + this.puzzlesMissed + " missed"}
          : this.mode.vsComputer() ? new String[]{level + ": " + this.record.describe(this.mode), level + ": " + this.record.describeShort(this.mode), this.record.describeShort(this.mode)}
          : new String[]{" "};
       this.fitTally(tallies, !friend && !this.watching);
@@ -1025,9 +1074,9 @@ public final class GameFrame extends JFrame {
          return;
       }
       String mine = this.friendWaiting == this.state.xTurn ? "O" : "X";   // Friend by link: the side this screen plays
-      String xName = this.watching ? "Computer" : this.lessonStep >= 0 ? "You" : this.mode.vsComputer() ? (this.youX ? "You" : "Computer")
+      String xName = this.watching ? "Computer" : this.lessonStep >= 0 ? "You" : this.mode.againstComputer() ? (this.youX ? "You" : "Computer")
          : this.mode == Mode.FRIEND ? ("X".equals(mine) ? "You" : "Friend") : "Player X";
-      String oName = this.watching ? "Computer" : this.lessonStep >= 0 ? "O" : this.mode.vsComputer() ? (this.youX ? "Computer" : "You")
+      String oName = this.watching ? "Computer" : this.lessonStep >= 0 ? "O" : this.mode.againstComputer() ? (this.youX ? "Computer" : "You")
          : this.mode == Mode.FRIEND ? ("O".equals(mine) ? "You" : "Friend") : "Player O";
       String winner = this.state.winner;
       this.faceOff.show(xName, oName, this.state.boardResults, winner == null ? (this.state.xTurn ? "X" : "O") : null, winner,
@@ -1173,7 +1222,7 @@ public final class GameFrame extends JFrame {
          this.hintChances = null;
          return;
       }
-      this.hinted |= this.mode.vsComputer();
+      this.hinted |= this.mode.againstComputer();
       if (!this.moves.equals(this.thinkFor)) {
          this.think = new Computer.Think(this.state);
          this.thinkFor = this.moves;
@@ -1412,7 +1461,7 @@ public final class GameFrame extends JFrame {
       if (this.review == null) {
          return;
       }
-      int at = playFromAt(this.review, this.reviewAt, this.mode.vsComputer(), this.youX);
+      int at = playFromAt(this.review, this.reviewAt, this.mode.againstComputer(), this.youX);
       if (this.review.positions[at].winner != null) {
          return;
       }
@@ -1429,7 +1478,7 @@ public final class GameFrame extends JFrame {
 
    /** Play from here, or Redo move 12 when the move shown is a slip to take again; shortened when the row is wider than the bars. */
    private void refreshPlayFrom() {
-      int at = playFromAt(this.review, this.reviewAt, this.mode.vsComputer(), this.youX);
+      int at = playFromAt(this.review, this.reviewAt, this.mode.againstComputer(), this.youX);
       boolean redo = at < this.reviewAt;
       this.playFromButton.setEnabled(this.review.positions[at].winner == null);
       this.playFromButton.setText(redo ? "Redo move " + this.reviewAt : "Play from here");
@@ -1504,7 +1553,7 @@ public final class GameFrame extends JFrame {
 
    /** What the review calls a side: you and the computer in a game against it, else X and O. */
    private String side(boolean x) {
-      return this.mode.vsComputer() && !this.computerPlayedX ? (x == this.youX ? "you" : "the computer") : x ? "X" : "O";
+      return this.mode.againstComputer() && !this.computerPlayedX ? (x == this.youX ? "you" : "the computer") : x ? "X" : "O";
    }
 
    private static String capital(String text) {
@@ -1518,6 +1567,9 @@ public final class GameFrame extends JFrame {
    private String statusText() {
       if (this.mode == Mode.FRIEND) {
          return this.friendStatusText();
+      }
+      if (this.mode == Mode.PUZZLE && !this.fromReview) {
+         return this.puzzleText();
       }
       String winner = this.state.winner;
       if (this.watching) {
@@ -1534,6 +1586,23 @@ public final class GameFrame extends JFrame {
             + " Click to play again as " + (this.youX ? "O" : "X") + ".";
       }
       return this.state.xTurn == this.youX ? "Your move (" + mine + "), " + this.whereToPlay() : "The computer (" + (this.youX ? "O" : "X") + ") is thinking...";
+   }
+
+   /** Kept short, to fit over a phone-sized board: the line does not wrap. */
+   private String puzzleText() {
+      String winner = this.state.winner;
+      if (winner != null) {
+         return (this.puzzleOutcome > 0 ? "Solved!" : "X".equals(winner) ? "You win." : GameState.DRAW.equals(winner) ? "A draw." : "The computer wins.")
+            + " Click for the next puzzle.";
+      }
+      if (!this.state.xTurn) {
+         return this.puzzleOutcome < 0 ? "Not that one: the computer can get away." : "The computer looks for a way out...";
+      }
+      int played = this.puzzlePlayed();
+      return played == 0 ? "Win in two: find X's move that cannot fail."
+         : played == 2 && this.puzzleOutcome == 0 ? "No way out. Now win the game."
+         : played == 2 ? "It got away. Play on, or try a new puzzle."
+         : "Your move (X), " + this.whereToPlay();
    }
 
    /** Where the side to move may play, kept short to fit over a phone-sized board: "on the top right board." */
