@@ -31,6 +31,9 @@ final class Records {
    /** Play by ear (L): saved only when on, as ears=cues or ears=blindfold. */
    Ears.Mode ears = Ears.Mode.OFF;
    final List<Integer> chart = new ArrayList<>();
+   /** Where your last runs of your own ended (their scores, oldest first), marked in the sand as you run. */
+   final List<Integer> ends = new ArrayList<>();
+   static final int ENDS = 10;
 
    Records(File file) {
       this.file = file;
@@ -71,11 +74,10 @@ final class Records {
                } else if (kv[0].equals("ghost")) {
                   r.ghost = Ghost.decode(kv[1]);
                } else if (kv[0].equals("chart")) {
-                  List<Integer> chart = new ArrayList<>();
-                  for (String n : kv[1].split(",")) {
-                     chart.add(Math.max(0, Integer.parseInt(n.trim())));
-                  }
-                  r.chart.addAll(chart);
+                  r.chart.addAll(numbers(kv[1]));
+               } else if (kv[0].equals("ends")) {
+                  List<Integer> ends = numbers(kv[1]);
+                  r.ends.addAll(ends.subList(Math.max(0, ends.size() - ENDS), ends.size()));
                }
             } catch (RuntimeException e) {
                // a damaged line is skipped
@@ -98,11 +100,10 @@ final class Records {
       if (this.champion != null && this.generations > 0) {
          text.append("evolved=").append(this.generations).append(',').append(this.evolvedBest).append('\n');
          text.append("champion=").append(this.champion.encode()).append('\n');
-         StringBuilder chart = new StringBuilder();
-         for (int n : this.chart) {
-            chart.append(chart.length() > 0 ? "," : "").append(n);
-         }
-         text.append("chart=").append(chart).append('\n');
+         text.append("chart=").append(join(this.chart)).append('\n');
+      }
+      if (!this.ends.isEmpty()) {
+         text.append("ends=").append(join(this.ends)).append('\n');
       }
       if (this.ghost != null) {
          text.append("ghost=").append(this.ghost.encode()).append('\n');
@@ -112,5 +113,30 @@ final class Records {
       } catch (IOException e) {
          System.err.println("Could not save " + this.file + ": " + e.getMessage());
       }
+   }
+
+   /** A run of your own ended at score: kept among the last ENDS, and saved. */
+   void ended(int score) {
+      this.ends.add(score);
+      while (this.ends.size() > ENDS) {
+         this.ends.remove(0);
+      }
+      this.save();
+   }
+
+   private static List<Integer> numbers(String text) {
+      List<Integer> list = new ArrayList<>();
+      for (String n : text.split(",")) {
+         list.add(Math.max(0, Integer.parseInt(n.trim())));
+      }
+      return list;
+   }
+
+   private static String join(List<Integer> list) {
+      StringBuilder text = new StringBuilder();
+      for (int n : list) {
+         text.append(text.length() > 0 ? "," : "").append(n);
+      }
+      return text.toString();
    }
 }

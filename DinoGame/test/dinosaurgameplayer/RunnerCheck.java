@@ -328,6 +328,7 @@ public final class RunnerCheck {
       gfile.delete();
       friendChecks();
       rewindChecks();
+      endsChecks();
       rivalChecks();
 
       // Two players (P): one course for both, started together, P2 ahead of P1 and clear of it; the further one wins
@@ -1231,6 +1232,61 @@ public final class RunnerCheck {
     * Rewind (R): after a crash of your own the run goes back about 3 s to a moment on the ground, exactly as it was
     * then, waits through a count-in and runs on; a rewound run is practice and keeps no record.
     */
+   /** Where your runs ended: each run of your own leaves a cross in the sand (the last 10 kept), your best a flag. */
+   private static void endsChecks() throws Exception {
+      File file = File.createTempFile("dinogame", ".txt");
+      file.delete();
+      RunnerPanel p = new RunnerPanel(Records.load(file), 13);
+      p.runner().press();
+      runYou(p);
+      int score = p.runner().score();
+      assert Records.load(file).ends.equals(List.of(score)) : "a run of your own is kept: " + Records.load(file).ends;
+      key(p, java.awt.event.KeyEvent.VK_R, true);
+      run(p);
+      assert Records.load(file).ends.size() == 1 : "a rewound run is practice";
+      p.setBot(true);
+      for (int i = 0; i < 400 && p.runner().state() != Runner.State.RUNNING; i++) {
+         p.step();
+      }
+      run(p);
+      assert Records.load(file).ends.size() == 1 : "the bot's run is not yours";
+      Records r = Records.load(file);
+      for (int i = 1; i <= 12; i++) {
+         r.ended(i);
+      }
+      assert Records.load(file).ends.size() == Records.ENDS && Records.load(file).ends.get(0) == 3 : "the last 10";
+      Files.writeString(file.toPath(), "best=12\nends=8,x\n");
+      assert Records.load(file).ends.isEmpty() : "a damaged line is skipped";
+
+      // Drawn on the course: the latest cross solid, an older one fainter, and the best's flag in the dinosaur's teal.
+      Files.writeString(file.toPath(), "best=12\nends=8,12\n");
+      RunnerPanel q = new RunnerPanel(Records.load(file), 13);
+      q.runner().press();
+      for (int i = 0; i < 5; i++) {
+         q.step();
+      }
+      q.setSize(Runner.WIDTH, RunnerPanel.HEIGHT);
+      BufferedImage shot = new BufferedImage(Runner.WIDTH, RunnerPanel.HEIGHT, BufferedImage.TYPE_INT_RGB);
+      Graphics2D g = shot.createGraphics();
+      q.paint(g);
+      g.dispose();
+      int last = RunnerPanel.endX(q.runner(), 12);
+      int older = RunnerPanel.endX(q.runner(), 8);
+      int cross = Runner.GROUND + 9;
+      assert last > Runner.WIDTH / 2 && last < Runner.WIDTH - 20 && older < last - 100 : "on screen ahead: " + older + ", " + last;
+      assert shot.getRGB(last, cross) == RunnerPanel.MUTED.getRGB() : "the last run's cross";
+      int faint = shot.getRGB(older, cross);
+      assert faint != RunnerPanel.MUTED.getRGB() && faint != RunnerPanel.SAND.getRGB() : "an older one, fainter";
+      assert shot.getRGB(last + 3, Runner.GROUND - RunnerPanel.END_FLAG + 5) == RunnerPanel.DINO.getRGB() : "the best's flag";
+      q.setBot(true);
+      g = shot.createGraphics();
+      q.paint(g);
+      g.dispose();
+      assert shot.getRGB(last + 3, Runner.GROUND - RunnerPanel.END_FLAG + 5) != RunnerPanel.DINO.getRGB() : "not while the bot plays";
+      file.delete();
+      System.out.println("ends: a run of your own leaves a cross where it ended, the last 10 kept; the best a flag");
+   }
+
    private static void rewindChecks() throws Exception {
       File file = File.createTempFile("dinogame", ".txt");
       file.delete();
