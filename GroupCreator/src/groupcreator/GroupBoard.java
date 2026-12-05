@@ -151,6 +151,8 @@ public class GroupBoard extends JPanel {
    private final Rectangle workMore = new Rectangle();
    /** The newest round's team points (the window gives it the class's own), and each card's + and - in the last paint. */
    TeamPoints points = new TeamPoints();
+   /** The newest round's groups' topics (the window gives it the class's own). */
+   Topics topics = new Topics();
    private Rectangle[] plusButtons = new Rectangle[0];
    private Rectangle[] minusButtons = new Rectangle[0];
    /** The + or - under the pointer: its group, and whether it is the +. */
@@ -1176,9 +1178,12 @@ public class GroupBoard extends JPanel {
          if (scoring()) {
             titleRight = paintScore(g, c, card, band, zoom, leaders.contains(c)) - 6;
          }
-         String name = "Group " + (c + 1);
+         // The newest round's cards carry their group's topic after the number, cut short to fit.
+         String topic = shownRound == 0 && handoutRound == 0 ? topics.of(c) : null;
+         String name = topic == null ? "Group " + (c + 1) : (c + 1) + ": " + topic;
          if (card.x + 10 + width(g, name, title) > titleRight) {
-            name = String.valueOf(c + 1);   // a narrow card keeps its score's buttons, and says only its number
+            // A narrow card keeps its score's buttons, and says only its number (and as much of its topic as fits).
+            name = topic == null ? String.valueOf(c + 1) : fit(g, (c + 1) + ": " + topic, title, titleRight - card.x - 10);
          }
          text(g, name, title, Color.WHITE, card.x + 10, baseline);
          if (work.running()) {
@@ -1190,7 +1195,7 @@ public class GroupBoard extends JPanel {
             g.fillRect(card.x + 10, card.y + band - 4, Math.round(track * (1 - work.gone(System.currentTimeMillis()))), 2);
          }
          String size = groups.get(c).size() + (groups.get(c).size() == 1 ? " name" : " names");
-         if (titleRight - card.x >= 20 + width(g, name, title) + width(g, size, small)) {
+         if (topic == null && titleRight - card.x >= 20 + width(g, name, title) + width(g, size, small)) {
             text(g, size, small, Color.WHITE, titleRight - width(g, size, small), baseline);
          }
          boolean ringed = handoutRound > 0 && c == pickedGroup;
