@@ -175,6 +175,12 @@ public final class CubeFrame extends JFrame implements ActionListener {
    private boolean complete = false;
    private long startMillis = 0L;
    private long solvedMillis = 0L;
+   /** Replay: the cube as the level's mix left it, the move it is at (-1 when not playing) and which moves went round a loop. */
+   private String[] mixed = null;
+   private int replayAt = -1;
+   private boolean[] replayLoops = new boolean[0];
+   /** A Replay turn's arrow when the turn went round a loop (later turned back): amber, apart from white for every eye. */
+   private static final Color LOOP = new Color(255, 160, 20);
 
    public CubeFrame() {
       this(Toolkit.getDefaultToolkit().getScreenSize());
@@ -241,6 +247,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
             this.startLevel(this.level + 1);
          }
       };
+      this.view.onReplay = this::replay;
       this.setTitle("Rubik's Cube");
       this.setLocationRelativeTo(null);
       this.setDefaultCloseOperation(3);
@@ -563,7 +570,71 @@ public final class CubeFrame extends JFrame implements ActionListener {
       } else {
          text += "<br>That was the last level!";
       }
+      if (this.view.isVisible()) {
+         text += "<br>Replay (E) to watch it.";
+      }
       this.message(text);
+   }
+
+   /** Whether Replay can play now: a level the player solved, in the 3D cube, with nothing else playing. */
+   private boolean replayable() {
+      return !this.freePlay && this.solvedMillis != 0L && !this.userMoves.isEmpty() && this.mixed != null
+            && this.view.isVisible() && !this.busy();
+   }
+
+   /**
+    * Replay (E, or the round button on the strip): the player's moves played again from the mix (Undo has taken its
+    * moves off, so they end on the cube as it is), a turn at a time with its arrow, amber with "Loop" on the strip for
+    * a turn that went round a loop (turned back later). Nothing is counted or saved.
+    */
+   final void replay() {
+      if (!this.replayable()) {
+         return;
+      }
+      this.clearHint();
+      this.markSquare(null, 0);
+      this.setColors(this.mixed);
+      List<Integer> turns = new ArrayList<>();
+      for (String[] move : this.userMoves) {
+         turns.add(CubeGeometry.turnOf(move[0], move[1], Integer.parseInt(move[2])).id());
+      }
+      this.replayLoops = MoveHistory.loops(this.stickers(), turns);
+      this.replayAt = 0;
+      this.message("Your solve again.<br>An amber arrow: a<br>turn that went round<br>a loop, undone later.");
+      this.playback = new Timer(650, event -> {
+         if (this.replayAt < this.userMoves.size()) {
+            String[] move = this.userMoves.get(this.replayAt);
+            this.view.arcInk(this.replayLoops[this.replayAt++] ? LOOP : null);
+            new Move(move[0], move[1], Integer.parseInt(move[2]), this.cube);
+            this.cube.refresh();
+            this.showStrip();
+            return;
+         }
+         this.stopPlayback();
+         this.view.arcInk(null);
+         int loops = 0;
+         for (boolean loop : this.replayLoops) {
+            loops += loop ? 1 : 0;
+         }
+         int moves = this.userMoves.size();
+         this.message(loops > 0 ? loops + " of " + moves + " turns went<br>round a loop and got<br>you nowhere. Retry (R)<br>for a cleaner solve."
+               : moves > this.par ? "No loops, but par is " + this.par + ":<br>there was a shorter<br>way back."
+               : "Not one turn wasted:<br>straight back to<br>solved.");
+         this.updateStatus();
+      });
+      this.playback.setInitialDelay(700);
+      this.playback.start();
+      this.updateStatus();
+   }
+
+   /** Puts these 54 colors on the cube (face by face, as {@link #paintColors} reads them) and shows it at once. */
+   private void setColors(String[] colors) {
+      Face[] faces = this.cube.faces();
+      for (int s = 0; s < 54; s++) {
+         faces[s / 9].stickers[s % 9] = colors[s];
+      }
+      this.cube.refresh();
+      this.view.reset();
    }
 
    /** Starts level n: a solved cube mixed with n moves, shown one at a time. */
@@ -597,6 +668,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
          }
          this.stopPlayback();
          this.par = this.history.depth();
+         this.mixed = this.paintColors();
          this.markSquare(null, 0);
          this.message("Your turn:<br>turn it back.");
          this.updateStatus();
@@ -749,6 +821,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
          this.playback.stop();
          this.playback = null;
       }
+      this.replayAt = -1;
    }
 
    private void stopAll() {
@@ -837,16 +910,19 @@ public final class CubeFrame extends JFrame implements ActionListener {
     */
    private void showStrip() {
       int moves = this.userMoves.size();
+      int stars = LevelRecords.starsFor(this.par, moves, this.usedHint);
       if (this.freePlay || this.painted || this.painting || this.onCube != null || this.complete && this.solvedMillis == 0L) {
-         this.view.strip(null, 0, 0, -1, false);
+         this.view.strip(null, 0, 0, -1, false, false);
+      } else if (this.replayAt >= 0) {
+         boolean loop = this.replayAt > 0 && this.replayLoops[this.replayAt - 1];
+         this.view.strip(loop ? "Loop" : "Replay", this.par, this.replayAt, stars, false, false);
       } else if (this.playback != null && !this.complete) {
-         this.view.strip("Watch the mix", this.par, this.history.depth(), -1, false);
+         this.view.strip("Watch the mix", this.par, this.history.depth(), -1, false, false);
       } else if (this.complete) {
          boolean next = this.level < LevelRecords.LEVELS && this.level < this.records.unlocked();
-         this.view.strip(next ? "Next: level " + (this.level + 1) : "Solved", this.par, moves,
-               LevelRecords.starsFor(this.par, moves, this.usedHint), next);
+         this.view.strip(next ? "Next: level " + (this.level + 1) : "Solved", this.par, moves, stars, next, this.replayable());
       } else {
-         this.view.strip("Your turn", this.par, moves, LevelRecords.starsFor(this.par, moves, this.usedHint), false);
+         this.view.strip("Your turn", this.par, moves, stars, false, false);
       }
    }
 
@@ -1325,12 +1401,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
       }
       this.painting = false;
       if (restore) {
-         Face[] faces = this.cube.faces();
-         for (int s = 0; s < 54; s++) {
-            faces[s / 9].stickers[s % 9] = this.beforePaint[s];
-         }
-         this.cube.refresh();
-         this.view.reset();
+         this.setColors(this.beforePaint);
       }
       this.paintButton.setText("My cube");
       this.paintPanel.setVisible(false);
@@ -1545,6 +1616,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
          case 'r': this.retry(); break;
          case 'n': if (this.nextButton.isEnabled()) { this.startLevel(this.level + 1); } break;
          case 'p': if (this.prevButton.isEnabled()) { this.startLevel(this.level - 1); } break;
+         case 'e': this.replay(); break;
          default: break;
       }
    }
