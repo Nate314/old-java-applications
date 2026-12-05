@@ -260,7 +260,7 @@ export function init() {
     // The saver it was left on, in the order of the app's list (screensaver.Main), and whether it cycles.
     ScreenSaver: { file: '.screensaver.txt', show: function (text) {
       var names = ['Green circles', 'Green squares', 'Bright circles', 'Starfield', 'Mystify', 'Pipes', 'Bouncing logo', 'Dot clock',
-                   'Aquarium', 'Maze', 'Fireworks'];
+                   'Aquarium', 'Maze', 'Fireworks', 'Life'];
       var saver = /^saver (\d+)$/m.exec(text);
       var name = saver && names[+saver[1]];
       if (!name) return '';
