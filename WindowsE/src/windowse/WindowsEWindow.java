@@ -55,6 +55,8 @@ public final class WindowsEWindow extends JFrame {
    private final JButton previewButton = new JButton("Preview");
    private final JButton doItButton = new JButton("DO IT!!!");
    private final JButton recordButton = new JButton("Record");
+   /** Match: a goal screen to make with the list; on, it reads End match. */
+   private final JButton matchButton = new JButton("Match");
    /** The red of Record while it is on. */
    static final Color RECORDING = new Color(190, 30, 30);
    /** Record is on: each key tapped (or E, D, R typed) goes on the list. */
@@ -126,6 +128,8 @@ public final class WindowsEWindow extends JFrame {
          : "Copies a link to this list: a friend who opens it gets the same list on their pretend Windows");
       this.sendButton.addActionListener(event -> this.send());
       this.recordButton.addActionListener(event -> this.record(!this.recording));
+      this.matchButton.addActionListener(event -> this.match(this.matchButton.getText().equals("Match")));
+      this.match(false);
       this.record(false);
       this.previewButton.setToolTipText("Plays it on the little screen first, without pressing any key");
       this.previewButton.addActionListener(event -> this.doIt(true));
@@ -142,6 +146,7 @@ public final class WindowsEWindow extends JFrame {
       list.add(this.sideBySideButton);
       list.add(this.recordButton);
       JPanel go = buttonRow(FlowLayout.RIGHT);
+      (pocket ? go : list).add(this.matchButton);
       (pocket ? go : list).add(this.sendButton);
       go.add(this.previewButton);
       go.add(this.doItButton);
@@ -254,6 +259,14 @@ public final class WindowsEWindow extends JFrame {
          : "Then each key you tap goes on the list, and a key tapped again counts once more: E E Left is Win+E x2, Win+Left");
       this.recordButton.getAccessibleContext().setAccessibleName(on ? "Done recording" : "Record taps as steps");
       this.board.recording(on);
+   }
+
+   /** Match on: a goal's screen to make, in place of the ready lists; off: as before. */
+   private void match(boolean on) {
+      this.matchButton.setText(on ? "End match" : "Match");
+      this.matchButton.setToolTipText(on ? "Puts the goal away" : "Shows a screen to make: list keys until the little monitor shows it");
+      this.matchButton.getAccessibleContext().setAccessibleName(on ? "End match" : "Match a goal screen");
+      this.board.match(on);
    }
 
    /**
@@ -390,7 +403,7 @@ public final class WindowsEWindow extends JFrame {
       }
       this.doItButton.setText("Stop");
       this.doItButton.getAccessibleContext().setAccessibleName("Stop");
-      for (JButton b : new JButton[] {this.sideBySideButton, this.addButton, this.clearButton, this.sendButton, this.previewButton, this.recordButton}) {
+      for (JButton b : new JButton[] {this.sideBySideButton, this.addButton, this.clearButton, this.sendButton, this.previewButton, this.recordButton, this.matchButton}) {
          b.setEnabled(false);
       }
       this.countField.setEnabled(false);
@@ -408,6 +421,7 @@ public final class WindowsEWindow extends JFrame {
       this.sendButton.setEnabled(true);
       this.previewButton.setEnabled(true);
       this.recordButton.setEnabled(true);
+      this.matchButton.setEnabled(true);
       this.idle();
    }
 

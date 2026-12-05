@@ -18,7 +18,7 @@ import java.lang.reflect.Method;
 public class LayoutCheck {
 	private static final int SENTINEL = new Color(255, 0, 255).getRGB();
 	/** Keys each page takes, a few presses each, checked after every press. */
-	static final String[] KEYS = { "svsvbbbnoooodbbbbno dvcssbbcvcdc", "s-------++++++++ssbr", "nnnnnsss", "c++++++cp", "mamaaaaxs", "csssssssssscnnnnn", "?   w++++    ", "h" };
+	static final String[] KEYS = { "svsvbbbnoooodbbbbno dvcssbbcvcdc", "s-------++++++++ssbr", "nnnnnsss", "c++++++cp", "mamaaaaxs", "csssssssssscnnnnn", "?   w++++    ", "h++++++--r" };
 
 	public static void main(String[] args) throws Exception {
 		// The lab's timer keeps the JVM alive, so it exits either way.
@@ -60,7 +60,7 @@ public class LayoutCheck {
 			press.invoke(lab, (left + right) / 2, i / 4 * 36 + 18);
 			check((int) current.get(lab) == i, "a click on tab " + pages[i].title + " shows it");
 			fits(lab, pages[i].title);
-			check((lab.getMouseMotionListeners().length == 2) == (pages[i] instanceof PathPage || pages[i] instanceof HanoiPage || pages[i] instanceof RootPage),
+			check((lab.getMouseMotionListeners().length == 2) == (pages[i] instanceof PathPage || pages[i] instanceof HanoiPage || pages[i] instanceof RootPage || pages[i] instanceof PrintoutPage),
 					pages[i].title + ": listens for drags only if it takes them");
 		}
 

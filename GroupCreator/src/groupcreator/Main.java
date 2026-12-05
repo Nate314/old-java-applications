@@ -39,6 +39,8 @@ public class Main extends JFrame implements GroupBoard.Actions {
    private final JPanel inputs = new JPanel(new BorderLayout());
    /** Screens narrower than this get the phone layout: the window as wide as the screen, the board laid out to fit. */
    static final int NARROW = 600;
+   /** Wider screens lower than this (a phone on its side) get the whole screen as well, with the fields on one row. */
+   static final int LOW = 500;
    /** Where the window was before Present filled the screen. */
    private Rectangle windowed;
 
@@ -69,6 +71,8 @@ public class Main extends JFrame implements GroupBoard.Actions {
       Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
       // A phone held upright (in the browser): the window takes the screen's width instead of being scaled down.
       boolean narrow = screen.width < NARROW;
+      // A phone on its side: the window takes the whole screen too, with the names and sizes on one row.
+      boolean low = !narrow && screen.height < LOW;
       JPanel names = new JPanel();
       JLabel namesLabel = new JLabel("Names, separated by commas:");
       textField.setColumns(44);
@@ -120,13 +124,23 @@ public class Main extends JFrame implements GroupBoard.Actions {
       textField.getDocument().addDocumentListener(edited);
       minTextField.getDocument().addDocumentListener(edited);
       maxTextField.getDocument().addDocumentListener(edited);
-      sizes.add(new JLabel("per group, min: "));
+      sizes.add(new JLabel(low ? "min: " : "per group, min: "));
       sizes.add(minTextField);
       sizes.add(new JLabel("max: "));
       sizes.add(maxTextField);
       sizes.add(button);
-      inputs.add(names, BorderLayout.NORTH);
-      inputs.add(sizes, BorderLayout.SOUTH);
+      if (low) {
+         // One row: the names field takes what the sizes and the button leave, so the board keeps the height.
+         namesLabel.setText("Names:");
+         inputs.add(names, BorderLayout.CENTER);
+         inputs.add(sizes, BorderLayout.EAST);
+         while (textField.getColumns() > 10 && names.getPreferredSize().width + sizes.getPreferredSize().width > screen.width - 8) {
+            textField.setColumns(textField.getColumns() - 1);
+         }
+      } else {
+         inputs.add(names, BorderLayout.NORTH);
+         inputs.add(sizes, BorderLayout.SOUTH);
+      }
       this.add(inputs, BorderLayout.NORTH);
       this.add(board, BorderLayout.CENTER);
       board.showRound(GroupMaker.parseNames(roster.names), false);
@@ -135,6 +149,9 @@ public class Main extends JFrame implements GroupBoard.Actions {
       if (narrow) {
          // At least 340 x 560: a smaller screen scales the window down as before.
          setBounds(0, 0, Math.max(340, screen.width), Math.max(560, screen.height));
+      } else if (low) {
+         // At least 300 high: a lower screen scales the window down.
+         setBounds(0, 0, screen.width, Math.max(300, screen.height));
       } else {
          this.setLocationRelativeTo(null);
       }

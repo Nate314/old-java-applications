@@ -16,6 +16,10 @@ public class DrillCheck {
 				checkTunes(random);
 				continue;
 			}
+			if (drill == Drill.PROGRESSIONS) {
+				checkProgressions(random);
+				continue;
+			}
 			boolean[] asked = new boolean[drill.choiceCount()];
 			for (int i = 0; i < 500; i++) {
 				Drill.Question question = drill.ask(random);
@@ -109,6 +113,48 @@ public class DrillCheck {
 			seen.add(Arrays.toString(new int[] { steps[2][0] - root, steps[3][0] - root, steps[4][0] - root }));
 		}
 		check(seen.size() >= 20, "tunes vary: " + seen.size());
+	}
+
+	/**
+	 * Progressions: the home chord, then three chords of the key, each as Chords in a key plays that answer and each
+	 * different from the chord before; every answer comes at every place; an answer heard to compare is that chord
+	 * after the home chord.
+	 */
+	private static void checkProgressions(Random random) {
+		Drill drill = Drill.PROGRESSIONS;
+		boolean[][] asked = new boolean[Drill.PROGRESSION_CHORDS][drill.choiceCount()];
+		java.util.Set<String> seen = new java.util.HashSet<>();
+		for (int i = 0; i < 2000; i++) {
+			Drill.Question question = drill.ask(random);
+			int[][] steps = question.steps();
+			int[] chords = question.chords();
+			int root = steps[0][0];
+			check(question.answer() == 0 && root >= 60 && root <= 71, "progression's home note in C4 to B4");
+			check(Arrays.equals(steps[0], new int[] { root, root + 4, root + 7 }), "progression opens on the home chord");
+			check(steps.length == Drill.PROGRESSION_CHORDS + 1 && chords.length == Drill.PROGRESSION_CHORDS, "three chords");
+			int last = 0;
+			for (int c = 0; c < chords.length; c++) {
+				check(chords[c] >= 0 && chords[c] < drill.choiceCount() && chords[c] != last, "chord " + c + " changes");
+				int[][] alone = Drill.CHORDS_IN_KEY.build(chords[c], root).steps();
+				check(Arrays.equals(steps[c + 1], alone[1]), "chord " + c + " sounds as " + drill.choice(chords[c]));
+				for (int note : steps[c + 1]) {
+					check(note >= 48 && note <= 96, "progression note " + note + " is on the keyboard");
+				}
+				asked[c][chords[c]] = true;
+				last = chords[c];
+			}
+			int other = random.nextInt(drill.choiceCount());
+			check(Arrays.deepEquals(drill.as(question, other).steps(), Drill.CHORDS_IN_KEY.build(other, root).steps()),
+					"a compared answer is that chord after the home chord");
+			seen.add(Arrays.toString(chords));
+		}
+		for (int c = 0; c < Drill.PROGRESSION_CHORDS; c++) {
+			for (int choice = 0; choice < drill.choiceCount(); choice++) {
+				check(asked[c][choice] == (c > 0 || choice > 0), "chord " + c + " is " + drill.choice(choice) + " only after another chord");
+			}
+		}
+		// Four choices for the first chord, four after each: 64 progressions.
+		check(seen.size() == 64, "progressions vary: " + seen.size());
 	}
 
 	/** The last step (or, for scales and chords in a key, the whole question) sounds like the right answer. */

@@ -118,6 +118,20 @@ final class Screen {
       w.z = ++this.front;
    }
 
+   /**
+    * What it looks like, to tell whether two screens match: the open windows in stacking order, each with its place in
+    * the cascade and its snap, then the minimized or hidden ones (with the snap they come back to), and the menus. Whether an arrow missed is not seen.
+    */
+   String look() {
+      List<Window> order = new ArrayList<>(this.windows);
+      order.sort((a, b) -> a.min != b.min ? (a.min ? 1 : -1) : a.min ? a.slot - b.slot : a.z - b.z);
+      StringBuilder s = new StringBuilder();
+      for (Window w : order) {
+         s.append(w.slot).append(w.snap).append(this.hidden(w) ? "hid" : w.min ? "min" : "").append(' ');   // a snap comes back with it
+      }
+      return s.append(this.start).append(this.run).append(this.tasks).toString();
+   }
+
    /** In words: "2 File Explorer windows: 1 on the left half, 1 on the right half." and what else is open. */
    String summary() {
       List<String> parts = new ArrayList<>();
