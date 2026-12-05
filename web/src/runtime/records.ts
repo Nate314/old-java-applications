@@ -161,7 +161,7 @@ export function init() {
     // The Songwriter's song (musictheoryexpert.Progression): key=<fifths up from C>, minor=, chords=<degrees>, melody=<notes>.
     MusicTheoryExpert: { file: '.musictheory-drills.txt', show: function (text, saved) {
       var r = starRows(text), song = saved('.musictheory-songwriter.txt') || '';
-      var parts = r.won ? ['Your ear training: ' + r.won + ' of 8 drills passed, ' + r.stars + ' of 24 stars'] : [];
+      var parts = r.won ? ['Your ear training: ' + r.won + ' of 9 drills passed, ' + r.stars + ' of 27 stars'] : [];
       var key = /^key=(\d+)$/m.exec(song), chords = /^chords=([\d,]*)$/m.exec(song), notes = /^melody=(.*)$/m.exec(song);
       if (key && chords) {
         var p = +key[1] % 12, minor = /^minor=true$/m.test(song), n = chords[1].split(',').filter(Boolean).length;

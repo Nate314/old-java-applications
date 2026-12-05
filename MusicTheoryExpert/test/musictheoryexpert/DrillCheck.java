@@ -178,6 +178,18 @@ public class DrillCheck {
 				check(steps[i + 1][0] - steps[i][0] == pattern[i], drill + " step " + i);
 			}
 			break;
+		case SEVENTHS:
+			check(steps.length == 5 && last.length == 4, "seventh chord: four notes, then together");
+			check(Arrays.equals(new int[] { last[1] - last[0], last[2] - last[0], last[3] - last[0] }, Drill.SEVENTH_CHORDS[answer]), drill + " shape");
+			for (int i = 0; i < 4; i++) {
+				check(steps[i][0] == last[i], drill + " note " + i + " alone first");
+			}
+			// Each answer is the Chord finder's name for those notes, so the two tabs agree.
+			ChordNamer.Reading named = ChordNamer.name(Arrays.asList(last[0], last[1], last[2], last[3])).get(0);
+			check(named.root == last[0] % 12 && named.bass == named.root && named.quality == new ChordNamer.Quality[] {
+					ChordNamer.Quality.MAJOR_7, ChordNamer.Quality.DOMINANT_7, ChordNamer.Quality.MINOR_7,
+					ChordNamer.Quality.HALF_DIMINISHED, ChordNamer.Quality.DIMINISHED_7 }[answer], drill + " named " + named.name());
+			break;
 		case CHORDS_IN_KEY:
 			check(steps.length == 2, "home chord then the question");
 			int degree = Drill.DEGREES[answer];
