@@ -56,6 +56,35 @@ public class Battle
     public static final int  PICK_TICKS         = 360;
     public static final int  COMPUTER_PICK_TICKS = 70;
     private static final int DROP_TOP           = 80;
+    /**
+     * The replay of the winning shot, after the round's banner: the round's last 90 ticks (1.5 s), the last 30 of them
+     * at a third of the speed, then the last one held. A fresh fire press (or a tap) skips it.
+     */
+    public static final int  REPLAY_FRAMES      = 90;
+    public static final int  REPLAY_SLOW        = 30;
+    public static final int  REPLAY_HOLD        = 30;
+
+    /** One tick of a round as it looked: copies of both tanks and of the shells in the air. */
+    public static final class Frame
+    {
+        public final Tank        red;
+        public final Tank        green;
+        public final List<Shell> shells  = new ArrayList<>();
+        /** The live shell each copy was taken from, to trace the winning shot's path. */
+        private final List<Shell> sources = new ArrayList<>();
+
+        private Frame(Tank red, Tank green)
+        {
+            this.red = red.copy();
+            this.green = green.copy();
+        }
+    }
+
+    /** The round's last ticks, the replay made of them when a tank was destroyed (else null), and the shot that did it. */
+    private final java.util.ArrayDeque<Frame> frames = new java.util.ArrayDeque<>();
+    private List<Frame>      replay;
+    private Shell            fatal;
+    private double[]         fatalAt;
     private final Tank       red;
     private final Tank       green;
     private final Controls   greenKeys;
@@ -157,6 +186,9 @@ public class Battle
         nextDrop = FIRST_DROP_TICKS;
         noticePower = null;
         clash = null;
+        frames.clear();
+        replay = null;
+        fatal = null;
         if (picked != null)
         {
             // The loser's pick starts the round on the tank, said over it like a crate's power.
@@ -349,7 +381,11 @@ public class Battle
             case ROUND_OVER:
                 shells.removeIf(shell -> !fly(shell, width, height));
                 clashes();
-                if (phaseTicks >= ROUND_OVER_TICKS) finishRound();
+                // Fire presses during the blast are dropped (a shot mashed at the end skips nothing); one during the
+                // replay skips it. A tap the pointer is still turning to fire at is dropped as the replay starts.
+                boolean skip = redKeys.fire() | greenKeys.fire();
+                if (phaseTicks == ROUND_OVER_TICKS && redKeys instanceof PointerControls) ((PointerControls) redKeys).forget();
+                if (phaseTicks >= ROUND_OVER_TICKS + replayTicks() || skip && replayNow() != null) finishRound();
                 break;
             case PICK:
                 pick();
@@ -374,10 +410,12 @@ public class Battle
                         || strike(shell, green, width, height) || shootCrate(shell));
         clashes();
         supplies(width, height);
+        remember();
         if (red.isAlive() && green.isAlive()) return;
         explodeIfDead(red);
         explodeIfDead(green);
         winner = red.isAlive() ? red : green.isAlive() ? green : null;
+        replay = winner == null ? null : new ArrayList<>(frames);
         if (winner == red) redWins++;
         if (winner == green) greenWins++;
         enter(Phase.ROUND_OVER);
@@ -546,6 +584,11 @@ public class Battle
         Spark.burst(sparks, shell.x(), shell.y(), popped ? 22 : 12, 4,
                         damaged ? tank.color() : popped ? Supply.Power.SHIELD.color : CHIPS);
         if (damaged) Spark.blast(sparks, shell.x(), shell.y(), 34);
+        if (damaged && !tank.isAlive())
+        {
+            fatal = shell;
+            fatalAt = new double[] { shell.x(), shell.y() };
+        }
         // The last hit's sound is the destroyed tank's boom (explodeIfDead).
         if (damaged && tank.isAlive()) sounds.hit();
         else if (popped) sounds.shieldPop();
@@ -890,6 +933,70 @@ public class Battle
     public List<Arena.Wall> fallen()
     {
         return fallen;
+    }
+
+    /** Keeps this tick of the fight for the replay, dropping the oldest past REPLAY_FRAMES. */
+    private void remember()
+    {
+        Frame frame = new Frame(red, green);
+        for (Shell shell : shells)
+        {
+            frame.shells.add(shell.copy());
+            frame.sources.add(shell);
+        }
+        frames.addLast(frame);
+        if (frames.size() > REPLAY_FRAMES) frames.removeFirst();
+    }
+
+    /** Ticks the replay takes after the round's banner: the fast part, the slowed end, the held last frame; 0 for none. */
+    private int replayTicks()
+    {
+        if (replay == null || replay.isEmpty()) return 0;
+        int fast = Math.max(0, replay.size() - REPLAY_SLOW);
+        return fast + (replay.size() - fast) * 3 + REPLAY_HOLD;
+    }
+
+    /** Which frame of the replay shows now, or -1 when none is playing. */
+    private int replayIndex()
+    {
+        int t = phaseTicks - ROUND_OVER_TICKS;
+        if (phase != Phase.ROUND_OVER || replay == null || replay.isEmpty() || t < 0) return -1;
+        int fast = Math.max(0, replay.size() - REPLAY_SLOW);
+        return Math.min(replay.size() - 1, t < fast ? t : fast + (t - fast) / 3);
+    }
+
+    /** The frame of the winning shot's replay that shows now, or null when no replay is playing. */
+    public Frame replayNow()
+    {
+        int i = replayIndex();
+        return i < 0 ? null : replay.get(i);
+    }
+
+    /** Whether the replay is in its slowed end. */
+    public boolean replaySlow()
+    {
+        return replayIndex() >= replay.size() - REPLAY_SLOW;
+    }
+
+    /** The winning shot's path up to the frame showing now (each tick's spot, then where it struck at the end). */
+    public List<double[]> fatalPath()
+    {
+        List<double[]> path = new ArrayList<>();
+        int now = replayIndex();
+        for (int i = 0; i <= now; i++)
+        {
+            Frame frame = replay.get(i);
+            for (int k = 0; k < frame.shells.size(); k++)
+                if (frame.sources.get(k) == fatal) path.add(new double[] { frame.shells.get(k).x(), frame.shells.get(k).y() });
+        }
+        if (now == replay.size() - 1 && fatalAt != null && !path.isEmpty()) path.add(fatalAt);
+        return path;
+    }
+
+    /** A tap during the replay skips it, like a fire key. */
+    public void skipReplay()
+    {
+        if (replayNow() != null) finishRound();
     }
 
     /** Blast marks this tick left on the ground: x, y and radius each. */

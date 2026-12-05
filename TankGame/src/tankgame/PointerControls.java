@@ -134,7 +134,7 @@ public class PointerControls implements Controls
         return keys.right() || turn() > Tank.SPEED / 2.0;
     }
 
-    /** Also the pointer's clock: the battle reads fire once every tick, in every phase but between rounds. */
+    /** Also the pointer's clock: the battle reads red's fire once every tick in nearly every phase. */
     @Override
     public boolean fire()
     {

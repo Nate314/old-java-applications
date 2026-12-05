@@ -88,6 +88,25 @@ public class Tank
         tripleShots = ricochetTicks = turboTicks = 0;
     }
 
+    /** A still copy of the tank as it looks now, for the replay (it paints the same; its controls are never read). */
+    Tank copy()
+    {
+        Tank t = new Tank(name, tankColor, controls, startX, startY, startRotation);
+        t.tankX = tankX;
+        t.tankY = tankY;
+        t.tankRotation = tankRotation;
+        t.health = health;
+        t.reload = reload;
+        t.flash = flash;
+        t.leftTrack = leftTrack;
+        t.rightTrack = rightTrack;
+        t.shield = shield;
+        t.tripleShots = tripleShots;
+        t.ricochetTicks = ricochetTicks;
+        t.turboTicks = turboTicks;
+        return t;
+    }
+
     /** Takes a supply crate's power. */
     public void give(Supply.Power power)
     {
