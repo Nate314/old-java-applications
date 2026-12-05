@@ -22,6 +22,7 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -83,6 +84,7 @@ public final class CircleCreatorWindow extends JFrame {
    private final JButton createButton = new JButton("Build it");
    private final JButton spinButton = new JButton("Spin");
    private final JButton sendButton = new JButton("Send");
+   private final JButton puzzleButton = new JButton("Puzzle");
    /** Keeps every window of the shape in front of all other windows. */
    private final JCheckBox onTopBox = new JCheckBox("On top");
    /** Puts a link (or, on the desktop, a code) on the clipboard; the address of this page in the browser, else null. */
@@ -119,7 +121,14 @@ public final class CircleCreatorWindow extends JFrame {
    private final Timer playTimer = new Timer(PLAY_MILLIS, event -> this.playStep());
    private final Timer jellyTimer = new Timer(FRAME_MILLIS, event -> this.jellyStep());
    private final Timer spinTimer = new Timer(FRAME_MILLIS, event -> this.spinStep());
+   private final Timer puzzleTimer = new Timer(FRAME_MILLIS, event -> this.puzzleStep());
    private Spin spin;
+   /** The puzzle being solved, the fall of its pieces (over puzzle.pieces(), in order) and the piece held, or -1. */
+   private Puzzle puzzle;
+   private Tumble puzzleFall;
+   private int grabbed = -1;
+   private int grabX;
+   private int grabY;
    /** When the spin began, in nanoTime milliseconds (so the web page's Slow-mo slows it too). */
    private long spinStart;
    /** How far a press must move to pick the shape up rather than click it. */
@@ -131,16 +140,25 @@ public final class CircleCreatorWindow extends JFrame {
          CircleCreatorWindow.this.pressX = e.getXOnScreen();
          CircleCreatorWindow.this.pressY = e.getYOnScreen();
          CircleCreatorWindow.this.dragged = false;
+         CircleCreatorWindow.this.grab(e);
       }
 
       @Override
       public void mouseDragged(MouseEvent e) {
-         CircleCreatorWindow.this.drag(e.getXOnScreen(), e.getYOnScreen());
+         if (CircleCreatorWindow.this.puzzle != null) {
+            CircleCreatorWindow.this.movePiece(e.getXOnScreen(), e.getYOnScreen());
+         } else {
+            CircleCreatorWindow.this.drag(e.getXOnScreen(), e.getYOnScreen());
+         }
       }
 
       @Override
       public void mouseReleased(MouseEvent e) {
-         CircleCreatorWindow.this.letGo();
+         if (CircleCreatorWindow.this.puzzle != null) {
+            CircleCreatorWindow.this.dropPiece();
+         } else {
+            CircleCreatorWindow.this.letGo();
+         }
       }
    };
    private Jelly jelly;
@@ -223,14 +241,15 @@ public final class CircleCreatorWindow extends JFrame {
       sizeRow.add(sizeLabel);
       sizeRow.add(this.sizeSlider);
       sizeRow.add(this.sizeField);
+      sizeRow.add(this.onTopBox);   // beside Size, leaving the row of buttons room for Puzzle
       JPanel options = new JPanel(new BorderLayout());
       options.add(optionRow, BorderLayout.NORTH);
       options.add(sizeRow, BorderLayout.SOUTH);
       JPanel actionRow = new JPanel();
       actionRow.add(this.createButton);
       actionRow.add(this.spinButton);
+      actionRow.add(this.puzzleButton);
       actionRow.add(this.sendButton);
-      actionRow.add(this.onTopBox);
       JPanel statusRow = new JPanel();
       statusRow.add(this.status);
       JPanel lower = new JPanel(new BorderLayout());
@@ -323,6 +342,14 @@ public final class CircleCreatorWindow extends JFrame {
             this.startSpin();
          }
       });
+      this.puzzleButton.setToolTipText("Knock pieces out of the shape and put them back");
+      this.puzzleButton.addActionListener(event -> {
+         if (this.puzzle != null) {
+            this.show(MORPH_FRAMES);   // give up: the shape is made again from its windows where they lie
+         } else {
+            this.startPuzzle();
+         }
+      });
       this.sendButton.setToolTipText("Copy a link that builds this shape on a friend's screen");
       this.sendButton.addActionListener(event -> this.send());
       this.onTopBox.setToolTipText("Keep the shape in front of every other window");
@@ -403,7 +430,7 @@ public final class CircleCreatorWindow extends JFrame {
    private void tick() {
       if (!Shapes.CLOCK.equals(this.builtShape) || !Shapes.CLOCK.equals(this.chosenShape)
             || this.slices.isEmpty() || this.buildTimer.isRunning() || this.scatterTimer.isRunning()
-            || this.morphTimer.isRunning() || this.jellyTimer.isRunning() || this.spin != null
+            || this.morphTimer.isRunning() || this.jellyTimer.isRunning() || this.spin != null || this.puzzle != null
             || Shapes.clockText(new Date()).equals(this.shownTime)) {
          return;
       }
@@ -734,7 +761,8 @@ public final class CircleCreatorWindow extends JFrame {
 
    /** One frame of a morph; at the end the windows are numbered and layered as a freshly built shape. */
    private void morphStep() {
-      if (!this.morph.step()) {
+      // The web page's timers can run once more after stop(): each step below shrugs off a late frame.
+      if (this.morph == null || !this.morph.step()) {
          return;
       }
       this.morphTimer.stop();
@@ -864,6 +892,9 @@ public final class CircleCreatorWindow extends JFrame {
     * on the desktop) runs several of the tumble's frames per redraw rather than tumbling in slow motion.
     */
    private void scatterStep() {
+      if (this.tumble == null) {
+         return;
+      }
       long due = (System.nanoTime() / 1_000_000 - this.tumbleStart) / FRAME_MILLIS;
       boolean home = false;
       for (int i = 0; i < 8 && this.tumbleFrames < due && !home; i++, this.tumbleFrames++) {
@@ -948,6 +979,9 @@ public final class CircleCreatorWindow extends JFrame {
 
    /** One frame of the shape being carried or thrown; once it is at rest it stays where it landed. */
    private void jellyStep() {
+      if (this.jelly == null) {
+         return;
+      }
       boolean resting = this.jelly.step();
       this.placeCarried();
       if (resting) {
@@ -1004,6 +1038,9 @@ public final class CircleCreatorWindow extends JFrame {
    }
 
    private void spinStep() {
+      if (this.spin == null) {
+         return;
+      }
       double angle = Spin.angle(System.nanoTime() / 1_000_000 - this.spinStart);
       for (int i = 0; i < this.slices.size(); i++) {
          this.slices.get(i).place(this.spin.at(i, angle), this.spin.colorAt(i, angle));
@@ -1023,8 +1060,140 @@ public final class CircleCreatorWindow extends JFrame {
       this.spinButton.setText("Spin");
    }
 
-   /** Stops building, scattering, morphing, carrying and spinning; a morph's leftover windows close where they are. */
+   /** Knocks a few pieces out of the shape to the floor, to be dragged back into their gaps (see Puzzle). */
+   private void startPuzzle() {
+      if (this.slices.isEmpty() || this.buildTimer.isRunning() || this.scatterTimer.isRunning()) {
+         return;
+      }
+      this.stopPlaying();
+      this.stopAll();
+      List<Rectangle> home = new ArrayList<>();
+      for (CircleSliceWindow slice : this.slices) {
+         home.add(slice.getBounds());
+      }
+      this.puzzle = new Puzzle(home, this.random);
+      List<Rectangle> pieces = new ArrayList<>();
+      for (int i : this.puzzle.pieces()) {
+         pieces.add(home.get(i));
+         this.slices.get(i).setAlwaysOnTop(true);   // over the shape, wherever they are dragged
+      }
+      Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
+      this.puzzleFall = new Tumble(pieces, screen.width, screen.height, this.random);
+      this.puzzleButton.setText("Give up");
+      this.status.setText("Drag the " + this.puzzle.total() + " pieces back into the gaps.");
+      if (Boolean.TRUE.equals(Toolkit.getDefaultToolkit().getDesktopProperty("oldjava.reducedMotion"))) {
+         while (!this.puzzleFall.gathering()) {
+            this.puzzleFall.step();
+         }
+         this.puzzleStep();   // straight to the heap on the floor
+      } else {
+         this.puzzleTimer.start();
+      }
+   }
+
+   /** One frame of the puzzle's pieces falling; once they lie on the floor they can be picked up. */
+   private void puzzleStep() {
+      if (this.puzzleFall == null) {
+         return;
+      }
+      if (!this.puzzleFall.gathering()) {
+         this.puzzleFall.step();
+      }
+      List<Integer> pieces = this.puzzle.pieces();
+      for (int k = 0; k < pieces.size(); k++) {
+         CircleSliceWindow slice = this.slices.get(pieces.get(k));
+         slice.x = this.puzzleFall.x[k];
+         slice.y = this.puzzleFall.y[k];
+         slice.setLocation((int)Math.round(slice.x), (int)Math.round(slice.y));
+      }
+      if (this.puzzleFall.gathering()) {
+         this.puzzleTimer.stop();
+         this.puzzleFall = null;
+      }
+   }
+
+   /** A press on the shape during a puzzle picks up the piece under it, if it is out of its place. */
+   private void grab(MouseEvent e) {
+      this.grabbed = -1;
+      if (this.puzzle == null || this.puzzleFall != null) {
+         return;
+      }
+      int index = this.slices.indexOf(SwingUtilities.getWindowAncestor(e.getComponent()));
+      if (!this.puzzle.loose(index)) {
+         return;
+      }
+      this.grabbed = index;
+      CircleSliceWindow slice = this.slices.get(index);
+      this.grabX = slice.getX();
+      this.grabY = slice.getY();
+      slice.toFront();
+   }
+
+   private void movePiece(int screenX, int screenY) {
+      if (this.grabbed < 0) {
+         return;
+      }
+      CircleSliceWindow slice = this.slices.get(this.grabbed);
+      slice.x = this.grabX + screenX - this.pressX;
+      slice.y = this.grabY + screenY - this.pressY;
+      slice.setLocation((int)slice.x, (int)slice.y);
+   }
+
+   /** The piece held is let go: near its gap it snaps in, and the last one in solves the puzzle. */
+   private void dropPiece() {
+      if (this.grabbed < 0) {
+         return;
+      }
+      int index = this.grabbed;
+      this.grabbed = -1;
+      CircleSliceWindow slice = this.slices.get(index);
+      Rectangle place = this.puzzle.drop(index, slice.getX(), slice.getY());
+      if (place == null) {
+         // Kept wholly on the screen, so a piece let go at an edge can always be picked up again.
+         Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
+         slice.x = clamp(slice.getX(), 0, screen.width - slice.getWidth());
+         slice.y = clamp(slice.getY(), 0, screen.height - slice.getHeight());
+         slice.setLocation((int)slice.x, (int)slice.y);
+         return;
+      }
+      slice.setLocation(place.x, place.y);
+      slice.x = place.x;
+      slice.y = place.y;
+      slice.setAlwaysOnTop(this.onTop(index));
+      for (int i : this.puzzle.pieces()) {
+         this.slices.get(i).toFront();   // the piece just placed came to the front when picked up: none hides under it
+      }
+      int total = this.puzzle.total();
+      if (this.puzzle.left() > 0) {
+         this.status.setText((total - this.puzzle.left()) + " of " + total + " pieces in place.");
+         return;
+      }
+      long seconds = this.puzzle.seconds();
+      this.endPuzzle();
+      this.status.setText("Solved in " + seconds + " s! Press Puzzle for another.");
+   }
+
+   /** Ends the puzzle, the pieces left where they are and layered as in a built shape. */
+   private void endPuzzle() {
+      if (this.puzzle == null) {
+         return;
+      }
+      this.puzzleTimer.stop();
+      this.puzzleFall = null;
+      this.puzzle = null;
+      this.grabbed = -1;
+      this.puzzleButton.setText("Puzzle");
+      for (int i = 0; i < this.slices.size(); i++) {
+         this.slices.get(i).setAlwaysOnTop(this.onTop(i));
+      }
+   }
+
+   /**
+    * Stops building, scattering, morphing, carrying, spinning and the puzzle; a morph's leftover windows close
+    * where they are.
+    */
    private void stopAll() {
+      this.endPuzzle();
       this.endSpin();
       this.endJelly();
       this.buildTimer.stop();
