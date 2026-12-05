@@ -241,6 +241,7 @@ final class DeskPanel extends JPanel {
       Button against = new Button("Compare", 'k', null, new Rectangle(card.x + card.width - 186, under, 64, 16), () -> open.getAsBoolean() && tab == CHART, this::toggleCompare);
       against.lit = () -> compare;
       buttons.add(against);
+      buttons.add(new Button("Skip", 'j', null, new Rectangle(card.x + card.width - 254, under, 64, 16), () -> open.getAsBoolean() && tab == CHART, this::skip));
       String[] labels = {"Buy 1", "Buy 10", "Buy max", "Sell 1", "Sell 10", "Sell all"};
       char[] keys = {'b', 'v', 'm', 's', 'd', 'a'};
       int[] counts = {1, 10, Integer.MAX_VALUE, -1, -10, Integer.MIN_VALUE};
@@ -337,26 +338,7 @@ final class DeskPanel extends JPanel {
       ear.tick();
       int every = desk.speed == Desk.FAST ? 2 : desk.speed == Desk.NORMAL ? 10 : 0;
       if (every > 0 && ticks % every == 0) {
-         boolean opening = desk.market.minute == 0;
-         boolean closing = desk.tick();
-         minuteTick = ticks;
-         // Compare's line keeps up with the clock while it shows, instead of naming the leader of a minute gone.
-         if (compare && message != null && message.startsWith("Compare: ") && desk.symbols().size() > 1) {
-            message = compareNote();
-         }
-         announceFills();
-         for (Market.Headline news : desk.market.news(desk.symbols())) {
-            Market.Stock reported = news.symbol == null ? null : desk.market.stock(news.symbol);
-            if (reported != null && reported.report == news.minute && news.minute == desk.market.minute) {
-               say(Market.clock(news.minute) + ": " + news.text + ", " + Money.percent(reported.path[news.minute - 1], reported.path[news.minute]) + ".", news.up ? UP : DOWN);
-            }
-         }
-         if (closing) {
-            bell.ring(3);
-            startOverArmed = false;
-         } else if (opening && !desk.market.closed()) {
-            bell.ring(1);
-         }
+         boolean closing = minute();
          if (!closing && symbol != null) {
             Market.Stock stock = desk.market.stock(symbol);
             double[] range = range(stock, true);
@@ -369,6 +351,74 @@ final class DeskPanel extends JPanel {
          getAccessibleContext().setAccessibleName(name);
       }
       repaint();
+   }
+
+   /** One market minute: the clock moves on, lines fill, reports are told and the bells ring. True at the closing bell. */
+   private boolean minute() {
+      boolean opening = desk.market.minute == 0;
+      boolean closing = desk.tick();
+      minuteTick = ticks;
+      // Compare's line keeps up with the clock while it shows, instead of naming the leader of a minute gone.
+      if (compare && message != null && message.startsWith("Compare: ") && desk.symbols().size() > 1) {
+         message = compareNote();
+      }
+      announceFills();
+      for (Market.Headline news : desk.market.news(desk.symbols())) {
+         Market.Stock reported = news.symbol == null ? null : desk.market.stock(news.symbol);
+         if (reported != null && reported.report == news.minute && news.minute == desk.market.minute) {
+            say(Market.clock(news.minute) + ": " + news.text + ", " + Money.percent(reported.path[news.minute - 1], reported.path[news.minute]) + ".", news.up ? UP : DOWN);
+         }
+      }
+      if (closing) {
+         bell.ring(3);
+         startOverArmed = false;
+      } else if (opening && !desk.market.closed()) {
+         bell.ring(1);
+      }
+      return closing;
+   }
+
+   /**
+    * J: runs the market on to the next minute that matters and pauses there: a headline about the market or a stock on
+    * the desk, the minute before a report, one of your lines filling, or the closing bell. Says how far it went and why.
+    */
+   void skip() {
+      if (desk.market.closed()) {
+         return;
+      }
+      int from = desk.market.minute;
+      String why = null;
+      while (why == null) {
+         if (minute()) {
+            return;
+         }
+         why = stopFor();
+      }
+      desk.setSpeed(Desk.PAUSED);
+      int gone = desk.market.minute - from;
+      // A fill or a report already said what happened, with its time; the skip goes in front of it. The header shows the time.
+      say("Skipped " + gone + " min" + (why.isEmpty() ? ". " + message : ": " + why) + " J skips on.",
+         why.isEmpty() ? messageColor : WARN);
+   }
+
+   /** Why a skip stops at this minute ("" when a fill or a report has said so already), or null to go on. */
+   private String stopFor() {
+      Market market = desk.market;
+      if (!desk.fills.isEmpty()) {
+         return "";
+      }
+      for (Market.Headline news : market.news(desk.symbols())) {
+         if (news.minute == market.minute) {
+            Market.Stock reported = news.symbol == null ? null : market.stock(news.symbol);
+            return reported != null && reported.report == news.minute ? "" : news.text + ".";
+         }
+      }
+      for (String symbol : desk.symbols()) {
+         if (market.stock(symbol).report == market.minute + 1) {
+            return symbol + " reports next minute.";
+         }
+      }
+      return null;
    }
 
    /** One tick of the trades in flight and the rolling cash and net worth (all at once with reduced motion). */
@@ -826,6 +876,11 @@ final class DeskPanel extends JPanel {
          ear.live = !ear.live;
          say(ear.live ? "Listening live: a note each minute for the picked stock, higher when it is higher on the chart. L stops."
             : "Stopped listening live.", MUTED);
+         return;
+      }
+      if (key == 'j') {
+         // J skips from any tab, not only where its button shows.
+         skip();
          return;
       }
       if (key == 'o') {

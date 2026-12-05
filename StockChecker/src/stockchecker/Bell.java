@@ -44,9 +44,14 @@ final class Bell {
    }
 
    private static Synthesizer synthesizer;
+   /** Set by the self-checks: no synthesizer is opened, so nothing can sound. */
+   static boolean silent;
 
    /** Channel {@code index} of the one synthesizer the desk opens, set to {@code program}; null without one. */
    static MidiChannel channel(int index, int program) {
+      if (silent) {
+         return null;
+      }
       try {
          if (synthesizer == null) {
             synthesizer = MidiSystem.getSynthesizer();
