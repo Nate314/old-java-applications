@@ -24,6 +24,8 @@ class Settings {
    boolean mirror = false;
    /** The savers left out of the turns (set on the wall); cycling skips them. */
    final BitSet out = new BitSet();
+   /** The away note (A), as a number into Note.NOTES; 0 is none. */
+   int note = 0;
 
    Settings(File file) {
       this.file = file;
@@ -54,6 +56,9 @@ class Settings {
                   this.speed = Math.max(Main.MIN_SPEED, Math.min(Main.MAX_SPEED, Double.parseDouble(parts[1])));
                } else if (parts[0].equals("mirror")) {
                   this.mirror = parts[1].equals("on");
+               } else if (parts[0].equals("note")) {
+                  int n = Integer.parseInt(parts[1]);
+                  this.note = n >= 0 && n < Note.NOTES.length ? n : 0;
                } else if (parts[0].equals("tiles")) {
                   this.tileSize = Math.max(0, Double.parseDouble(parts[1]));
                } else if (parts[0].equals("skip")) {
@@ -95,7 +100,7 @@ class Settings {
    void save() {
       try (Writer out = new FileWriter(this.file)) {
          out.write("saver " + this.saver + "\ncycle " + (this.cycle ? "on" : "off") + "\nspeed " + this.speed
-            + "\ntiles " + this.tileSize + "\nmirror " + (this.mirror ? "on" : "off") + "\n" + this.skipLines() + this.tank.lines());
+            + "\ntiles " + this.tileSize + "\nmirror " + (this.mirror ? "on" : "off") + "\nnote " + this.note + "\n" + this.skipLines() + this.tank.lines());
       } catch (IOException e) {
          System.out.println("Could not save " + this.file + ": " + e.getMessage());
       }
