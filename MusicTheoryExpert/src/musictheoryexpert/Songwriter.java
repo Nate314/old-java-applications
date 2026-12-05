@@ -92,7 +92,9 @@ public final class Songwriter extends JPanel {
 	private Rectangle playButton = new Rectangle(), slower = new Rectangle(), faster = new Rectangle();
 	private Rectangle styleButton = new Rectangle(), voicingButton = new Rectangle(), clearButton = new Rectangle();
 	private Rectangle melodyButton = new Rectangle(), melodyRoll = new Rectangle();
-	private Rectangle sheetButton = new Rectangle(), sheetArea = new Rectangle();
+	private Rectangle sheetButton = new Rectangle(), sheetArea = new Rectangle(), capoButton = new Rectangle();
+	/** The guitar chart's capo fret, 0 for none. */
+	private int capo;
 	private Rectangle sendButton = new Rectangle(), keepButton = new Rectangle(), mineButton = new Rectangle();
 	private Rectangle midiButton = new Rectangle(), tuneButton = new Rectangle(), fitButton = new Rectangle();
 	private final java.util.Random random = new java.util.Random();
@@ -633,6 +635,10 @@ public final class Songwriter extends JPanel {
 			setSheet(!sheet);
 			return true;
 		}
+		if (sheet && !melodyMode && code == KeyEvent.VK_G) {
+			nextCapo();
+			return true;
+		}
 		if (melodyMode && piano >= 0 && key != KeyEvent.CHAR_UNDEFINED) {
 			// A held key repeats; only its first press counts.
 			if (keysDown.add(code)) {
@@ -701,6 +707,8 @@ public final class Songwriter extends JPanel {
 			send();
 		} else if (target == midiButton) {
 			saveMidi();
+		} else if (target == capoButton) {
+			nextCapo();
 		} else if (target == keepButton) {
 			keep();
 		} else if (target == mineButton) {
@@ -750,12 +758,35 @@ public final class Songwriter extends JPanel {
 
 	/** A click on the sheet's guitar chart: says how the chord is fingered and, while the loop is still, plays that shape. */
 	private void hearOnGuitar(int degree) {
-		int[] frets = LeadSheet.shape(song, degree);
+		int[] frets = LeadSheet.shape(song, degree, capo);
 		heardDegree = degree;
-		notice = frets == null ? "" : song.chordName(degree) + " on guitar: " + Guitar.text(frets) + ", low E string first.";
+		notice = frets == null ? "" : capo == 0 ? song.chordName(degree) + " on guitar: " + Guitar.text(frets) + ", low E string first."
+				: song.chordName(degree) + " with capo " + capo + ": the " + LeadSheet.shapeName(song, degree, capo) + " shape, "
+						+ Guitar.text(frets) + " from the capo, low E string first.";
 		if (frets != null && !player.isPlaying()) {
-			player.preview(Guitar.notes(frets).stream().mapToInt(Integer::intValue).toArray(), song.bassOf(degree));
+			player.preview(Guitar.notes(frets).stream().mapToInt(note -> note + capo).toArray(), song.bassOf(degree));
 		}
+		repaint();
+	}
+
+	/**
+	 * The sheet's Capo button (G): from no capo, straight to the capo that makes the song's guitar shapes easiest;
+	 * after that a fret higher each press, round to none.
+	 */
+	private void nextCapo() {
+		if (song.size() == 0) {
+			notice = "Add a chord first, then pick a capo for it.";
+			repaint();
+			return;
+		}
+		int best = LeadSheet.bestCapo(song);
+		capo = capo == 0 && best > 0 ? best : (capo + 1) % LeadSheet.CAPOS;
+		StringBuilder shapes = new StringBuilder();
+		for (int degree : LeadSheet.chart(sheetArea, song).keySet()) {
+			shapes.append(shapes.length() == 0 ? "" : " ").append(LeadSheet.shapeName(song, degree, capo));
+		}
+		notice = capo == 0 ? "No capo: the chart shows the chords as they sound." + (best > 0 ? " Capo " + best + " is easiest." : "")
+				: "Capo on fret " + capo + (capo == best ? ", the easiest" : "") + ": play " + shapes + " and it sounds in " + song.keyName() + ".";
 		repaint();
 	}
 
@@ -774,12 +805,16 @@ public final class Songwriter extends JPanel {
 		int width = getWidth(), height = getHeight();
 		if (width < NARROW) {
 			layOutNarrow(width, height);
-			return;
-		}
-		if (low()) {
+		} else if (low()) {
 			layOutLow(width, height);
-			return;
+		} else {
+			layOutWide(width, height);
 		}
+		// Over the sheet, Capo ends the row of Back to the circle and Save MIDI, at the sheet's right.
+		capoButton = new Rectangle(sheetArea.x + sheetArea.width - 8 - 150, sheetButton.y, 150, sheetButton.height);
+	}
+
+	private void layOutWide(int width, int height) {
 		radius = Math.max(90, Math.min(140, Math.min((width - 380) / 2, (height - HEADER - 200) / 2)));
 		circleX = 18 + radius;
 		circleY = HEADER + 14 + radius;
@@ -949,7 +984,7 @@ public final class Songwriter extends JPanel {
 		layOut();
 		if (sheet) {
 			// Over the sheet only its buttons, its guitar chords and the header's buttons answer (not the hidden circle).
-			for (Rectangle box : visiting ? new Rectangle[] { sheetButton, midiButton, sendButton, keepButton, mineButton } : new Rectangle[] { sheetButton, midiButton, sendButton }) {
+			for (Rectangle box : visiting ? new Rectangle[] { sheetButton, midiButton, capoButton, sendButton, keepButton, mineButton } : new Rectangle[] { sheetButton, midiButton, capoButton, sendButton }) {
 				if (box.contains(x, y)) {
 					return box;
 				}
@@ -1023,7 +1058,7 @@ public final class Songwriter extends JPanel {
 		if (sheet) {
 			Preset preset = song.matchingPreset();
 			String title = visiting ? "A friend's song" : preset != null && song.melody().isEmpty() ? preset.title() : "Your song";
-			LeadSheet.paint(g, sheetArea, song, title, playing, beat);
+			LeadSheet.paint(g, sheetArea, song, title, playing, beat, capo);
 		}
 		paintSheetButton(g);
 		paintInfo(g, keysTop - 14);
@@ -1429,6 +1464,22 @@ public final class Songwriter extends JPanel {
 			g.setFont(new Font("SansSerif", Font.PLAIN, 11));
 			g.drawString("B", b.x + b.width - 18, b.y + 21);
 		}
+		if (!sheet || song.size() == 0) {
+			return;
+		}
+		// Capo (G): gold while it offers an easier capo than the one on.
+		b = capoButton;
+		int best = LeadSheet.bestCapo(song);
+		boolean offer = capo == 0 && best > 0;
+		g.setColor(offer ? hover == b ? GOLD.brighter() : GOLD : hover == b ? CARD_HOVER : SELECTED);
+		g.fillRoundRect(b.x, b.y, b.width, b.height, 12, 12);
+		g.setColor(offer ? BACKGROUND : TEXT);
+		label = offer ? "Try capo " + best : capo == 0 ? "Capo: none" : "Capo " + capo + (capo == best ? ", easiest" : "");
+		g.setFont(Look.fitFont(g, label, Font.BOLD, 14, b.width - 36));
+		g.drawString(label, b.x + 12, b.y + b.height / 2 + 5);
+		g.setColor(offer ? BACKGROUND : DIM);
+		g.setFont(new Font("SansSerif", Font.PLAIN, 11));
+		g.drawString("G", b.x + b.width - 18, b.y + b.height / 2 + 4);
 	}
 
 	private void paintSmallButton(Graphics2D g, Rectangle b, String label) {
