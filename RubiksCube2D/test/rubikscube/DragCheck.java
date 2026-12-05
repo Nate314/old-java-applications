@@ -21,6 +21,11 @@ public final class DragCheck {
    private static int square;
 
    public static void main(String[] args) throws Exception {
+      // A failed assert must end the run: the view's Swing timer keeps the event thread, and so the JVM, alive.
+      Thread.setDefaultUncaughtExceptionHandler((thread, e) -> {
+         e.printStackTrace();
+         System.exit(1);
+      });
       view = new CubeView3D(new Cube(null, new JButton[6][9], 50, 50), (f, s) -> {
          face = f;
          square = s;
@@ -129,7 +134,11 @@ public final class DragCheck {
       Thread.sleep(150);
       ticks(1);
       assert white() > plain + 150 : "an arrow round the layer while a key, mix or Solve turns it: " + plain + " -> " + white();
-      ticks(30);
+      // Tick only until the turn ends: a fixed 30 ticks on a busy machine outlasted the turn plus ARC_FADE.
+      for (int i = 0; i < 200 && !((List<?>) get("pending")).isEmpty(); i++) {
+         ticks(1);
+         Thread.sleep(10);
+      }
       assert get("arcTurn") != null : "the arrow stays a moment after the turn";
       Thread.sleep(CubeView3D.ARC_FADE + 50);
       ticks(2);
