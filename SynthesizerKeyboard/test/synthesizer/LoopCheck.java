@@ -17,7 +17,39 @@ public final class LoopCheck {
       checkTempo();
       checkSaving();
       checkGrooves();
+      checkLink();
       System.out.println("LoopCheck: all checks passed");
+   }
+
+   /** A loop sent as a link comes back the same (layers, sounds, mutes, tempo, click), reads as no tune, and broken links are refused. */
+   private static void checkLink() {
+      Loop loop = new Loop();
+      for (Loop.Layer layer : Groove.layers(1)) {
+         loop.add(layer);
+      }
+      Loop.Take take = new Loop.Take(16);
+      take.press(127, 0);
+      take.release(127, 40);           // the highest note, held a whole pass: the longest a note can be
+      loop.add(take.finish(120));
+      loop.toggleMute(1);
+      loop.changeTempo(Loop.MAX_TEMPO);
+      loop.setClick(false);
+      String code = loop.link();
+      assert code.matches("loop[0-9a-z-]+") : code;
+      assert Tune.decode(Tune.codeIn("http://x/?tune=" + code), Tune.FRIENDS) == null : "a band is not a tune";
+      Loop back = Loop.fromLink(Tune.codeIn("https://x/SynthesizerKeyboard/?tune=" + code + "&embed"));
+      assert back != null && back.encode().equals(loop.encode()) : back == null ? "null" : back.encode();
+      assert Groove.of(back) == -1 && back.layers().get(2).notes().get(0).length == Loop.STEPS : "own layer kept";
+      Loop band = new Loop();
+      for (Loop.Layer layer : Groove.layers(0)) {
+         band.add(layer);
+      }
+      assert Groove.of(Loop.fromLink(band.link())) == 0 : "a groove sent is the same groove";
+      assert band.link().length() < 600 : band.link().length();
+      for (String broken : new String[]{null, "", "loop", "loop2o1", "loop2o1-", "loop2o1-x00", "loop2o1-x000g0", "loop2o1-x000+0+0",
+            "loop2o1-zz00000", "loop2o1-x0000000-x0000000-x0000000-x0000000-x0000000", "e2c2a4", code.substring(0, code.length() - 1)}) {
+         assert Loop.fromLink(broken) == null : broken;
+      }
    }
 
    /** Each band is two layers inside the loop's limits, known again after saving, and not once a layer of your own joins. */

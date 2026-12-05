@@ -262,7 +262,9 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
       this.updateTitle();
       this.refresh();
       this.setVisible(true);
-      if (friendCode != null) {
+      if (friendCode != null && friendCode.startsWith(Loop.LINK)) {
+         this.openFriendsBand(friendCode);
+      } else if (friendCode != null) {
          this.openFriendsTune(friendCode);
       }
    }
@@ -287,6 +289,22 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
       this.keepTune(friends);
       this.startSong(this.menu().length - 1);
       later(700, this::listen);
+   }
+
+   /** Opens the looper on the band a friend sent (their layers, sounds, tempo and mutes) and plays it. */
+   private void openFriendsBand(String code) {
+      Loop friends = Loop.fromLink(code);
+      if (friends == null) {
+         this.bar.setNotice("That band link is not complete");
+         return;
+      }
+      this.looper.adopt(friends);
+      this.startLooper();
+      later(700, () -> {
+         if (this.looping && !this.looper.playing()) {
+            this.looper.togglePlay();
+         }
+      });
    }
 
    private void keepTune(Song song) {
@@ -317,15 +335,29 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
 
    /** Puts the tune's link (or code, on the desktop) on the clipboard and says so. */
    private void copyTune() {
-      if (this.tune == null) {
-         return;
+      if (this.tune != null) {
+         this.copy(Tune.encode(this.tune), false);
       }
-      String what = this.page == null ? "Code" : "Link";
+   }
+
+   /** Puts the loop's link (or code) on the clipboard, so a friend hears the band and can play over it. */
+   private void copyBand() {
+      if (this.looper.loop().layers().isEmpty()) {
+         this.bar.setNotice("Send: record first");
+      } else {
+         this.copy(this.looper.loop().link(), true);
+      }
+   }
+
+   /** Puts the link to {@code code} (the code alone on the desktop) on the clipboard and says so. */
+   private void copy(String code, boolean band) {
+      String kind = this.page == null ? "Code" : "Link";
       try {
-         Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(Tune.message(this.page, this.tune)), null);
-         this.bar.setNotice(what + " copied: send it to a friend");
+         Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(Tune.message(this.page, code)), null);
+         // The looper's headline leaves less room for a notice, so the band's is short.
+         this.bar.setNotice(band ? "Band " + kind.toLowerCase() + " copied" : kind + " copied: send it to a friend");
       } catch (RuntimeException e) {
-         this.bar.setNotice("Could not copy the " + what.toLowerCase() + ": " + Tune.encode(this.tune));   // headless, or the clipboard is busy
+         this.bar.setNotice("Could not copy the " + kind.toLowerCase() + ": " + code);   // headless, or the clipboard is busy
       }
    }
 
@@ -342,7 +374,8 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
       // On a tall filled screen the keys keep their shape under the lanes, and the notes played still rise over them.
       this.piano.setRising(this.roomy);
       this.loopView.setLooper(this.looper);
-      this.bar.setNotice(this.looper.loop().layers().isEmpty() ? null : "Your loop is back: P plays it");
+      this.bar.setNotice(this.looper.adopted() ? "A friend's band"
+         : this.looper.loop().layers().isEmpty() ? null : "Your loop is back: P plays it");
    }
 
    /** Stops the loop and goes back to the songs; the loop is kept for next time. */
@@ -389,6 +422,8 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
          this.bar.setNotice("Every layer is gone: Space to start again");
       } else if (clear) {
          this.bar.setNotice(this.looper.loop().layers().isEmpty() ? "No layers to clear" : "Clear again to delete every layer");
+      } else if (button == LessonBar.LOOP_SEND) {
+         this.copyBand();
       } else if (button == LessonBar.LOOP_SONGS) {
          this.stopLooper();
       }
@@ -449,6 +484,8 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
          this.loopButton(LessonBar.LOOP_UNDO);
       } else if (keyCode == KeyEvent.VK_DELETE) {
          this.loopButton(LessonBar.LOOP_CLEAR);
+      } else if (keyCode == KeyEvent.VK_ENTER) {
+         this.loopButton(LessonBar.LOOP_SEND);
       } else if (keyCode == KeyEvent.VK_O || keyCode == KeyEvent.VK_ESCAPE) {
          this.loopButton(LessonBar.LOOP_SONGS);
       } else if (keyCode >= KeyEvent.VK_1 && keyCode < KeyEvent.VK_1 + Loop.MAX_LAYERS) {

@@ -31,9 +31,10 @@ public final class Looper {
    /** After this many steps missed at once (a hidden page's timers sleep), it skips ahead instead of playing them all. */
    private static final int MAX_CATCH_UP = 6;
 
-   private final Loop loop;
+   private Loop loop;
    private final MidiPlayer midi;
-   private final File file;
+   /** Where the loop is saved; null for a friend's band, so it never takes the place of the visitor's own loop. */
+   private File file;
    private final IntSupplier instrument;
    private final Listener listener;
    private final Timer timer;
@@ -75,6 +76,20 @@ public final class Looper {
       this.voice();
       this.save();
       this.togglePlay();
+   }
+
+   /** Puts a friend's band (from a link) in place of the loop for this visit, without saving over the visitor's own. */
+   public void adopt(Loop friends) {
+      this.stop();
+      this.loop = friends;
+      this.file = null;
+      this.voice();
+      this.listener.changed();
+   }
+
+   /** Whether the loop is a friend's band, kept only until the window closes. */
+   public boolean adopted() {
+      return this.file == null;
    }
 
    public Loop loop() {
@@ -226,7 +241,9 @@ public final class Looper {
    }
 
    private void save() {
-      this.loop.save(this.file);
+      if (this.file != null) {
+         this.loop.save(this.file);
+      }
    }
 
    private void tick() {
