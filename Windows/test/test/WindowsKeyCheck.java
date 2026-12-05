@@ -275,6 +275,61 @@ public class WindowsKeyCheck {
          click(shelf, practiceRow.x + 5, practiceRow.y + 5, practiceRow.x + 5, practiceRow.y + 5);
          check(!shelf.practicing() && log.isEmpty(), "a second click on the row stops it");
 
+         // Show me: the shelf presses each shortcut in turn, for real, lit and named, each pair undoing the one before.
+         java.awt.Rectangle tourRow = shelf.rect(ShortcutShelf.TOUR_ROW);
+         check(tourRow.y > practiceRow.y && tourRow.y + tourRow.height <= ShortcutShelf.HEIGHT
+            && shelf.at(tourRow.x + 5, tourRow.y + 5) == ShortcutShelf.TOUR_ROW, "the show me row is below practice, inside the shelf");
+         click(shelf, tourRow.x + 5, tourRow.y + 5, tourRow.x + 5, tourRow.y + 5);
+         check(shelf.touring() == 0 && log.equals(List.of("+" + win, "+" + KeyEvent.VK_E, "-" + KeyEvent.VK_E, "-" + win)),
+            "a click on it presses the first, Win+E, at once: " + log);
+         for (int n = 1; n < ShortcutShelf.TOUR.length; n++) {
+            shelf.tourNext();
+         }
+         List<String> tourWant = new java.util.ArrayList<>();
+         for (int code : new int[] {KeyEvent.VK_E, KeyEvent.VK_LEFT, KeyEvent.VK_RIGHT, KeyEvent.VK_UP, KeyEvent.VK_DOWN,
+            KeyEvent.VK_TAB, KeyEvent.VK_TAB, KeyEvent.VK_D, KeyEvent.VK_D, KeyEvent.VK_R}) {
+            tourWant.addAll(List.of("+" + win, "+" + code, "-" + code, "-" + win));
+         }
+         check(log.equals(tourWant) && shelf.touring() == ShortcutShelf.TOUR.length - 1,
+            "it presses E, then Left and Right, Up and Down, Tab twice, D twice, and last R: " + log);
+         check(ShortcutShelf.TOUR.length == ShortcutShelf.TOUR_SAID.length, "every step of the tour is named");
+         if (System.getProperty("tourshot") != null) {
+            try {
+               BufferedImage image = new BufferedImage(Test.WIDTH, ShortcutShelf.HEIGHT, BufferedImage.TYPE_INT_ARGB);
+               shelf.paint(image.getGraphics());
+               javax.imageio.ImageIO.write(image, "png", new File(System.getProperty("tourshot")));
+            } catch (java.io.IOException ex) {
+               throw new RuntimeException(ex);
+            }
+         }
+         log.clear();
+         shelf.tourNext();
+         check(shelf.touring() == -1 && log.isEmpty(), "after the last it ends, pressing nothing more");
+         click(shelf, tourRow.x + 5, tourRow.y + 5, tourRow.x + 5, tourRow.y + 5);
+         click(shelf, tourRow.x + 5, tourRow.y + 5, tourRow.x + 5, tourRow.y + 5);
+         check(shelf.touring() == -1, "a second click on the row stops it");
+         click(shelf, tourRow.x + 5, tourRow.y + 5, tourRow.x + 5, tourRow.y + 5);
+         log.clear();
+         java.awt.Rectangle byHand = shelf.rect(2);
+         click(shelf, byHand.x + 5, byHand.y + 5, byHand.x + 5, byHand.y + 5);
+         check(shelf.touring() == -1 && log.equals(List.of("+" + win, "+" + KeyEvent.VK_R, "-" + KeyEvent.VK_R, "-" + win)),
+            "a shortcut pressed by hand ends the tour and is pressed: " + log);
+         click(shelf, tourRow.x + 5, tourRow.y + 5, tourRow.x + 5, tourRow.y + 5);
+         click(shelf, practiceRow.x + 5, practiceRow.y + 5, practiceRow.x + 5, practiceRow.y + 5);
+         check(shelf.touring() == -1 && shelf.practicing(), "practice ends the tour");
+         click(shelf, practiceRow.x + 5, practiceRow.y + 5, practiceRow.x + 5, practiceRow.y + 5);
+         WindowsKey tourKey = new WindowsKey(keys);
+         ShortcutShelf tourShelf = new ShortcutShelf(keys, () -> false, () -> { }, tourKey);
+         tourShelf.tour(true);
+         mouse(tourKey, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1);
+         check(tourShelf.touring() == -1, "the key pressed ends the tour");
+         mouse(tourKey, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1);
+         tourShelf.tour(true);
+         tourShelf.setVisible(false);
+         tourShelf.tourNext();
+         check(tourShelf.touring() == -1, "the shelf folded away ends the tour");
+         log.clear();
+
          // Scan to press: the key and each shortcut light in turn, and a click anywhere presses the one lit.
          java.awt.Rectangle scanRow = shelf.rect(ShortcutShelf.SCAN_ROW);
          check(scanRow.y > practiceRow.y && scanRow.y + scanRow.height <= ShortcutShelf.HEIGHT
@@ -526,7 +581,7 @@ public class WindowsKeyCheck {
          }
          check(docked.rect(ShortcutShelf.HOVER_ROW).isEmpty(), "the dock has no hover to press switch");
          // Practice and Scan to press: keys a finger wide too, side by side under the arrows, clear of the others.
-         for (int row : new int[] {ShortcutShelf.PRACTICE_ROW, ShortcutShelf.SCAN_ROW}) {
+         for (int row : new int[] {ShortcutShelf.PRACTICE_ROW, ShortcutShelf.TOUR_ROW, ShortcutShelf.SCAN_ROW}) {
             java.awt.Rectangle r = docked.rect(row);
             check(r.width >= 44 && r.height >= 44 && new java.awt.Rectangle(docked.getSize()).contains(r) && r.y > docked.rect(ShortcutShelf.count() - 1).y,
                "the dock's row " + row + " is a finger wide, on the dock, under the arrows: " + r);
@@ -542,6 +597,14 @@ public class WindowsKeyCheck {
          paint(docked);
          click(docked, p.x + 5, p.y + 5, p.x + 5, p.y + 5);
          check(!docked.practicing(), "a second tap stops practice");
+         java.awt.Rectangle t = docked.rect(ShortcutShelf.TOUR_ROW);
+         sent.clear();
+         click(docked, t.x + 5, t.y + 5, t.x + 5, t.y + 5);
+         check(docked.touring() == 0 && sent.equals(List.of("+" + win, "+" + KeyEvent.VK_E, "-" + KeyEvent.VK_E, "-" + win)),
+            "a tap on the dock's Show me starts the tour with Win+E: " + sent);
+         paint(docked);
+         click(docked, t.x + 5, t.y + 5, t.x + 5, t.y + 5);
+         check(docked.touring() == -1, "a second tap stops it");
          java.awt.Rectangle s = docked.rect(ShortcutShelf.SCAN_ROW);
          click(docked, s.x + 5, s.y + 5, s.x + 5, s.y + 5);
          check(docked.scanning() && docked.scanned() == ShortcutShelf.SCAN_KEY, "a tap on the dock's Scan to press turns it on, ringing the key first");

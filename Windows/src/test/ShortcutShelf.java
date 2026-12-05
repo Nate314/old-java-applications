@@ -44,11 +44,24 @@ final class ShortcutShelf extends JButton {
    static final int WRONG_MS = 1600;
    static final int DONE_MS = 2600;
    /**
+    * The row after practice: show me. The shelf presses each shortcut for real, one every TOUR_MS, lit and named as it
+    * goes, so what each one does is seen happening before it is learned: File Explorer opens, is snapped left and back,
+    * fills the screen and comes back, task view opens and closes, the desktop shows and the windows come back, and
+    * last the Run box opens, ready for a name. Each pair undoes itself, so the screen ends as it began, plus that File Explorer and the Run box.
+    */
+   static final int TOUR_ROW = PRACTICE_ROW + 1;
+   static final String TOUR_NAME = "Show me";
+   static final int TOUR_MS = 1800;
+   /** The shortcuts the tour presses, in order (indexes into CODES), and what the row says for each. */
+   static final int[] TOUR = {0, 4, 6, 5, 7, 3, 3, 1, 1, 2};
+   static final String[] TOUR_SAID = {"File Explorer opens", "Snap left", "Snap back", "Fill the screen", "Restore",
+      "Task view", "Task view closes", "Desktop", "Windows back", "Run: type a name"};
+   /**
     * The last row: scan to press, for someone who can work one switch (a single button that clicks) but not point.
     * With it on, the key and then each shortcut light in turn, SCAN_MS each, and a click anywhere on the key or the
     * shelf presses the one lit. The row itself comes last in the turn, so the switch can turn it off.
     */
-   static final int SCAN_ROW = PRACTICE_ROW + 1;
+   static final int SCAN_ROW = TOUR_ROW + 1;
    static final String SCAN_NAME = "Scan to press";
    static final int SCAN_MS = 1500;
    /** What the scan lights besides the shelf's rows: the big key, or nothing (scan off, or the shelf folded away). */
@@ -61,7 +74,7 @@ final class ShortcutShelf extends JButton {
    private static final int ROW = 26;
    /** The arrows' row is taller: each arrow shows a little screen with the window where that snap puts it. */
    private static final int ARROW_ROW = ROW + 14;
-   static final int HEIGHT = 2 * PAD + (ROWS + 3) * ROW + ARROW_ROW;
+   static final int HEIGHT = 2 * PAD + (ROWS + 4) * ROW + ARROW_ROW;
    private static final Color FACE = new Color(48, 51, 61);
    private static final Color HOVER = new Color(66, 70, 82);
    private static final Color LIT = new Color(96, 182, 255);
@@ -96,6 +109,9 @@ final class ShortcutShelf extends JButton {
    private boolean scanning;
    private int scanStep;
    private final javax.swing.Timer scanTick = new javax.swing.Timer(SCAN_MS, e -> this.scanNext());
+   /** Show me: the step of TOUR pressed last, or -1 when it is not showing. */
+   private int tourStep = -1;
+   private final javax.swing.Timer tourTick = new javax.swing.Timer(TOUR_MS, e -> this.tourNext());
    /** Told when scan to press is turned on or off from its row, so it is kept. */
    Runnable scanChanged = () -> { };
 
@@ -111,7 +127,13 @@ final class ShortcutShelf extends JButton {
       this.keys = keys;
       this.key = key;
       if (key != null) {
-         key.heldChanged = this::repaint;
+         key.heldChanged = () -> {
+            // The key's own hand takes over from the tour.
+            if (key.isDown()) {
+               this.tour(false);
+            }
+            this.repaint();
+         };
          key.scanning = () -> this.scanned() != SCAN_NONE;
          key.scanLit = () -> this.scanned() == SCAN_KEY;
          key.scanPress = this::scanPress;
@@ -233,7 +255,10 @@ final class ShortcutShelf extends JButton {
       if (i == SCAN_ROW) {
          this.setScanning(!this.scanning);
          this.scanChanged.run();
+      } else if (i == TOUR_ROW) {
+         this.tour(this.tourStep < 0);
       } else if (i == PRACTICE_ROW) {
+         this.tour(false);
          this.practice(this.quiz == null);
       } else if (this.quiz != null && i < HOVER_ROW) {
          this.answer(i);
@@ -242,8 +267,45 @@ final class ShortcutShelf extends JButton {
          this.name();
          this.repaint();
       } else {
+         // A shortcut pressed by hand ends the tour: the hand has taken over.
+         this.tour(false);
          this.send(i);
       }
+   }
+
+   /** Starts show me at its first step (stopping practice), or stops it. */
+   void tour(boolean on) {
+      this.tourTick.stop();
+      this.tourStep = -1;
+      if (on) {
+         this.practice(false);
+         this.tourTick.setDelay(TOUR_MS);
+         this.tourTick.start();
+         this.tourNext();
+      }
+      this.name();
+      this.repaint();
+   }
+
+   /** The tour's next shortcut pressed, lit and named; after the last has been read, the tour ends. Folded away, it stops. */
+   void tourNext() {
+      if (this.tourStep + 1 >= TOUR.length || !this.isVisible()) {
+         this.tour(false);
+         return;
+      }
+      this.tourStep++;
+      this.send(TOUR[this.tourStep]);
+      if (this.tourStep == TOUR.length - 1) {
+         // The last, the Run box, stays named a while: it waits for a name to be typed.
+         this.tourTick.setDelay(TOUR_MS * 2);
+      }
+      this.name();
+      this.repaint();
+   }
+
+   /** The step of the tour showing, or -1. */
+   int touring() {
+      return this.tourStep;
    }
 
    Dwell dwell() {
@@ -393,11 +455,10 @@ final class ShortcutShelf extends JButton {
          if (i == HOVER_ROW) {
             return new Rectangle();
          }
-         // Two rows of two, the four arrows, then Practice beside Scan to press.
-         boolean pair = i < ROWS || i > HOVER_ROW;
+         // Two rows of two, the four arrows, then Practice, Show me and Scan to press.
          int w = this.getWidth() - 2 * DOCK_GAP;
          int row = (this.getHeight() - 5 * DOCK_GAP) / 4;
-         int cell = pair ? (w - DOCK_GAP) / 2 : (w - 3 * DOCK_GAP) / 4;
+         int cell = i < ROWS ? (w - DOCK_GAP) / 2 : i < HOVER_ROW ? (w - 3 * DOCK_GAP) / 4 : (w - 2 * DOCK_GAP) / 3;
          int column = i < ROWS ? i % 2 : i > HOVER_ROW ? i - PRACTICE_ROW : i - ROWS;
          int line = i < ROWS ? i / 2 : i < HOVER_ROW ? 2 : 3;
          return new Rectangle(DOCK_GAP + column * (cell + DOCK_GAP), DOCK_GAP + line * (row + DOCK_GAP), cell, row);
@@ -432,6 +493,7 @@ final class ShortcutShelf extends JButton {
          this.hover = i;
          // The arrows' caps carry no names, so the one pointed at says what it does.
          this.setToolTipText(i == SCAN_ROW ? SCAN_NAME + ": the key and each shortcut light in turn, and a click presses the one lit, for one switch"
+            : i == TOUR_ROW ? (this.tourStep < 0 ? TOUR_NAME + ": presses each shortcut in turn, so you see what it does" : "Stop showing")
             : i == PRACTICE_ROW ? (this.quiz == null ? PRACTICE_NAME + ": the shelf asks for each shortcut by name, to learn them by heart" : "Stop practice")
             : i == HOVER_ROW ? HOVER_NAME + ": resting the pointer on the key or a shortcut a second presses it"
             // Practicing, a tip would give the answer away.
@@ -457,6 +519,9 @@ final class ShortcutShelf extends JButton {
          : (this.said != null ? this.said + ". " : "") + (q >= 0 ? "Which is " + NAMES[q] + "? Practice, press to stop" : ""))
          : this.quiz != null && this.picked < HOVER_ROW ? (this.said != null ? this.said + ". " : "") + "Win+" + CAPS[this.picked]
             + (q >= 0 ? ". Which is " + NAMES[q] + "?" : "")
+         : this.picked == TOUR_ROW ? (this.tourStep < 0 ? TOUR_NAME + ": press each shortcut in turn, to see what it does"
+            : TOUR_NAME + ", " + (this.tourStep + 1) + " of " + TOUR.length + ": Win+" + CAPS[TOUR[this.tourStep]] + ", "
+            + TOUR_SAID[this.tourStep] + ". Press to stop")
          : this.picked == HOVER_ROW ? HOVER_NAME + ", " + (this.dwellOn.getAsBoolean() ? "on" : "off")
          + ": resting the pointer on the key or a shortcut presses it"
          : this.picked == SCAN_ROW ? SCAN_NAME + ", " + (this.scanning ? "on" : "off")
@@ -484,17 +549,40 @@ final class ShortcutShelf extends JButton {
     * The practice row: a ? cap and "Practice"; practicing, the name of the shortcut asked for (or what the last answer
     * said, green-lit when right) over a bar of how many are done.
     */
-   private void paintPracticeRow(Graphics2D g, Rectangle r, boolean lit, Font capFont, Font nameFont) {
-      boolean on = this.quiz != null;
+   private void paintPracticeRow(Graphics2D g, Rectangle r, int i, boolean lit, Font capFont, Font nameFont) {
+      boolean on = i == PRACTICE_ROW ? this.quiz != null : this.tourStep >= 0;
       int capW = 18;
       WindowsKey.drawCap(g, r.x + 3, r.y + 2, capW, r.height - 4, 6, 3, lit || on ? LIT : WindowsKey.FACE,
          lit || on ? WindowsKey.ACCENT_SIDE : WindowsKey.SIDE, 0, lit || on ? 1 : 0.3);
       g.setFont(capFont);
       int base = r.y + (r.height + g.getFontMetrics().getAscent()) / 2 - 2;
       g.setColor(lit || on ? Color.WHITE : WindowsKey.ACCENT_TEXT);
-      g.drawString("?", r.x + 3 + (capW - g.getFontMetrics().stringWidth("?")) / 2, base - 2);
       int room = r.width - capW - 12;
+      if (i == TOUR_ROW) {
+         play(g, r.x + 3 + capW / 2, r.y + r.height / 2 - 2, 4);
+         this.paintTourText(g, r.x + capW + 8, base, room, r.y + r.height - 2, lit, nameFont);
+         return;
+      }
+      g.drawString("?", r.x + 3 + (capW - g.getFontMetrics().stringWidth("?")) / 2, base - 2);
       this.paintPracticeText(g, r.x + capW + 8, base, room, r.y + r.height - 2, lit, capFont, nameFont);
+   }
+
+   /** A play sign (a triangle pointing right) centred on (cx, cy), r px from its middle to its top. */
+   private static void play(Graphics2D g, int cx, int cy, int r) {
+      g.fillPolygon(new int[] {cx - r * 2 / 3, cx - r * 2 / 3, cx + r}, new int[] {cy - r, cy + r, cy}, 3);
+   }
+
+   /** Show me's words at (x, y), shrunk to fit room: its name, or showing, what the shortcut just pressed does over a bar of how far it is. */
+   private void paintTourText(Graphics2D g, int x, int y, int room, int barY, boolean lit, Font nameFont) {
+      boolean on = this.tourStep >= 0;
+      String text = on ? TOUR_SAID[this.tourStep] : TOUR_NAME;
+      g.setColor(lit || on ? Color.WHITE : TEXT);
+      fit(g, text, room, nameFont);
+      g.drawString(text, x, y);
+      if (on) {
+         g.setColor(CAP);
+         g.fillRect(x, barY, room * (this.tourStep + 1) / TOUR.length, 2);
+      }
    }
 
    /** Practice's words at (x, y), shrunk to fit room, and practicing, a bar at barY of how many are done. */
@@ -535,6 +623,12 @@ final class ShortcutShelf extends JButton {
          this.paintPracticeText(g, x, y, r.width - 20, r.y + r.height - 6, lit, nameFont.deriveFont(Font.BOLD), nameFont);
          return;
       }
+      if (i == TOUR_ROW) {
+         g.setColor(lit || this.tourStep >= 0 ? Color.WHITE : WindowsKey.ACCENT_TEXT);
+         play(g, x + 4, r.y + 14 + sink, 6);
+         this.paintTourText(g, x, y, r.width - 20, r.y + r.height - 6, lit, nameFont);
+         return;
+      }
       int sh = 14;
       int sw = 28;
       int sy = r.y + 7 + sink;
@@ -564,7 +658,9 @@ final class ShortcutShelf extends JButton {
       for (int i = 0; i <= SCAN_ROW; i++) {
          Rectangle r = this.rect(i);
          // Practicing, the shortcut a wrong answer asked for lights up, so the answer is seen as well as read.
-         boolean lit = i == this.held || i == this.saidCap && this.said != null;
+         boolean lit = i == this.held || i == this.saidCap && this.said != null
+            // Showing, the shortcut just pressed lights up, so it is seen with what it did.
+            || this.tourStep >= 0 && i == TOUR[this.tourStep];
          boolean arrow = i >= ROWS && i < HOVER_ROW;
          // An arrow is a key of its own, a keycap like the big key's; the other rows hold a keycap and a name.
          boolean cap = arrow || this.dock;
@@ -605,8 +701,8 @@ final class ShortcutShelf extends JButton {
             this.paintSwitchRow(g, r, lit, nameFont, i == HOVER_ROW ? this.dwellOn.getAsBoolean() : this.scanning, i == HOVER_ROW ? HOVER_NAME : SCAN_NAME);
             continue;
          }
-         if (i == PRACTICE_ROW) {
-            this.paintPracticeRow(g, r, lit, capFont, nameFont);
+         if (i == PRACTICE_ROW || i == TOUR_ROW) {
+            this.paintPracticeRow(g, r, i, lit, capFont, nameFont);
             continue;
          }
          int capW = i < ROWS ? Math.max(18, g.getFontMetrics().stringWidth(CAPS[i]) + 8) : r.width;
