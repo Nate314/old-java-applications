@@ -67,6 +67,7 @@ public class WindowsECheck {
       matchChecks();
       dareChecks();
       tidyChecks();
+      countChecks();
       System.out.println("WindowsECheck: all checks passed");
       System.exit(0);
    }
@@ -303,6 +304,59 @@ public class WindowsECheck {
          check("2".equals(got[1]), "two pills left" + where + ": " + got[1]);
          check("8 apart".equals(got[3]), "eight steps, eight frames on the board" + where + ": " + got[3]);
          check(keys.log.isEmpty(), "editing the list presses nothing" + where);
+      }
+   }
+
+   /**
+    * Turning a step's count: one up or down, kept from 1 to 999; with a display, on all three keyboards, a frame's + and
+    * - corners and Up and Down on it turn its count, a click on its label or at 1 on its - turns nothing, the keyboard
+    * stays on it and the monitor shows the screen after it. None of it presses a key.
+    */
+   static void countChecks() throws Exception {
+      List<Step> list = Step.parse("Ex3-Left");
+      check(Step.code(ShortcutBoard.recounted(list, 0, 1)).equals("Ex4-Left"), "+ turns a count up");
+      check(Step.code(ShortcutBoard.recounted(list, 0, -1)).equals("Ex2-Left"), "- turns a count down");
+      check(Step.code(ShortcutBoard.recounted(list, 1, -1)).equals("Ex3-Left"), "- stops at 1 (the x takes a step off)");
+      check(Step.code(ShortcutBoard.recounted(Step.parse("Ex999"), 0, 1)).equals("Ex999"), "+ stops at 999");
+      check(Step.code(list).equals("Ex3-Left"), "turning makes a new list");
+      if (java.awt.GraphicsEnvironment.isHeadless()) {
+         System.out.println("WindowsECheck: headless, the count turn checks skipped");
+         return;
+      }
+      for (int pad = 0; pad < 3; pad++) {
+         boolean pocket = pad > 0, lap = pad == 2;
+         Recorder keys = new Recorder();
+         List<String> copied = new ArrayList<>();
+         String[] got = new String[2];
+         SwingUtilities.invokeAndWait(() -> {
+            WindowsEWindow w = new WindowsEWindow(keys, copied::add, null, Step.parse("Ex3-Left"), pocket, lap);
+            StepPill first = pills(w).get(0);
+            click(first, first.getWidth() - 6, first.getHeight() - 6);   // its +
+            button(w, "Send").doClick();
+            StepPill second = pills(w).get(1);
+            click(second, 6, second.getHeight() - 6);   // its - at 1: nothing
+            click(second, second.getWidth() / 2, second.getHeight() - 6);   // its label: nothing
+            button(w, "Send").doClick();
+            second = pills(w).get(1);
+            for (java.awt.event.KeyListener l : second.getKeyListeners()) {
+               l.keyPressed(new KeyEvent(second, KeyEvent.KEY_PRESSED, 0, 0, KeyEvent.VK_UP, KeyEvent.CHAR_UNDEFINED));
+            }
+            button(w, "Send").doClick();
+            first = pills(w).get(0);
+            click(first, 6, first.getHeight() - 6);   // its -
+            click(pills(w).get(0), 6, first.getHeight() - 6);
+            button(w, "Send").doClick();
+            ShortcutBoard board = (ShortcutBoard) pills(w).get(0).getParent();
+            got[0] = board.peekedStep() + "";
+            got[1] = pills(w).size() + " frames";
+            w.dispose();
+         });
+         String where = " (pad " + pad + ")";
+         check(copied.equals(Arrays.asList("Ex4-Left", "Ex4-Left", "Ex4-Leftx2", "Ex2-Leftx2")),
+            "+ on the first, - at 1 and a label click turn nothing, Up on the second, - twice on the first" + where + ": " + copied);
+         check("0".equals(got[0]), "the monitor shows the screen after the step turned" + where + ": " + got[0]);
+         check("2 frames".equals(got[1]), "turning keeps every step" + where + ": " + got[1]);
+         check(keys.log.isEmpty(), "turning counts presses nothing" + where);
       }
    }
 
@@ -858,7 +912,12 @@ public class WindowsECheck {
 
    /** A click at x on the pill, as the mouse makes it: pressed there, then the button's action. */
    private static void click(StepPill pill, int x) {
-      java.awt.event.MouseEvent e = new java.awt.event.MouseEvent(pill, java.awt.event.MouseEvent.MOUSE_PRESSED, 0, 0, x, 8, 1, false);
+      click(pill, x, 8);
+   }
+
+   /** A click at x, y on the pill, as the mouse makes it. */
+   private static void click(StepPill pill, int x, int y) {
+      java.awt.event.MouseEvent e = new java.awt.event.MouseEvent(pill, java.awt.event.MouseEvent.MOUSE_PRESSED, 0, 0, x, y, 1, false);
       for (java.awt.event.MouseListener l : pill.getMouseListeners()) {
          l.mousePressed(e);
       }
