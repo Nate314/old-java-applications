@@ -49,6 +49,25 @@ public class ReaderCheck {
       check(!Passage.leads("john 3", 'a', 41) && Passage.leads("john 3", ':', 41) && Passage.leads("jo", 'h', -1), "keypad: letters only in the name");
       check(!Passage.leads("jn", 'q', 41) && !Passage.leads("", ':', -1) && Passage.leads("", '5', 41), "keypad: dark keys");
       check(keys.chars().allMatch(c -> c == '<' || c == '>' || c == ':' || Character.isLetterOrDigit(c)), "keypad: keys Go to takes");
+      // SEND: a verse's link reads back as the same verse in every book, from a page with its own query or as an app.
+      String site = "https://example.org/BibleDownloader/index.html";
+      for (int b = 0; b < Books.IDS.length; b++) {
+         Passage v = new Passage(b, Books.CHAPTERS[b], 3);
+         String sent = v.message("Words.", "web", site + "?embed&full#x");
+         String link = sent.substring(sent.indexOf("https://"));
+         Passage back = Passage.fromLink(link);
+         check(back != null && back.name().equals(v.name()) && link.startsWith(site + "?verse="), "send: link to " + v.name() + " is " + link);
+         check(Passage.fromLink(site + "?embed&full&" + link.substring(link.indexOf("verse="))) != null, "send: in an app's address " + v.name());
+      }
+      check(Passage.fromLink(site + "?verse=1Corinthians.13.4#top").name().equals("1 Corinthians 13:4")
+            && Passage.fromLink(site + "?verse=jn.3.16").name().equals("John 3:16"), "send: a typed link");
+      check(new Passage(Books.find("JHN"), 3, 16).message("For God so loved the world.", "kjv", site).equals(
+            "“For God so loved the world.” John 3:16 (KJV). Read it in an open Bible: " + site + "?verse=John.3.16"), "send: the words copied");
+      for (String bad : new String[]{"?verse=John.3", "?verse=Nobook.3.16", "?verse=John.3.0", "?verse=John.0.1", "?verse=John.22.1",
+            "?verse=John.x.1", "?verse=John.3.16.1", "?verses=John.3.16", "?verse=", "?verse=John.3.16x", ""}) {
+         check(Passage.fromLink(site + bad) == null, "send: damaged link " + bad);
+      }
+      check(Passage.fromLink(null) == null, "send: no address");
       check(BibleApi.url("kjv", Books.find("JHN"), 3).equals("https://bible-api.com/data/kjv/JHN/3"), "chapter address");
 
       // The parser reads the verse and text fields, with escapes, and folds whitespace.

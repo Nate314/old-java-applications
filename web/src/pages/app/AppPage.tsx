@@ -23,6 +23,7 @@ import { SITE, ShareTags } from '../../shared/ShareTags';
  * Values are attribute values; an empty string is an attribute without a value.
  */
 const BODY: Record<string, Record<string, string>> = {
+  BibleDownloader: { 'data-args-page': '' },
   CircleSpawner: { 'data-own-layout': '', 'data-args-page': '' },
   Clock: { 'data-tab-title': '', 'data-args-page': '' },
   DinoGame: { 'data-args-page': '' },
