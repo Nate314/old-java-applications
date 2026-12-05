@@ -84,6 +84,8 @@ public final class StarField extends Component {
    /** T: each frame fades the last one instead of clearing it, so every star draws its path. */
    private boolean trails;
    private BufferedImage trailImage;
+   /** C: near stars are joined by lines, so the sky draws its own constellations (see {@link Constellation}). */
+   private boolean lines;
    private final Orbits orbits = new Orbits(this);
    private final Flock flock = new Flock(this);
    private final SkyWriting skyWriting;
@@ -279,6 +281,16 @@ public final class StarField extends Component {
       return this.trails;
    }
 
+   /** C: the constellation lines on or off, in any mode. */
+   final void toggleLines() {
+      this.lines = !this.lines;
+      this.showBadge(this.lines ? "Constellations on" : "Constellations off");
+   }
+
+   final boolean lines() {
+      return this.lines;
+   }
+
    final Orbits orbits() {
       return this.orbits;
    }
@@ -427,7 +439,7 @@ public final class StarField extends Component {
    /**
     * A key pressed in a stars' window, or the button named by it: 1 to 7 (and the number pad), N, Left and Right
     * change the mode, Up and Down add or take away a star, Space bursts, T, S and H turn trails, music and help on or
-    * off, in Flock K sends a hawk or calls it off, in Orbits G sets the suns dancing or stops them, and in Sky writing Enter starts and keeps a message (while writing, only Enter and Esc are keys here), D
+    * off, C joins near stars with lines, in Flock K sends a hawk or calls it off, in Orbits G sets the suns dancing or stops them, and in Sky writing Enter starts and keeps a message (while writing, only Enter and Esc are keys here), D
     * turns Draw on or off, Z takes the last line drawn away and O turns Show on or off.
     */
    final void key(int key) {
@@ -473,6 +485,8 @@ public final class StarField extends Component {
          this.toggleTrails();
       } else if (key == KeyEvent.VK_S) {
          this.toggleMusic();
+      } else if (key == KeyEvent.VK_C) {
+         this.toggleLines();
       }
       if (this.changed != null) {
          this.changed.run();
@@ -717,9 +731,11 @@ public final class StarField extends Component {
          this.drawStars(trail);
          trail.dispose();
          g2.drawImage(this.trailImage, 0, 0, null);
+         this.drawLines(g2); // over the trails, so the lines do not smear
       } else {
          g2.setColor(sky);
          g2.fillRect(0, 0, width, height);
+         this.drawLines(g2);
          this.drawStars(g2);
       }
       if (this.mode == ORBITS) {
@@ -733,6 +749,12 @@ public final class StarField extends Component {
       }
       this.music.draw(g2, this.clock);
       this.drawHand(g2);
+   }
+
+   private void drawLines(Graphics2D g2) {
+      if (this.lines) {
+         Constellation.draw(g2, this, this.pointerOn && !this.pulling, this.pointerX, this.pointerY);
+      }
    }
 
    /** Draws the stars alone, in the current mode's colors. */
@@ -782,7 +804,7 @@ public final class StarField extends Component {
       int bottom = this.getHeight();
       if (this.docked) {
          g2.setFont(SkyDock.font(this.getWidth()));
-         this.dockChips = SkyDock.layout(g2.getFontMetrics(), this.getWidth(), this.getHeight(), this.mode, this.trails, this.music.on(), writing, this.mode == SKY_WRITING && this.skyWriting.drawing(),
+         this.dockChips = SkyDock.layout(g2.getFontMetrics(), this.getWidth(), this.getHeight(), this.mode, this.trails, this.lines, this.music.on(), writing, this.mode == SKY_WRITING && this.skyWriting.drawing(),
             this.mode == SKY_WRITING && this.skyWriting.hasDrawing(), this.mode == SKY_WRITING && this.skyWriting.showing(), this.mode == FLOCK && this.flock.hawk(), this.mode == ORBITS && this.orbits.dancing(), this.hintVisible(), this.canSend());
          SkyDock.draw(g2, this.dockChips, this.dockAlpha(), this.pointerX, this.pointerY, this.pointerOn);
          bottom = SkyDock.top(this.dockChips, bottom);
