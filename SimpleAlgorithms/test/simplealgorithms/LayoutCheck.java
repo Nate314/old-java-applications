@@ -18,7 +18,7 @@ import java.lang.reflect.Method;
 public class LayoutCheck {
 	private static final int SENTINEL = new Color(255, 0, 255).getRGB();
 	/** Keys each page takes, a few presses each, checked after every press. */
-	static final String[] KEYS = { "svsvbbbnoooodbbbbno dvcssbbcvcdc", "s-------++++++++ssbr", "nnnnnsss", "c++++++cp", "mamaaaaxs", "csssssssssscnnnnn", "?   w++++    ", "h++++++--r" };
+	static final String[] KEYS = { "svsvbbbnoooodbbbbno dvcssbbcvcdc", "s-------++++++++ssbr", "nnnnnsss", "c++++++cpf--c+++f", "mamaaaaxs", "csssssssssscnnnnn", "?   w++++    ", "h++++++--r" };
 
 	public static void main(String[] args) throws Exception {
 		// The lab's timer keeps the JVM alive, so it exits either way.
