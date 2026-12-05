@@ -43,12 +43,25 @@ final class ShortcutShelf extends JButton {
    static final int RIGHT_MS = 700;
    static final int WRONG_MS = 1600;
    static final int DONE_MS = 2600;
+   /**
+    * The last row: scan to press, for someone who can work one switch (a single button that clicks) but not point.
+    * With it on, the key and then each shortcut light in turn, SCAN_MS each, and a click anywhere on the key or the
+    * shelf presses the one lit. The row itself comes last in the turn, so the switch can turn it off.
+    */
+   static final int SCAN_ROW = PRACTICE_ROW + 1;
+   static final String SCAN_NAME = "Scan to press";
+   static final int SCAN_MS = 1500;
+   /** What the scan lights besides the shelf's rows: the big key, or nothing (scan off, or the shelf folded away). */
+   static final int SCAN_KEY = -2;
+   static final int SCAN_NONE = -1;
+   /** A press on the shelf that the scan takes, to press what it has lit. */
+   private static final int SCAN_TAKEN = -3;
    private static final String TIP = "Click a shortcut for Win+that key";
    private static final int PAD = 4;
    private static final int ROW = 26;
    /** The arrows' row is taller: each arrow shows a little screen with the window where that snap puts it. */
    private static final int ARROW_ROW = ROW + 14;
-   static final int HEIGHT = 2 * PAD + (ROWS + 2) * ROW + ARROW_ROW;
+   static final int HEIGHT = 2 * PAD + (ROWS + 3) * ROW + ARROW_ROW;
    private static final Color FACE = new Color(48, 51, 61);
    private static final Color HOVER = new Color(66, 70, 82);
    private static final Color LIT = new Color(96, 182, 255);
@@ -79,6 +92,12 @@ final class ShortcutShelf extends JButton {
    private int saidCap = -1;
    private boolean saidRight;
    private final javax.swing.Timer after = new javax.swing.Timer(RIGHT_MS, e -> this.next());
+   /** Scan to press: on or off, and how far round its turn it is (0 the key, then each shortcut, then its own row). */
+   private boolean scanning;
+   private int scanStep;
+   private final javax.swing.Timer scanTick = new javax.swing.Timer(SCAN_MS, e -> this.scanNext());
+   /** Told when scan to press is turned on or off from its row, so it is kept. */
+   Runnable scanChanged = () -> { };
 
    ShortcutShelf(WindowsKey.Keys keys) {
       this(keys, () -> false, () -> { });
@@ -93,6 +112,9 @@ final class ShortcutShelf extends JButton {
       this.key = key;
       if (key != null) {
          key.heldChanged = this::repaint;
+         key.scanning = () -> this.scanned() != SCAN_NONE;
+         key.scanLit = () -> this.scanned() == SCAN_KEY;
+         key.scanPress = this::scanPress;
       }
       this.dwellOn = dwellOn;
       this.toggleDwell = toggleDwell;
@@ -108,7 +130,9 @@ final class ShortcutShelf extends JButton {
          @Override
          public void mousePressed(MouseEvent e) {
             if (e.getButton() == MouseEvent.BUTTON1) {
-               ShortcutShelf.this.held = ShortcutShelf.this.at(e.getX(), e.getY());
+               int i = ShortcutShelf.this.at(e.getX(), e.getY());
+               // Scanning, a click anywhere presses what is lit; only its own row is still pressed where it is, to turn it off.
+               ShortcutShelf.this.held = ShortcutShelf.this.scanned() != SCAN_NONE && i != SCAN_ROW ? SCAN_TAKEN : i;
                ShortcutShelf.this.dwell.clicked();
                ShortcutShelf.this.repaint();
             }
@@ -119,6 +143,9 @@ final class ShortcutShelf extends JButton {
             if (e.getButton() == MouseEvent.BUTTON1) {
                int i = ShortcutShelf.this.held;
                ShortcutShelf.this.held = -1;
+               if (i == SCAN_TAKEN) {
+                  ShortcutShelf.this.scanPress();
+               }
                // Letting go off the shortcut it pressed calls it off, as with any button.
                if (i >= 0 && i == ShortcutShelf.this.at(e.getX(), e.getY())) {
                   ShortcutShelf.this.press(i);
@@ -201,9 +228,12 @@ final class ShortcutShelf extends JButton {
       return this.key != null && this.key.isDown();
    }
 
-   /** A row pressed: Win+its key (while practicing, an answer instead), hover to press turned on or off, or practice. */
+   /** A row pressed: Win+its key (while practicing, an answer instead), hover to press or scan to press turned on or off, or practice. */
    void press(int i) {
-      if (i == PRACTICE_ROW) {
+      if (i == SCAN_ROW) {
+         this.setScanning(!this.scanning);
+         this.scanChanged.run();
+      } else if (i == PRACTICE_ROW) {
          this.practice(this.quiz == null);
       } else if (this.quiz != null && i < HOVER_ROW) {
          this.answer(i);
@@ -218,6 +248,60 @@ final class ShortcutShelf extends JButton {
 
    Dwell dwell() {
       return this.dwell;
+   }
+
+   /** Turns scan to press on, its turn starting at the key, or off. */
+   void setScanning(boolean on) {
+      this.scanning = on;
+      this.scanStep = 0;
+      if (on) {
+         this.scanTick.restart();
+      } else {
+         this.scanTick.stop();
+      }
+      this.name();
+      this.scanRepaint();
+   }
+
+   boolean scanning() {
+      return this.scanning;
+   }
+
+   /** What the scan has lit: SCAN_KEY, a row, or SCAN_NONE (off, or the shelf folded away, when the key works as ever). */
+   int scanned() {
+      if (!this.scanning || !this.isVisible()) {
+         return SCAN_NONE;
+      }
+      return this.scanStep == 0 ? SCAN_KEY : this.scanStep <= CODES.length ? this.scanStep - 1 : SCAN_ROW;
+   }
+
+   /** The scan's next step: the key, E, D, R, Tab, the four arrows, its own row, and round again. */
+   void scanNext() {
+      this.scanStep = (this.scanStep + 1) % (CODES.length + 2);
+      this.scanRepaint();
+   }
+
+   /** The switch was pressed: what is lit is pressed (the key tapped for Start), and the turn starts again at the key. */
+   void scanPress() {
+      int i = this.scanned();
+      if (i == SCAN_NONE) {
+         return;
+      }
+      this.scanStep = 0;
+      this.scanTick.restart();
+      if (i == SCAN_KEY) {
+         this.key.tap();
+      } else {
+         this.press(i);
+      }
+      this.scanRepaint();
+   }
+
+   private void scanRepaint() {
+      this.repaint();
+      if (this.key != null) {
+         this.key.repaint();
+      }
    }
 
    /** Starts practice, every shortcut asked once in a shuffled order, or stops it. */
@@ -326,7 +410,7 @@ final class ShortcutShelf extends JButton {
    /** The shortcut at (x, y) on the screen, or -1. */
    int at(int x, int y) {
       double s = this.scale();
-      for (int i = 0; i <= PRACTICE_ROW; i++) {
+      for (int i = 0; i <= SCAN_ROW; i++) {
          if (this.rect(i).contains((int) (x / s), (int) (y / s))) {
             return i;
          }
@@ -344,7 +428,8 @@ final class ShortcutShelf extends JButton {
       if (i != this.hover) {
          this.hover = i;
          // The arrows' caps carry no names, so the one pointed at says what it does.
-         this.setToolTipText(i == PRACTICE_ROW ? (this.quiz == null ? PRACTICE_NAME + ": the shelf asks for each shortcut by name, to learn them by heart" : "Stop practice")
+         this.setToolTipText(i == SCAN_ROW ? SCAN_NAME + ": the key and each shortcut light in turn, and a click presses the one lit, for one switch"
+            : i == PRACTICE_ROW ? (this.quiz == null ? PRACTICE_NAME + ": the shelf asks for each shortcut by name, to learn them by heart" : "Stop practice")
             : i == HOVER_ROW ? HOVER_NAME + ": resting the pointer on the key or a shortcut a second presses it"
             // Practicing, a tip would give the answer away.
             : i >= 0 ? "Win+" + CAPS[i] + (this.quiz == null ? ": " + NAMES[i] : "") : TIP);
@@ -353,7 +438,7 @@ final class ShortcutShelf extends JButton {
    }
 
    private void pick(int step) {
-      int rows = this.dock ? HOVER_ROW : PRACTICE_ROW + 1;
+      int rows = this.dock ? HOVER_ROW : SCAN_ROW + 1;
       this.picked = (this.picked + step + rows) % rows;
       this.name();
       this.repaint();
@@ -367,13 +452,14 @@ final class ShortcutShelf extends JButton {
             + (q >= 0 ? ". Which is " + NAMES[q] + "?" : "")
          : this.picked == HOVER_ROW ? HOVER_NAME + ", " + (this.dwellOn.getAsBoolean() ? "on" : "off")
          + ": resting the pointer on the key or a shortcut presses it"
+         : this.picked == SCAN_ROW ? SCAN_NAME + ", " + (this.scanning ? "on" : "off")
+         + ": the key and each shortcut light in turn, and a click presses the one lit"
          : "Win+" + CAPS[this.picked] + ", " + NAMES[this.picked];
       this.getAccessibleContext().setAccessibleName("Windows key shortcuts: " + row + ". Arrow keys for another, Space to press it");
    }
 
-   /** The hover to press row: a switch, lit when on, and its name. */
-   private void paintHoverRow(Graphics2D g, Rectangle r, boolean lit, Font nameFont) {
-      boolean on = this.dwellOn.getAsBoolean();
+   /** The hover to press or scan to press row: a switch, lit when on, and its name. */
+   private void paintSwitchRow(Graphics2D g, Rectangle r, boolean lit, Font nameFont, boolean on, String name) {
       int sw = 20;
       int sh = r.height - 10;
       int sx = r.x + 3;
@@ -384,7 +470,7 @@ final class ShortcutShelf extends JButton {
       g.fillOval(on ? sx + sw - sh + 2 : sx + 2, sy + 2, sh - 4, sh - 4);
       g.setFont(nameFont);
       g.setColor(lit ? Color.WHITE : TEXT);
-      g.drawString(HOVER_NAME, sx + sw + 5, r.y + (r.height + g.getFontMetrics().getAscent()) / 2 - 2);
+      g.drawString(name, sx + sw + 5, r.y + (r.height + g.getFontMetrics().getAscent()) / 2 - 2);
    }
 
    /**
@@ -432,7 +518,8 @@ final class ShortcutShelf extends JButton {
       boolean focus = this.isFocusOwner();
       boolean held = this.keyHeld();
       boolean quiz = this.quiz != null;
-      for (int i = 0; i <= PRACTICE_ROW; i++) {
+      int scanned = this.scanned();
+      for (int i = 0; i <= SCAN_ROW; i++) {
          Rectangle r = this.rect(i);
          // Practicing, the shortcut a wrong answer asked for lights up, so the answer is seen as well as read.
          boolean lit = i == this.held || i == this.saidCap && this.said != null;
@@ -461,9 +548,15 @@ final class ShortcutShelf extends JButton {
             g.setStroke(new BasicStroke(1f));
             g.drawRoundRect(r.x, r.y, r.width - 1, r.height - 1, 8, 8);
          }
+         if (i == scanned) {
+            // Scan to press: a thick ring round what a click would press now.
+            g.setColor(Color.WHITE);
+            g.setStroke(new BasicStroke(2.5f));
+            g.drawRoundRect(r.x + 1, r.y + 1, r.width - 3, r.height - 3, 8, 8);
+         }
          g.setFont(capFont);
-         if (i == HOVER_ROW) {
-            this.paintHoverRow(g, r, lit, nameFont);
+         if (i == HOVER_ROW || i == SCAN_ROW) {
+            this.paintSwitchRow(g, r, lit, nameFont, i == HOVER_ROW ? this.dwellOn.getAsBoolean() : this.scanning, i == HOVER_ROW ? HOVER_NAME : SCAN_NAME);
             continue;
          }
          if (i == PRACTICE_ROW) {
