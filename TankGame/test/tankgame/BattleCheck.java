@@ -63,6 +63,7 @@ public final class BattleCheck
         pauseHoldsTheMatch();
         losersPick();
         uprightField();
+        barrageClosesIn();
         System.out.println("BattleCheck: all checks passed");
     }
 
@@ -1050,6 +1051,67 @@ public final class BattleCheck
                             + ticks / 60 + " s");
         }
         assert redWins > 0 && redWins < 6 : "one side won every upright match: " + redWins;
+    }
+
+    /**
+     * The barrage: nothing for 30 s of a round, then it closes in from the edges to a square round the middle; a tank
+     * left in it loses its shield, then a health square each second until destroyed, with no replay (there was no
+     * winning shot), while a tank in the middle is untouched; and the computer drives out of it.
+     */
+    private static void barrageClosesIn()
+    {
+        Tank red = new Tank("Red", Color.RED, new Script(), 100, 250, 90);
+        Tank green = new Tank("Green", Color.GREEN, new Script(), W / 2, 250, 270);
+        Battle battle = new Battle(red, green, new ComputerControls(new Random(1)), null);
+        battle.setLayouts(Arena.OPEN);
+        battle.startMatch(false);
+        while (battle.phase() != Battle.Phase.FIGHT) battle.tick(W, H);
+        red.give(Supply.Power.SHIELD);
+        while (battle.phaseTicks() < Battle.BARRAGE_TICKS) battle.tick(W, H);
+        assert battle.arena().safe() == null : "the barrage came early";
+        battle.tick(W, H);
+        assert battle.arena().safe() != null && battle.arena().safe()[0] < 1 : "the barrage did not start at the edge";
+        int entered = -1;
+        int shieldGone = -1;
+        List<Integer> hits = new ArrayList<>();
+        int health = red.health();
+        for (int t = 0; red.isAlive() && t < 1200; t++)
+        {
+            battle.tick(W, H);
+            if (entered < 0 && battle.arena().inFire(red.x(), red.y(), Tank.SIZE / 2.0)) entered = t;
+            if (shieldGone < 0 && !red.shielded()) shieldGone = t;
+            if (red.health() < health) hits.add(t);
+            health = red.health();
+        }
+        assert !red.isAlive() && green.health() == Tank.MAX_HEALTH : "the barrage did not destroy red alone";
+        assert shieldGone == entered + Battle.BARRAGE_HIT_TICKS - 1 : "the shield did not stop the first hit: " + entered + " " + shieldGone;
+        assert hits.size() == 3 && hits.get(0) == shieldGone + Battle.BARRAGE_HIT_TICKS
+                        && hits.get(2) - hits.get(0) == 2 * Battle.BARRAGE_HIT_TICKS : "hits at " + hits;
+        double[] safe = battle.arena().safe();
+        assert Math.abs(safe[0] - (W / 2.0 - Tank.SIZE / 2.0 - Battle.BARRAGE_ROOM)) < 1e-9
+                        && Math.abs(safe[3] - (H / 2.0 + Tank.SIZE / 2.0 + Battle.BARRAGE_ROOM)) < 1e-9 : "the barrage closed too far";
+        assert battle.phase() == Battle.Phase.ROUND_OVER && battle.winner() == green && battle.greenWins() == 1;
+        for (int t = 0; battle.phase() == Battle.Phase.ROUND_OVER; t++)
+        {
+            assert battle.replayNow() == null && t <= Battle.ROUND_OVER_TICKS : "a barrage win has no shot to replay";
+            battle.tick(W, H);
+        }
+        battle.tick(W, H);
+        assert battle.arena().safe() == null : "the next round started under the barrage";
+
+        Arena arena = Arena.build(Arena.OPEN.get(0), W, H);
+        arena.barrage(120, 120, W - 120, H - 120);
+        Tank self = new Tank("Computer", Color.GREEN, new Script(), 60, 120, 0);
+        Tank enemy = new Tank("Red", Color.RED, new Script(), W / 2, H / 2 + 40, 0);
+        ComputerControls computer = new ComputerControls(new Random(7));
+        self.setControls(computer);
+        List<Shell> shells = new ArrayList<>();
+        for (int t = 0; t < 180; t++)
+        {
+            computer.plan(self, enemy, shells, W, H, arena, null);
+            self.update(W, H, shells, enemy, arena);
+        }
+        assert !arena.inFire(self.x(), self.y(), Tank.SIZE / 2.0) : "the computer stayed in the barrage at " + self.x() + ", " + self.y();
     }
 
     private static void press(GamePanel panel, int x, int y)

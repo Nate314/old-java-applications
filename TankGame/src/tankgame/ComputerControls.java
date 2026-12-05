@@ -36,6 +36,8 @@ public class ComputerControls implements Controls
     private static final int     CRATE_PATIENCE = 360;
     /** It fights instead of fetching a crate when the enemy is this close. */
     private static final double  CRATE_FIGHT    = Tank.SIZE * 2.6;
+    /** How far from the barrage (see {@link Battle#BARRAGE_TICKS}) it keeps its center: a little more than it burns at. */
+    private static final double  FIRE_BERTH     = Tank.SIZE / 2.0 + 15;
     private final Random         random;
     /** The crate it last went for, and for how many ticks. */
     private Supply               chased;
@@ -109,6 +111,16 @@ public class ComputerControls implements Controls
             back = right = true;
             return;
         }
+        if (arena.inFire(self.x(), self.y(), FIRE_BERTH))
+        {
+            // The barrage is on it, or about to be: drive for the middle of the field before anything else.
+            steer(self, width / 2.0, height / 2.0, 0);
+            forward = Math.abs(turnTo(self, width / 2.0, height / 2.0, 0)) < 50;
+            back = false;
+            spot = null;
+            dodgeShells(self, shells, width, height);
+            return;
+        }
         if (supply != chased)
         {
             chased = supply;
@@ -152,7 +164,10 @@ public class ComputerControls implements Controls
 
         double distance = self.distanceTo(enemy);
         forward = distance > FAR && Math.abs(turn) < 60;
-        back = distance < NEAR;
+        double heading = Math.toRadians(self.rotation());
+        // It does not back into the barrage to keep its distance.
+        back = distance < NEAR && !arena.inFire(self.x() - Math.sin(heading) * Tank.SPEED * 4,
+                        self.y() + Math.cos(heading) * Tank.SPEED * 4, FIRE_BERTH);
         dodgeShells(self, shells, width, height);
     }
 
@@ -214,7 +229,8 @@ public class ComputerControls implements Controls
             for (int y = Tank.SIZE; y <= height - Tank.SIZE; y += SPOT_STEP)
             {
                 double range = Math.hypot(x - enemy.x(), y - enemy.y());
-                if (range < NEAR || range > FAR + 60 || arena.blocks(x, y, Tank.SIZE + 2)) continue;
+                if (range < NEAR || range > FAR + 60 || arena.blocks(x, y, Tank.SIZE + 2) || arena.inFire(x, y, FIRE_BERTH))
+                    continue;
                 // A wide berth, so the shot is still clear from wherever near the spot the tank stops.
                 if (arena.firstHit(x, y, enemy.x(), enemy.y(), Shell.RADIUS + SPOT_STEP) != null) continue;
                 double cost = Math.hypot(x - self.x(), y - self.y());

@@ -181,6 +181,27 @@ public class Arena
         return wall.dents.size() >= STRENGTH && walls.remove(wall);
     }
 
+    /** The part of the field the barrage has not reached (left, top, right, bottom), or null before it starts. */
+    private double[]                 safe;
+
+    /** The barrage closes in to the given safe part of the field (see {@link Battle#BARRAGE_TICKS}). */
+    void barrage(double left, double top, double right, double bottom)
+    {
+        safe = new double[] { left, top, right, bottom };
+    }
+
+    /** The part of the field the barrage has not reached, or null while there is none. */
+    public double[] safe()
+    {
+        return safe == null ? null : safe.clone();
+    }
+
+    /** Whether something reaching {@code margin} round this point lies in the barrage. */
+    public boolean inFire(double x, double y, double margin)
+    {
+        return safe != null && (x - margin < safe[0] || y - margin < safe[1] || x + margin > safe[2] || y + margin > safe[3]);
+    }
+
     /** Places the layout's walls on a field of this size, leaving out any that would overlap a tank. */
     public static Arena build(Layout layout, int width, int height, Tank... tanks)
     {
