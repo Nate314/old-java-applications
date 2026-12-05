@@ -6,6 +6,8 @@ import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -15,6 +17,7 @@ import java.util.TreeSet;
  * The Songwriter's song written out as a lead sheet: a treble staff with the key signature and 4/4, the chord
  * names over the bars, and the melody as notes and rests (or a slash a beat when there is no melody yet), four bars
  * a line (two while a song of up to four bars has a melody, to give its notes room), ending in a repeat sign because the song loops.
+ * Over the music, as in a songbook, a guitar chord chart: each chord of the song once, as a box of its easiest shape.
  */
 final class LeadSheet {
 	/** Written lengths in eighths, longest first: whole, dotted half, half, dotted quarter, quarter, eighth. */
@@ -30,6 +33,10 @@ final class LeadSheet {
 	private static final int[] SHARP_STEPS = { 38, 35, 39, 36, 33, 37, 34 }, FLAT_STEPS = { 34, 37, 33, 36, 32, 35, 31 };
 	private static final Color PAPER = new Color(250, 247, 238), INK = new Color(32, 32, 40);
 	private static final Color NOW = new Color(255, 226, 150), NOW_INK = new Color(196, 120, 0);
+	/** The guitar chord chart's height over the music: the name, the open and unplayed strings' marks, four frets; less on a short sheet. */
+	private static final int CHART_HEIGHT = 68, SHORT_CHART_HEIGHT = 50;
+	/** Guitar shapes by the chord's notes and bass ({@link Guitar#shape} searches, and the sheet repaints every eighth). */
+	private static final Map<Integer, int[]> SHAPES = new HashMap<>();
 
 	/** One written note, chord or rest: its start in eighths from the song's start, its written length, its pitches (none for a rest), and whether it is tied to the next mark. */
 	static final class Mark {
@@ -182,7 +189,10 @@ final class LeadSheet {
 		g.fillRoundRect(box.x, box.y, box.width, box.height, 10, 10);
 		g.setColor(INK);
 		g.setFont(new Font("Serif", Font.BOLD, 22));
-		g.drawString(title, box.x + (box.width - g.getFontMetrics().stringWidth(title)) / 2, box.y + 30);
+		Map<Integer, Rectangle> chart = chart(box, song);
+		if (chart.isEmpty() || chart.values().iterator().next().height == CHART_HEIGHT) {
+			g.drawString(title, box.x + (box.width - g.getFontMetrics().stringWidth(title)) / 2, box.y + 30);
+		}
 		g.setFont(new Font("Serif", Font.ITALIC, 14));
 		String key = song.keyName();
 		g.drawString(key, box.x + box.width - 18 - g.getFontMetrics().stringWidth(key), box.y + 30);
@@ -199,21 +209,25 @@ final class LeadSheet {
 		}
 		int bars = song.size();
 		List<Mark> marks = song.melody().isEmpty() ? new ArrayList<>() : marks(song.melody(), bars);
-		int perLine = box.width < Look.NARROW || !marks.isEmpty() && bars <= 4 ? 2 : 4;
+		int perLine = perLine(box, song);
 		int lines = (bars + perLine - 1) / perLine;
 		int gap = 8;
 		int p = Math.floorMod(song.position(), 12);
 		boolean sharps = p <= 6;
 		int signs = sharps ? p : 12 - p;
 		int firstBar = 34 + signs * 9 + 26;
+		paintChart(g, chart, song, playing < 0 ? -1 : song.degree(playing));
+		Rectangle band = chart.values().iterator().next();
+		int below = band.y + band.height + 6 - box.y - 46; // how far the chart pushes the music down
+		int room = box.height - 96 - below;
 		// The music is drawn for an 8 px staff gap, then scaled to fill the sheet: at most 1.3 times, and only as
 		// much as leaves a melody's eighth notes 16 px apart.
-		double fit = Math.min((box.height - 96) / (double) (lines * LINE_HEIGHT),
+		double fit = Math.min(room / (double) (lines * LINE_HEIGHT),
 				(box.width - 36) / (double) (firstBar + perLine * (marks.isEmpty() ? 100 : 20 + 16 * Progression.EIGHTHS)));
 		double scale = Math.max(0.6, Math.min(1.3, fit));
 		Graphics2D sheet = g;
 		g = (Graphics2D) sheet.create();
-		g.translate(box.x + 18, box.y + 46 + Math.max(0, (int) (box.height - 96 - lines * LINE_HEIGHT * scale) / 2));
+		g.translate(box.x + 18, box.y + 46 + below + Math.max(0, (int) (room - lines * LINE_HEIGHT * scale) / 2));
 		g.scale(scale, scale);
 		int left = 0, right = (int) ((box.width - 36) / scale);
 		int barWidth = (right - firstBar) / perLine;
@@ -345,6 +359,107 @@ final class LeadSheet {
 			}
 		}
 		g.dispose();
+	}
+
+	/** The guitar chart's boxes, by degree: each chord of the song once, in the order they first come, centered under the title. */
+	static Map<Integer, Rectangle> chart(Rectangle box, Progression song) {
+		List<Integer> degrees = new ArrayList<>();
+		for (int i = 0; i < song.size(); i++) {
+			if (!degrees.contains(song.degree(i))) {
+				degrees.add(song.degree(i));
+			}
+		}
+		Map<Integer, Rectangle> chart = new LinkedHashMap<>();
+		int width = degrees.isEmpty() ? 0 : Math.min(66, (box.width - 36) / degrees.size());
+		int x = box.x + (box.width - width * degrees.size()) / 2;
+		int perLine = perLine(box, song), lines = (song.size() + perLine - 1) / perLine;
+		// On a sheet too short for the title, the chart and the music at three quarters size (a phone on its side),
+		// a smaller chart takes the title's place, when it leaves the tempo and the key their corners.
+		boolean low = box.height - 96 - CHART_HEIGHT < lines * LINE_HEIGHT * 0.75 && box.width - width * degrees.size() >= 240;
+		for (int degree : degrees) {
+			chart.put(degree, low ? new Rectangle(x, box.y + 4, width, SHORT_CHART_HEIGHT) : new Rectangle(x, box.y + 40, width, CHART_HEIGHT));
+			x += width;
+		}
+		return chart;
+	}
+
+	/** Bars a line: four, or two on a narrow sheet and while a song of up to four bars has a melody. */
+	private static int perLine(Rectangle box, Progression song) {
+		return box.width < Look.NARROW || !song.melody().isEmpty() && song.size() <= 4 ? 2 : 4;
+	}
+
+	/** The easiest guitar shape for the song's chord on {@code degree} (see {@link Guitar#shape}), low E first, or null. */
+	static int[] shape(Progression song, int degree) {
+		List<Integer> notes = new ArrayList<>();
+		for (int note : song.triad(degree)) {
+			notes.add(note);
+		}
+		return SHAPES.computeIfAbsent(ChordNamer.maskOf(notes) * 12 + notes.get(0) % 12, key -> Guitar.shape(notes));
+	}
+
+	/**
+	 * The chart: each chord's name over a box of its shape, the strings upright and low E at the left, as guitar chord
+	 * boxes are drawn: a dot a finger, a bar for a barre, o and x over open and unplayed strings, and the nut, or the
+	 * first fret's number when the shape sits higher. The chord playing is gold.
+	 */
+	private static void paintChart(Graphics2D g, Map<Integer, Rectangle> chart, Progression song, int playingDegree) {
+		for (Map.Entry<Integer, Rectangle> entry : chart.entrySet()) {
+			Rectangle r = entry.getValue();
+			int[] frets = shape(song, entry.getKey());
+			boolean now = entry.getKey() == playingDegree;
+			if (now) {
+				g.setColor(NOW);
+				g.fillRoundRect(r.x + 2, r.y, r.width - 4, r.height, 8, 8);
+			}
+			Color ink = now ? NOW_INK : INK;
+			g.setColor(ink);
+			String name = song.chordName(entry.getKey());
+			boolean small = r.height < CHART_HEIGHT;
+			g.setFont(Look.fitFont(g, name, Font.BOLD, small ? 11 : 13, r.width - 6));
+			g.drawString(name, r.x + (r.width - g.getFontMetrics().stringWidth(name)) / 2, r.y + (small ? 10 : 14));
+			int left = r.x + 12, width = r.width - 24, top = r.y + (small ? 25 : 30), fret = small ? 6 : 9, dot = small ? 5 : 7;
+			int high = 0, low = Integer.MAX_VALUE;
+			for (int f : frets == null ? new int[0] : frets) {
+				high = Math.max(high, f);
+				low = f > 0 ? Math.min(low, f) : low;
+			}
+			int first = high <= 4 ? 1 : low;
+			g.setStroke(new BasicStroke(1f));
+			for (int s = 0; s < 6; s++) {
+				int x = left + s * width / 5;
+				g.drawLine(x, top, x, top + 4 * fret);
+			}
+			for (int f = 0; f <= 4; f++) {
+				g.drawLine(left, top + f * fret, left + width, top + f * fret);
+			}
+			if (first == 1) {
+				g.fillRect(left, top - 2, width + 1, 3);
+			} else {
+				g.setFont(new Font("SansSerif", Font.PLAIN, 9));
+				g.drawString(first + "fr", left + width + 3, top + fret - 1);
+			}
+			if (frets == null) {
+				continue;
+			}
+			int barre = Guitar.barre(frets), from = 0;
+			while (barre > 0 && frets[from] != barre) {
+				from++;
+			}
+			for (int s = 0; s < 6; s++) {
+				int x = left + s * width / 5;
+				if (frets[s] < 0) {
+					g.drawLine(x - 2, top - 9, x + 2, top - 5);
+					g.drawLine(x - 2, top - 5, x + 2, top - 9);
+				} else if (frets[s] == 0) {
+					g.drawOval(x - 2, top - 9, 4, 4);
+				} else if (frets[s] != barre) {
+					g.fillOval(x - dot / 2, top + (frets[s] - first) * fret + (fret - dot) / 2, dot, dot);
+				} else if (s == from) {
+					// A barre runs from its first string up to the top string (see Guitar.barre).
+					g.fillRoundRect(x - dot / 2, top + (barre - first) * fret + (fret - dot) / 2, left + width - x + dot, dot, dot, dot);
+				}
+			}
+		}
 	}
 
 	private static int stepY(int top, int gap, int step) {

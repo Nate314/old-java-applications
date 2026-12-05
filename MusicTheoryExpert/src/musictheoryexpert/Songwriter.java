@@ -580,7 +580,24 @@ public final class Songwriter extends JPanel {
 				}
 			}
 			repaint();
+		} else if (sheet) {
+			for (Map.Entry<Integer, Rectangle> entry : LeadSheet.chart(sheetArea, song).entrySet()) {
+				if (entry.getValue().equals(target)) {
+					hearOnGuitar(entry.getKey());
+				}
+			}
 		}
+	}
+
+	/** A click on the sheet's guitar chart: says how the chord is fingered and, while the loop is still, plays that shape. */
+	private void hearOnGuitar(int degree) {
+		int[] frets = LeadSheet.shape(song, degree);
+		heardDegree = degree;
+		notice = frets == null ? "" : song.chordName(degree) + " on guitar: " + Guitar.text(frets) + ", low E string first.";
+		if (frets != null && !player.isPlaying()) {
+			player.preview(Guitar.notes(frets).stream().mapToInt(Integer::intValue).toArray(), song.bassOf(degree));
+		}
+		repaint();
 	}
 
 	private static boolean same(Object a, Object b) {
@@ -767,21 +784,26 @@ public final class Songwriter extends JPanel {
 
 	private Object targetAt(int x, int y) {
 		layOut();
+		if (sheet) {
+			// Over the sheet only its buttons, its guitar chords and the header's buttons answer (not the hidden circle).
+			for (Rectangle box : visiting ? new Rectangle[] { sheetButton, midiButton, sendButton, keepButton, mineButton } : new Rectangle[] { sheetButton, midiButton, sendButton }) {
+				if (box.contains(x, y)) {
+					return box;
+				}
+			}
+			for (Rectangle box : LeadSheet.chart(sheetArea, song).values()) {
+				if (box.contains(x, y)) {
+					return box;
+				}
+			}
+			return null;
+		}
 		double dx = x - circleX, dy = y - circleY;
 		double distance = Math.sqrt(dx * dx + dy * dy);
 		if (distance <= radius && distance >= radius * 0.36) {
 			double degrees = Math.toDegrees(Math.atan2(dy, dx)) + 90 + 15;
 			int position = Math.floorMod((int) Math.floor(degrees / 30), 12);
 			return distance >= radius * 0.66 ? 100 + position : 200 + position;
-		}
-		if (sheet) {
-			// Over the sheet only its button and the header's buttons answer.
-			for (Rectangle box : visiting ? new Rectangle[] { sheetButton, midiButton, sendButton, keepButton, mineButton } : new Rectangle[] { sheetButton, midiButton, sendButton }) {
-				if (box.contains(x, y)) {
-					return box;
-				}
-			}
-			return null;
 		}
 		List<Rectangle> all = new ArrayList<>(chordButtons);
 		all.addAll(slots.subList(0, Math.min(slots.size(), song.size() + (selected >= 0 ? 1 : 0))));
@@ -1292,7 +1314,7 @@ public final class Songwriter extends JPanel {
 			line = notice;
 			color = GOLD;
 		} else if (sheet && !melodyMode && !player.isPlaying()) {
-			line = "Your song as sheet music: Space plays it, 1 to 7 add chords, R and the keys write a melody, I goes back.";
+			line = "Your song as sheet music: click a guitar chord to hear it, Space plays, 1 to 7 add chords, R writes a melody, I goes back.";
 		} else if (melodyMode && !player.isPlaying()) {
 			line = "Melody: type A W S E D F T G Y H U J K (C" + (typedBase / 12 - 1)
 					+ " up), Z / X: octave, or click the keys. Grey keys are not in " + song.keyName() + ".";
