@@ -19,6 +19,9 @@ public final class CatchGame {
    public static final double HOLE_PENALTY = 3.0;
    public static final double COMBO_GAP = 1.5;
    public static final double COMBO_BONUS = 0.5;
+   /** A lasso closes when it ends this near where it began, round at least this much sky (a 50 px square). */
+   public static final double LASSO_CLOSE = 60.0;
+   public static final double LASSO_AREA = 2500.0;
    /** A new gold star appears at least this far from every black hole. */
    private static final double SPAWN_CLEARANCE = 70.0;
 
@@ -200,30 +203,88 @@ public final class CatchGame {
          }
       }
       if (gold != null) {
-         this.combo = this.sinceCatch <= COMBO_GAP ? this.combo + 1 : 1;
-         this.sinceCatch = 0.0;
-         this.caught++;
-         if (this.combo >= 3) {
-            this.secondsLeft += COMBO_BONUS;
-         }
-         this.bodies.set(this.bodies.indexOf(gold), this.newGold());
-         if (this.caught >= this.night.goal()) {
-            this.state = State.CAUGHT;
-         }
+         this.catchGold(gold);
          return Hit.GOLD;
       }
       for (Body body : this.bodies) {
          if (body.kind == Kind.HOLE && Math.hypot(body.x - x, body.y - y) <= HOLE_RADIUS) {
-            this.combo = 0;
-            this.secondsLeft = Math.max(0.0, this.secondsLeft - HOLE_PENALTY);
-            if (this.secondsLeft <= 0.0) {
-               this.state = State.LOST;
-            }
+            this.fallIn();
             return Hit.HOLE;
          }
       }
       this.combo = 0;
       return Hit.MISS;
+   }
+
+   private void catchGold(Body gold) {
+      this.combo = this.sinceCatch <= COMBO_GAP ? this.combo + 1 : 1;
+      this.sinceCatch = 0.0;
+      this.caught++;
+      if (this.combo >= 3) {
+         this.secondsLeft += COMBO_BONUS;
+      }
+      this.bodies.set(this.bodies.indexOf(gold), this.newGold());
+      if (this.caught >= this.night.goal()) {
+         this.state = State.CAUGHT;
+      }
+   }
+
+   private void fallIn() {
+      this.combo = 0;
+      this.secondsLeft = Math.max(0.0, this.secondsLeft - HOLE_PENALTY);
+      if (this.secondsLeft <= 0.0) {
+         this.state = State.LOST;
+      }
+   }
+
+   /** Whether a stroke of {@code n} points ends near where it began, round enough sky to be a lasso. */
+   public static boolean closed(double[] xs, double[] ys, int n) {
+      if (n < 3 || Math.hypot(xs[n - 1] - xs[0], ys[n - 1] - ys[0]) > LASSO_CLOSE) {
+         return false;
+      }
+      double area = 0;
+      for (int i = 0, j = n - 1; i < n; j = i++) {
+         area += xs[j] * ys[i] - xs[i] * ys[j];
+      }
+      return Math.abs(area) / 2.0 >= LASSO_AREA;
+   }
+
+   /** Even-odd: whether a point lies inside the loop the stroke makes when its ends are joined. */
+   static boolean inside(double[] xs, double[] ys, int n, double x, double y) {
+      boolean in = false;
+      for (int i = 0, j = n - 1; i < n; j = i++) {
+         if ((ys[i] > y) != (ys[j] > y) && x < (xs[j] - xs[i]) * (y - ys[i]) / (ys[j] - ys[i]) + xs[i]) {
+            in = !in;
+         }
+      }
+      return in;
+   }
+
+   /**
+    * A lasso drawn round the field. A closed one catches every gold star inside it, each one a catch in a row (so
+    * three make a combo), up to the night's goal; but a black hole inside spoils it, catches nothing and costs
+    * {@link #HOLE_PENALTY} seconds. Returns the gold stars caught (where they were), or the black hole, or nothing
+    * for a stroke that is not closed or holds nothing.
+    */
+   public List<Body> lasso(double[] xs, double[] ys, int n) {
+      List<Body> inside = new ArrayList<>();
+      if (this.state != State.PLAYING || !closed(xs, ys, n)) {
+         return inside;
+      }
+      for (Body body : this.bodies) {
+         if (body.kind == Kind.HOLE && inside(xs, ys, n, body.x, body.y)) {
+            this.fallIn();
+            inside.add(body);
+            return inside;
+         }
+      }
+      for (Body body : new ArrayList<>(this.bodies)) {
+         if (body.kind == Kind.GOLD && this.state == State.PLAYING && inside(xs, ys, n, body.x, body.y)) {
+            this.catchGold(body);
+            inside.add(body);
+         }
+      }
+      return inside;
    }
 
    public Night night() {
