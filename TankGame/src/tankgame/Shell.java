@@ -55,6 +55,14 @@ public class Shell
         lastY = y;
     }
 
+    /** A still copy of the shell where it is now, for the replay. */
+    Shell copy()
+    {
+        Shell copy = new Shell(owner, x, y, dx, dy);
+        copy.maxBounces = maxBounces;
+        return copy;
+    }
+
     /** Lets the shell bounce {@code bounces} times instead of once (Ricochet). */
     void setMaxBounces(int bounces)
     {

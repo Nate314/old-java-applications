@@ -71,7 +71,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
    private final String helpNet;
    private final JButton viewButton = new JButton();
    private final JButton teachButton = new JButton("Teach me");
-   private final CoachPanel coachPanel = new CoachPanel();
+   private final CoachPanel coachPanel = new CoachPanel(this::practice);
    private final JButton patternButton = new JButton("Patterns");
    private final PatternPanel patternPanel = new PatternPanel(this::patternClick);
    private final JButton paintButton = new JButton("My cube");
@@ -118,6 +118,9 @@ public final class CubeFrame extends JFrame implements ActionListener {
    private int coachTurn = 0;
    /** The step the 3D cube was last turned to show (its yellow side up, its front toward the player), or null. */
    private Coach.Step coachShown = null;
+   /** Practice: the step being practiced alone (-1 for none), and whether it has been made (its card shown once). */
+   private int practiceStage = -1;
+   private boolean practiceDone = false;
    /** The layer turn of the player's last move, to see whether it was the one the coach asked for; -1 for none. */
    private int lastTurn = -1;
    private CubeView3D view = null;
@@ -763,6 +766,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
       this.clearHint();
       this.clock.stop();
       this.complete = true;
+      this.practiceDone = true;
       this.message(layers == null ? "Watch the way back..." : "Watch it solved layer<br>by layer (Teach me<br>shows how).");
       int[] next = {0};
       int interval = Math.max(15, Math.min(300, 6000 / (layers == null ? this.history.depth() : layers.size())));
@@ -911,6 +915,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
       this.usedHint = false;
       this.complete = false;
       this.painted = false;
+      this.practiceStage = -1;
       this.startMillis = 0L;
       this.solvedMillis = 0L;
       this.selectedCubie = 0;
@@ -942,7 +947,11 @@ public final class CubeFrame extends JFrame implements ActionListener {
       long seconds = this.startMillis == 0L ? 0L : (end - this.startMillis) / 1000L;
       String time = seconds / 60 + ":" + (seconds % 60 < 10 ? "0" : "") + seconds % 60;
       this.movesLabel.setText("Moves: " + moves + "    Time: " + time);
-      if (this.painted) {
+      if (this.practiceStage >= 0) {
+         this.levelLabel.setText("Practice");
+         this.goalLabel.setText("Step " + (this.practiceStage + 1) + ": " + Coach.STAGES[this.practiceStage]);
+         this.bestLabel.setText(this.say("Retry (R) for level " + this.level));
+      } else if (this.painted) {
          this.levelLabel.setText("Your cube");
          this.goalLabel.setText("Painted: Teach me solves it");
          this.bestLabel.setText(this.say("Retry (R) for level " + this.level));
@@ -976,7 +985,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
       } else if (playerSolved) {
          this.setTitle("Rubik's Cube: solved in " + moves + (moves == 1 ? " move!" : " moves!"));
       } else {
-         this.setTitle("Rubik's Cube: " + (this.painting ? "painting your cube" : this.painted ? "your cube" : this.onCube != null ? this.onCube.name : this.freePlay ? "free play" : "level " + this.level) + ", " + moves + (moves == 1 ? " move" : " moves"));
+         this.setTitle("Rubik's Cube: " + (this.painting ? "painting your cube" : this.practiceStage >= 0 ? "practicing step " + (this.practiceStage + 1) : this.painted ? "your cube" : this.onCube != null ? this.onCube.name : this.freePlay ? "free play" : "level " + this.level) + ", " + moves + (moves == 1 ? " move" : " moves"));
       }
    }
 
@@ -1024,6 +1033,29 @@ public final class CubeFrame extends JFrame implements ActionListener {
          this.clearHint();
       }
       this.panel.repaint();
+   }
+
+   /**
+    * A click on a step of the Teach me card (or 1 to 7 while it is up): a new scramble with the steps before that one
+    * already made, so that step can be practiced alone, again and again.
+    */
+   private void practice(int stage) {
+      if (!this.coaching || stage < 0 || stage >= Coach.STAGES.length) {
+         return;
+      }
+      this.stopAll();
+      this.endPatternRun();
+      this.freePlay = true;
+      this.resetRun();
+      this.setColors(Coach.practice(stage, this.random));
+      this.history.restart();
+      // No recorded way back, as for a painted cube: Hint and Solve take the coach's way.
+      this.painted = true;
+      this.practiceStage = stage;
+      this.practiceDone = false;
+      this.message("Practice step " + (stage + 1) + ":<br>" + Coach.STAGES[stage] + ".");
+      this.coachAgain();
+      this.updateStatus();
    }
 
    /** The cube changed in a way the coach did not ask for: work the steps out again and show them. */
@@ -1080,13 +1112,27 @@ public final class CubeFrame extends JFrame implements ActionListener {
          this.coachPanel.show(-1, "Teach me", "I cannot work this cube out. Mix it or Retry (R).", "");
          return;
       }
+      if (this.practiceStage >= 0 && !this.practiceDone
+            && (this.coachSteps.isEmpty() || this.coachSteps.get(this.coachStep).stage > this.practiceStage)) {
+         this.practiceDone = true;
+         this.clearHint();
+         int stage = this.practiceStage;
+         String again = this.phone ? "Tap " + (stage + 1) + " above" : "Press " + (stage + 1) + " (or click it above)";
+         this.coachPanel.show(stage + 1, "Step " + (stage + 1) + " done!", Coach.STAGES[stage] + " in "
+               + count(this.userMoves.size()) + ". " + again + " for a new cube at this step, to make it again"
+               + (stage < 6 ? ", or " + (stage + 2) + " to practice the next one." : "."), this.coachSteps.isEmpty()
+               ? "That was the last step: the cube is solved." : "Hint (H) or any turn carries on teaching from here.");
+         this.updateStatus();
+         return;
+      }
       if (this.coachSteps.isEmpty()) {
          this.clearHint();
          int moves = this.userMoves.size();
          this.coachPanel.show(7, "Solved!", moves > 0 && this.solvedMillis != 0L
                ? "Solved in " + moves + (moves == 1 ? " move" : " moves") + ". That is the whole method: a white cross,"
                      + " the white corners, the middle layer, then the yellow layer in four steps."
-               : "A solved cube. Mix it (or Retry) and I will take you through solving it, one layer at a time.",
+               : "A solved cube. Mix it (or Retry) and I will take you through solving it, one layer at a time, or pick a"
+                     + " step above to practice it alone.",
                this.freePlay ? "Mix for another go." : "Retry (R) or Next (N) for another go.");
          return;
       }
@@ -1124,7 +1170,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
       this.pointAt(move);
       this.coachPanel.show(-1, "Turn the mix back", "This cube is only " + back + (back == 1 ? " turn" : " turns")
             + " from solved, so the quickest way is to undo the mix, one turn at a time. To learn the whole method,"
-            + " Mix it (any number of moves) with Teach me on.", this.how(move));
+            + " Mix it (any number of moves) with Teach me on, or pick a step above to practice it alone.", this.how(move));
       this.updateStatus();
    }
 
@@ -1231,10 +1277,14 @@ public final class CubeFrame extends JFrame implements ActionListener {
       }
    }
 
-   /** 1 to 7: that pattern's card (opening the Patterns card first). */
+   /** 1 to 7: that pattern's card (opening the Patterns card first); with Teach me up, practice that step. */
    final void pickPattern(int index) {
       if (this.painting) {
          this.paintClick(index < 6 ? index : ClickCard.NO_ACTION);
+         return;
+      }
+      if (this.coaching) {
+         this.practice(index);
          return;
       }
       if (index < 0 || index >= Patterns.ALL.size() || this.scrambler != null) {
@@ -1531,6 +1581,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
       this.freePlay = true;
       this.history.restart();
       this.painted = !this.cube.isSolved();
+      this.practiceStage = -1;
       this.message(this.painted ? "Your cube. Make each<br>turn on it too, and<br>it will be solved." : "Your cube is solved<br>already.");
       if (!this.coaching) {
          this.toggleCoach();

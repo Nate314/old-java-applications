@@ -51,6 +51,8 @@ final class Codebreak {
 	private final List<List<Integer>> befores = new ArrayList<>();
 	private final List<int[]> bests = new ArrayList<>();
 	private Codebreak bestPlay;
+	/** I crack yours: the guess waiting for your answer, or 0. */
+	private int ask;
 
 	Codebreak(Random random) {
 		this(ALL.get(random.nextInt(ALL.size())));
@@ -58,6 +60,30 @@ final class Codebreak {
 
 	Codebreak(int code) {
 		this.code = code;
+	}
+
+	/** I crack yours: a code you keep in your head (never told), which the computer cracks from your answers, from a random first guess. */
+	static Codebreak yours(Random random) {
+		Codebreak yours = new Codebreak(0);
+		yours.ask = ALL.get(random.nextInt(ALL.size()));
+		return yours;
+	}
+
+	/** True when the code is yours to answer for, and the computer guesses. */
+	boolean isYours() {
+		return code == 0;
+	}
+
+	/** I crack yours: the guess waiting for an answer, or 0 once it is over. */
+	int ask() {
+		return ask;
+	}
+
+	/** I crack yours: your answer (right place * 10 + wrong place) to the guess asked; the next guess is the best one for what still fits. */
+	Read answerAsked(int answer) {
+		Read read = score(ask, answer);
+		ask = isOver() ? 0 : bestBefore(guesses.size())[0];
+		return read;
 	}
 
 	private static List<Integer> all() {
@@ -139,10 +165,10 @@ final class Codebreak {
 		return best;
 	}
 
-	/** The best guess before guess {@code i} (from 0) and the most codes it could leave. */
+	/** The best guess before guess {@code i} (from 0; the next guess too) and the most codes it could leave. */
 	int[] bestBefore(int i) {
 		while (bests.size() <= i) {
-			bests.add(best(befores.get(bests.size())));
+			bests.add(best(bests.size() < befores.size() ? befores.get(bests.size()) : left));
 		}
 		return bests.get(i);
 	}
@@ -191,7 +217,11 @@ final class Codebreak {
 		if (guesses.contains(guess)) {
 			return Read.REPEAT;
 		}
-		int answer = answer(code, guess);
+		return score(guess, answer(code, guess));
+	}
+
+	/** Records {@code guess} (a valid code not guessed before) with the answer it got, and keeps the codes that would give it. */
+	private Read score(int guess, int answer) {
 		guesses.add(guess);
 		answers.add(answer);
 		befores.add(left);
@@ -203,7 +233,7 @@ final class Codebreak {
 		}
 		left = fit;
 		lefts.add(left.size());
-		return guess == code ? Read.FOUND : Read.SCORED;
+		return answer == LENGTH * 10 ? Read.FOUND : Read.SCORED;
 	}
 
 	/** True when {@code n} could still be the code. */
@@ -247,11 +277,16 @@ final class Codebreak {
 	}
 
 	boolean isFound() {
-		return guesses.contains(code);
+		return !answers.isEmpty() && answers.get(answers.size() - 1) == LENGTH * 10;
+	}
+
+	/** I crack yours: no code gives every answer, so one was counted wrong. */
+	boolean isCaught() {
+		return left.isEmpty();
 	}
 
 	boolean isOver() {
-		return isFound() || guesses.size() >= LIMIT;
+		return isFound() || isCaught() || guesses.size() >= LIMIT;
 	}
 
 	int guessesLeft() {

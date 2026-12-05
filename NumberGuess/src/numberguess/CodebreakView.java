@@ -16,11 +16,46 @@ import java.util.List;
 final class CodebreakView {
 	private static final int ROW = 21;
 
-	/** The number in the text field, or 0. */
+	/** The number in the text field, or 0, and the field as typed (I crack yours reads "02" as two digits). */
 	private int typed;
+	private String typedText = "";
 
-	void type(int number) {
+	void type(int number, String text) {
 		typed = number;
+		typedText = text;
+	}
+
+	/** I crack yours: the answer typed as two digits, right place then wrong place, as right * 10 + wrong; -1 when it is not one. */
+	static int answerOf(String text) {
+		if (!text.matches("[0-4][0-4]")) {
+			return -1;
+		}
+		int right = text.charAt(0) - '0', wrong = text.charAt(1) - '0';
+		// Four different digits: three in the right place leave the fourth nowhere to be in the wrong one.
+		return right + wrong > Codebreak.LENGTH || right == 3 && wrong == 1 ? -1 : right * 10 + wrong;
+	}
+
+	/** I crack yours: what Enter would do with the typed answer, or why it would not count; null when nothing is typed. */
+	static String answerNote(Codebreak code, String text) {
+		if (text.isEmpty()) {
+			return null;
+		}
+		if (text.matches("[0-4]")) {
+			return text + " in the right place. How many in the wrong place?";
+		}
+		int answer = answerOf(text);
+		if (answer < 0) {
+			return text.matches("[0-4][0-4]") ? (text.equals("31") ? "With 3 in the right place, the 4th can't be in the wrong one" : "Only four digits in all")
+					: "Two digits, each 0 to 4: right place, then wrong place";
+		}
+		if (answer == Codebreak.LENGTH * 10) {
+			return "Enter says I cracked it";
+		}
+		int fit = 0;
+		for (int each : code.fitting()) {
+			fit += Codebreak.answer(each, code.ask()) == answer ? 1 : 0;
+		}
+		return fit == 0 ? "No code gives that and your other answers" : "Enter answers " + answer / 10 + " right, " + answer % 10 + " in the wrong place: " + Level.commas(fit) + " fit";
 	}
 
 	/** The digit grid: four rows (the places) of nine cells (the digits 1 to 9); beside the guesses on a wide board, above them on a narrow one. */
@@ -82,16 +117,20 @@ final class CodebreakView {
 	void paint(Graphics2D g, Codebreak code, List<Integer> friend, Rectangle area) {
 		paintMeter(g, code, friend, area.x);
 		Rectangle grid = grid(area);
-		paintGuesses(g, code, list(area), area.width >= 500);
-		if (code.isOver()) {
+		paintGuesses(g, code, answerOf(typedText), list(area), area.width >= 500);
+		if (code.isOver() && !code.isYours()) {
 			paintHindsight(g, code, friend, new Rectangle(grid.x, grid.y - 22, grid.width, grid.height + 44));
 			return;
 		}
-		String note = code.isOver() ? null : note(code, typed);
+		boolean yours = code.isYours();
+		String note = code.isOver() ? null : yours ? answerNote(code, typedText) : note(code, typed);
+		boolean warn = yours ? note != null && !note.startsWith("Enter") && !note.matches("[0-4] .*") : warns(code, typed);
 		g.setFont(new Font("SansSerif", Font.PLAIN, 11));
-		g.setColor(note == null ? Board.SOFT : warns(code, typed) ? Board.WARN : Board.GOLD);
-		Board.drawFitted(g, note != null ? note : "What each place can still hold", grid.x, grid.y - 8, area.width);
-		String digits = code.isOver() ? Integer.toString(code.code()) : Integer.toString(typed);
+		g.setColor(note == null ? Board.SOFT : warn ? Board.WARN : Board.GOLD);
+		Board.drawFitted(g, note != null ? note : yours ? "What I know each place can hold" : "What each place can still hold", grid.x, grid.y - 8, area.width);
+		// Yours: the grid is the computer's, so typed answer digits mark nothing on it.
+		int typed = yours ? 0 : this.typed;
+		String digits = Integer.toString(code.isFound() ? code.guesses().get(code.guesses().size() - 1) : typed);
 		int cellWidth = grid.width / 9, cellHeight = grid.height / Codebreak.LENGTH;
 		g.setFont(new Font("SansSerif", Font.BOLD, 14));
 		FontMetrics metrics = g.getFontMetrics();
@@ -114,7 +153,7 @@ final class CodebreakView {
 			}
 		}
 		int left = code.left();
-		g.setColor(left == 1 ? Board.GOLD : Board.POSSIBLE);
+		g.setColor(left == 0 ? Board.HIGH : left == 1 ? Board.GOLD : Board.POSSIBLE);
 		g.setFont(new Font("SansSerif", Font.BOLD, 14));
 		String count = left == 1 && !code.isFound() ? "Only " + code.fitting().get(0) + " fits" : Level.commas(left) + (left == 1 ? " code fits" : " codes fit");
 		g.drawString(count, grid.x, grid.y + grid.height + 18);
@@ -170,39 +209,49 @@ final class CodebreakView {
 		}
 	}
 
-	private static void paintGuesses(Graphics2D g, Codebreak code, Rectangle list, boolean wide) {
+	/** The guesses with their pegs; in I crack yours, the guess asked last, in gold, its pegs filling as {@code typedAnswer} is typed (-1: none yet). */
+	private static void paintGuesses(Graphics2D g, Codebreak code, int typedAnswer, Rectangle list, boolean wide) {
 		List<Integer> guesses = code.guesses();
+		int total = guesses.size() + (code.ask() > 0 ? 1 : 0);
 		int columnWidth = wide ? list.width : list.width / 2;
-		int shown = Math.min(guesses.size(), capacity(list, columnWidth));
+		int shown = Math.min(total, capacity(list, columnWidth));
 		int rows = Math.max(1, list.height / ROW);
 		int box = 17;
 		for (int k = 0; k < shown; k++) {
-			int i = guesses.size() - shown + k; // the latest always show
+			int i = total - shown + k; // the latest always show
 			int x = list.x + k / rows * columnWidth, y = list.y + k % rows * ROW;
-			int guess = guesses.get(i), answer = code.answers().get(i);
-			boolean found = guess == code.code();
+			boolean asking = i == guesses.size();
+			int guess = asking ? code.ask() : guesses.get(i), answer = asking ? typedAnswer : code.answers().get(i);
+			boolean found = !asking && answer == Codebreak.LENGTH * 10;
 			g.setFont(new Font("SansSerif", Font.BOLD, 13));
 			FontMetrics metrics = g.getFontMetrics();
 			for (int place = 0; place < Codebreak.LENGTH; place++) {
 				int boxX = x + place * (box + 1);
 				g.setColor(found ? Board.RIGHT : Board.CARD);
 				g.fillRoundRect(boxX, y, box, box + 1, 5, 5);
-				g.setColor(found ? Board.BACKGROUND : Board.TEXT);
+				g.setColor(found ? Board.BACKGROUND : asking ? Board.GOLD : Board.TEXT);
 				String text = Integer.toString(Codebreak.digit(guess, place));
 				g.drawString(text, boxX + (box - metrics.stringWidth(text)) / 2, y + 14);
 			}
-			g.setColor(PathChart.color(code.coach(i)));
-			g.fillRect(x, y + box + 1, Codebreak.LENGTH * (box + 1) - 1, 2);
+			if (!asking) {
+				g.setColor(PathChart.color(code.coach(i)));
+				g.fillRect(x, y + box + 1, Codebreak.LENGTH * (box + 1) - 1, 2);
+			}
 			int pegX = x + Codebreak.LENGTH * (box + 1) + 6;
 			for (int p = 0; p < Codebreak.LENGTH; p++) {
 				int right = answer / 10, near = answer % 10;
+				if (answer < 0) {
+					g.setColor(Board.GOLD); // waiting for your answer
+					g.drawOval(pegX + p * 9, y + 5, 6, 6);
+					continue;
+				}
 				g.setColor(p < right ? Board.RIGHT : p < right + near ? Board.GOLD : Board.RULED_OUT);
 				g.fillOval(pegX + p * 9, y + 5, 7, 7);
 			}
 			g.setFont(new Font("SansSerif", Font.PLAIN, 11));
-			g.setColor(Board.SOFT);
-			int after = code.lefts().get(i);
-			g.drawString(Level.commas(after) + (columnWidth >= 200 ? " fit" : ""), pegX + Codebreak.LENGTH * 9 + 6, y + 13);
+			g.setColor(asking ? Board.GOLD : Board.SOFT);
+			String after = asking ? "?" : Level.commas(code.lefts().get(i)) + (columnWidth >= 200 ? " fit" : "");
+			g.drawString(after, pegX + Codebreak.LENGTH * 9 + 6, y + 13);
 		}
 	}
 }

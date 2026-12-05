@@ -30,7 +30,7 @@ import javax.swing.Timer;
 
 /**
  * A full-screen gallery of screen savers: the original green circles and its two variants, then Starfield, Mystify,
- * Pipes, a bouncing logo, a dot clock, an aquarium of fish that stay yours between runs, a brick maze walked in first person, fireworks over a city and the Game of Life in the original's beads. K shows any of them through a kaleidoscope, and A puts an away note over them. It moves on to the next one
+ * Pipes, a bouncing logo, a dot clock, an aquarium of fish that stay yours between runs, a brick maze walked in first person, fireworks over a city and the Game of Life in the original's beads. K shows any of them through a kaleidoscope, A puts an away note over them, and Z winds them down to sleep. It moves on to the next one
  * every 30 seconds unless one was picked; moving the mouse wakes it to a wall of all twelve, and Esc closes it. M plays music made by the saver on screen.
  */
 public class Main extends JFrame implements KeyListener, MouseListener, MouseMotionListener {
@@ -102,6 +102,9 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
    private boolean slideLight;
    private double slideLeft;
    static final double SLIDE_MILLIS = 1_200;
+   /** The sleep timer (Z, or the Sleep chip): a choice in Sleep.MINUTES (0 for off) and when it ends. Never saved. */
+   private int sleep;
+   private long sleepAt;
 
    public Main() {
       this.savers = Arrays.asList(new Tiles(Tiles.GREEN_CIRCLES), new Tiles(Tiles.GREEN_SQUARES), new Tiles(Tiles.BRIGHT_CIRCLES),
@@ -164,6 +167,14 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
       long now = System.nanoTime();
       double millis = Math.min(100, (now - this.lastTick) / 1e6);
       this.lastTick = now;
+      Music.volume(this.sleepLeft());
+      if (this.asleep()) {
+         // Asleep: dark and quiet, and nothing runs until a touch or a key wakes it.
+         this.gallery = null;
+         Music.live(false);
+         this.screen.repaint();
+         return;
+      }
       // The gallery's ten savers at once would be a din: music only plays for the one on screen.
       Music.live(this.music && this.gallery == null);
       Music.tick(millis);
@@ -373,7 +384,28 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
    }
 
    private double speedFor(Saver s) {
-      return speedFor(s, this.settings.speed, calm());
+      return speedFor(s, this.settings.speed * (this.sleep == 0 ? 1 : Sleep.speed(this.millisToSleep())), calm());
+   }
+
+   private double millisToSleep() {
+      return this.sleepAt - System.currentTimeMillis();
+   }
+
+   /** How much of the light and the music the sleep timer leaves: 1 when it is off or far from its end. */
+   private double sleepLeft() {
+      return this.sleep == 0 ? 1 : Sleep.left(this.millisToSleep());
+   }
+
+   /** The sleep timer has run out: the screen is dark until woken. */
+   private boolean asleep() {
+      return this.sleep != 0 && this.millisToSleep() <= 0;
+   }
+
+   /** Z, or the Sleep chip on the wall: the next sleep timer, round to off, counted from now. */
+   private void nextSleep() {
+      this.sleep = Sleep.next(this.sleep);
+      this.sleepAt = System.currentTimeMillis() + Sleep.MINUTES[this.sleep] * 60_000L;
+      this.captionLeft = CAPTION_MILLIS;
    }
 
    /** The speed saver s runs at when speed is set; calm slows the moving savers right down and keeps tiles from flickering. */
@@ -412,6 +444,9 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
     * shrinking into its own little screen there, so whoever moved the mouse sees what else there is to watch.
     */
    private void wake(boolean held) {
+      if (this.asleep()) {
+         this.sleep = 0;
+      }
       this.openGallery();
       this.gallery.woke = true;
       this.wakeHeld = held;
@@ -456,6 +491,8 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
          this.toggleMirror();
       } else if (button == Gallery.NOTE) {
          this.nextNote();
+      } else if (button == Gallery.SLEEP) {
+         this.nextSleep();
       } else {
          this.kill();
       }
@@ -493,7 +530,11 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
       g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
       g.setColor(Color.BLACK);
       g.fillRect(0, 0, width, height);
+      if (this.asleep()) {
+         return;
+      }
       if (this.gallery != null) {
+         this.gallery.sleep = Sleep.chip(this.sleep, this.millisToSleep());
          this.gallery.paint(g, width, height, this.SCREEN_WIDTH, this.SCREEN_HEIGHT);
          Rectangle to = this.gallery.cell(this.index());
          if (this.shrinkLeft > 0 && to != null) {
@@ -592,9 +633,10 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
       } else {
          s.paint(g);
       }
-      // The light (a slide on the left half): dimmed under a veil, for a bedside screen at night.
-      if (this.settings.light < 1) {
-         g.setColor(new Color(0, 0, 0, (int)Math.round(255 * (1 - this.settings.light))));
+      // The light (a slide on the left half): dimmed under a veil, for a bedside screen at night, and darker as the sleep timer runs out.
+      double light = this.settings.light * this.sleepLeft();
+      if (light < 1) {
+         g.setColor(new Color(0, 0, 0, (int)Math.round(255 * (1 - light))));
          g.fillRect(0, 0, this.SCREEN_WIDTH, this.SCREEN_HEIGHT);
       }
    }
@@ -633,19 +675,20 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
       String speed = speedText(this.settings.speed, this.speedFor(this.saver), calm());
       String cycle = this.settings.cycle ? "C: stop cycling (next in " + (int)Math.ceil((CYCLE_MILLIS - this.shownFor) / 1000) + " s)"
          : "C: cycle every 30 s";
-      String head = this.saver.name() + "   " + (this.index() + 1) + " of " + this.savers.size();
+      String head = this.saver.name() + "   " + (this.index() + 1) + " of " + this.savers.size()
+         + (this.sleep == 0 ? "" : "   Sleep in " + Sleep.minutes(this.millisToSleep()) + " min");
       if (!this.keyed && phone(this.SCREEN_WIDTH, this.SCREEN_HEIGHT)) {
          return phoneCaption(head, this.saver, this.play);
       }
       String keys = "N / P: next, previous   1-9, 0: pick   G: see all   " + cycle;
       if (this.saver instanceof Aquarium) {
          return new String[] {head, ((Aquarium)this.saver).status(), keys,
-            "Left / Right: speed " + speed + "   " + this.musicKey() + "   " + this.mirrorKey() + "   A: note   H: names and these keys", this.closeLine()};
+            "Left / Right: speed " + speed + "   " + this.musicKey() + "   " + this.mirrorKey() + "   A: note   Z: sleep   H: names and these keys", this.closeLine()};
       }
       return new String[] {
          head,
          keys,
-         "Left / Right: speed " + speed + (this.saver instanceof Tiles ? "   Up / Down: tile size" : "") + "   " + this.musicKey() + "   " + this.mirrorKey() + "   A: note   H: these keys",
+         "Left / Right: speed " + speed + (this.saver instanceof Tiles ? "   Up / Down: tile size" : "") + "   " + this.musicKey() + "   " + this.mirrorKey() + "   A: note   Z: sleep   H: these keys",
          this.closeLine(),
       };
    }
@@ -653,7 +696,7 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
    /** The caption on a phone: what a finger does, in lines short enough to stay large. */
    static String[] phoneCaption(String head, Saver s, boolean play) {
       String first = play ? "Playing: " + playHint(s).replace("the mouse", "a finger").replace("click", "tap") : "Swipe: next, previous   Slide up, down: light, speed";
-      String second = play ? "Done: back to all twelve" : "Tap: all twelve, play, music, mirror, note, close";
+      String second = play ? "Done: back to all twelve" : "Tap: all twelve, play, music, mirror, note, sleep, close";
       return s instanceof Aquarium ? new String[] {head, ((Aquarium)s).status(), first, second} : new String[] {head, first, second};
    }
 
@@ -754,6 +797,10 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
       int keyCode = e.getKeyCode();
       int count = this.savers.size();
       this.keyed = true;
+      if (this.asleep()) {
+         // A key wakes it from sleep, and does what it does as well.
+         this.sleep = 0;
+      }
       if (keyCode == KeyEvent.VK_ESCAPE) {
          this.kill();
       } else if (this.gallery != null) {
@@ -782,6 +829,8 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
          this.toggleMirror();
       } else if (keyCode == KeyEvent.VK_A) {
          this.nextNote();
+      } else if (keyCode == KeyEvent.VK_Z) {
+         this.nextSleep();
       } else if (keyCode == KeyEvent.VK_C) {
          this.settings.cycle = !this.settings.cycle;
          this.shownFor = 0;
@@ -824,6 +873,8 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
          this.press(Gallery.MIRROR);
       } else if (keyCode == KeyEvent.VK_A) {
          this.press(Gallery.NOTE);
+      } else if (keyCode == KeyEvent.VK_Z) {
+         this.press(Gallery.SLEEP);
       } else if (keyCode == KeyEvent.VK_C) {
          this.press(Gallery.TURNS);
       } else if (keyCode == KeyEvent.VK_X) {
@@ -847,6 +898,10 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
 
    /** A press let go wakes the saver to the wall, except in the gallery (where letting go picks) and just after a pick. */
    private void clicked(MouseEvent e, boolean release) {
+      if (this.asleep()) {
+         this.wake(!release);
+         return;
+      }
       if (this.playing() && this.done(this.screen.getWidth(), this.screen.getHeight()).contains(e.getX(), e.getY())) {
          if (release) {
             this.saver.touch(null, false);
@@ -926,7 +981,9 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
    /** Wakes to the wall once the mouse has really moved after the grace period. */
    private void mouseMovedTo(MouseEvent e, boolean down) {
       Point point = e.getLocationOnScreen();
-      if (this.playing()) {
+      if (this.asleep()) {
+         this.wake(down);
+      } else if (this.playing()) {
          this.saver.touch(this.onSaver(e), down);
       } else if (this.swipe != null) {
          if (down && !this.swipe.released()) {

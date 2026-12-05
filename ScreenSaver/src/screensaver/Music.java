@@ -42,6 +42,8 @@ final class Music {
    private static final int[] heldNote = new int[SLOTS];
    private static final double[] offAt = new double[SLOTS];
    private static int next;
+   /** The sleep timer winds the music down with the light: 1 is as loud as ever, 0 silent. */
+   private static double volume = 1;
 
    static {
       Arrays.fill(last, Double.NEGATIVE_INFINITY);
@@ -66,6 +68,15 @@ final class Music {
 
    static boolean live() {
       return live;
+   }
+
+   static void volume(double v) {
+      volume = Math.max(0, Math.min(1, v));
+   }
+
+   /** How hard a note of this loudness (0 to 1) is struck at the volume now: a MIDI velocity, 0 for none. */
+   static int velocity(double loudness) {
+      return (int)Math.round((30 + 70 * Math.max(0, Math.min(1, loudness))) * volume);
    }
 
    /** Runs r with no note ringing and without letting go of the ones sounding: the next saver, previewing in its corner, is quiet. */
@@ -96,7 +107,7 @@ final class Music {
     * part rang too recently. Returns whether it rang.
     */
    static boolean ring(int part, double share, double loudness) {
-      if (!live || clock - last[part] < GAP[part]) {
+      if (!live || volume <= 0 || clock - last[part] < GAP[part]) {
          return false;
       }
       strike(part, note(part, share), loudness);
@@ -105,7 +116,7 @@ final class Music {
 
    /** Three notes of the scale at once from share up, whatever the part's gap: a corner hit, a minute, the orb. */
    static void chord(int part, double share, double loudness) {
-      if (!live) {
+      if (!live || volume <= 0) {
          return;
       }
       int step = (int)Math.round(Math.max(0, Math.min(1, share)) * (NOTES - 5));
@@ -122,7 +133,7 @@ final class Music {
          out.off(heldPart[slot], heldNote[slot]);
       }
       if (out != null) {
-         out.on(part, note, 30 + (int)(70 * Math.max(0, Math.min(1, loudness))));
+         out.on(part, note, velocity(loudness));
       }
       heldPart[slot] = part;
       heldNote[slot] = note;

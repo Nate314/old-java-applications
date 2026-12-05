@@ -495,6 +495,7 @@ public final class RunnerCheck {
       padChecks();
       uprightChecks();
       landChecks();
+      timingChecks();
       System.out.println("RunnerCheck passed (bot average " + total / 6 + ", evolved record " + ev.championScore()
          + ", ear player average " + earTotal / 40 + ", " + lateTotal / 40 + " when up to 2 steps late)");
       System.exit(0);
@@ -504,6 +505,119 @@ public final class RunnerCheck {
     * A run played by ear alone, from seed: on each beat to act on, jump 1 to late + 1 steps after it and hold as long as
     * the beat rings, or duck at once for as long. Stops at 3,000.
     */
+   /**
+    * The timing words: a player pressing on the beat sees PERFECT with its streak, 3 steps off GOOD, 5 off EARLY or
+    * LATE (only just clearing), wider of the beat crashes; the bot sees none.
+    */
+   private static void timingChecks() throws Exception {
+      assert Timing.grade(Ears.JUMP, -2) == Timing.PERFECT && Timing.grade(Ears.JUMP, 2) == Timing.PERFECT;
+      assert Timing.grade(Ears.JUMP, 3) == Timing.GOOD && Timing.grade(Ears.JUMP, -3) == Timing.GOOD;
+      assert Timing.grade(Ears.JUMP, 5) == Timing.EARLY && Timing.grade(Ears.JUMP, -5) == Timing.LATE;
+      assert Timing.grade(Ears.DUCK, 30) == Timing.GOOD && Timing.grade(Ears.DUCK, -5) == Timing.LATE : "an early duck does no harm";
+      String[] expect = { Timing.LATE, Timing.GOOD, Timing.PERFECT, Timing.GOOD, Timing.EARLY };
+      int[] leads = { -4, -2, 0, 3, 5 };
+      StringBuilder seen = new StringBuilder();
+      for (int k = 0; k < leads.length; k++) {
+         int jumps = 0;
+         int score = 0;
+         for (long seed = 1; seed <= 6; seed++) {
+            List<String> words = new ArrayList<>();
+            RunnerPanel p = gradedRun(seed, leads[k], words);
+            score += p.runner().score();
+            for (String w : words) {
+               // Ducks are pressed on the beat, so they are PERFECT whatever the jumps' lead.
+               assert w.startsWith(expect[k]) || w.startsWith(Timing.PERFECT) : "lead " + leads[k] + ", seed " + seed + ": " + words;
+               jumps += w.startsWith(expect[k]) ? 1 : 0;
+            }
+            if (leads[k] == 0) {
+               assert words.size() >= 30 && words.get(words.size() - 1).endsWith("x" + words.size()) && p.timing().streak() == words.size()
+                  : "a streak of PERFECT: " + words;
+            }
+         }
+         assert jumps >= 6 : "lead " + leads[k] + " shows " + expect[k] + " only " + jumps + " times";
+         seen.append(leads[k]).append(": ").append(jumps).append(' ').append(expect[k]).append(", average ").append(score / 6).append("; ");
+      }
+      // The words are drawn while the run goes on, never while the bot plays.
+      RunnerPanel shown = panel(3, null);
+      shown.runner().press();
+      shown.runner().release();
+      for (int i = 0; i < 2000 && shown.timing().words().isEmpty() && shown.runner().state() == Runner.State.RUNNING; i++) {
+         leadKeys(shown, 0);
+      }
+      assert !shown.timing().words().isEmpty() : "a word once the first obstacle has passed";
+      int withWord = count(shot(shown), RunnerPanel.DINO.getRGB(), RunnerPanel.HEIGHT);
+      shown.timing().words().clear();
+      assert withWord > count(shot(shown), RunnerPanel.DINO.getRGB(), RunnerPanel.HEIGHT) : "PERFECT is drawn in the dinosaur's teal";
+      RunnerPanel botPanel = panel(3, null);
+      botPanel.setBot(true);
+      for (int i = 0; i < 1500 && botPanel.runner().state() != Runner.State.CRASHED; i++) {
+         botPanel.step();
+         assert botPanel.timing().words().isEmpty() : "no words for the bot";
+      }
+      System.out.println("timing: steps before the beat " + seen);
+   }
+
+   private static BufferedImage shot(RunnerPanel p) {
+      p.setSize(Runner.WIDTH, RunnerPanel.HEIGHT);
+      BufferedImage img = new BufferedImage(Runner.WIDTH, RunnerPanel.HEIGHT, BufferedImage.TYPE_INT_RGB);
+      Graphics2D g = img.createGraphics();
+      p.paint(g);
+      g.dispose();
+      return img;
+   }
+
+   /**
+    * One step of a player who jumps lead steps before each beat to act on (after it, for a lead under 0), holding as
+    * long as the beat would ring, and ducks on the beat.
+    */
+   private static void leadKeys(RunnerPanel p, int lead) {
+      Runner r = p.runner();
+      p.step();
+      if (r.state() != Runner.State.RUNNING) {
+         return;
+      }
+      if (r.isJumping() && r.steps() >= leadHold) {
+         r.release();
+      }
+      if (r.isDucking() && r.steps() >= leadHold) {
+         r.duck(false);
+      }
+      for (Runner.Obstacle o : r.obstacles()) {
+         int need = Ears.need(o);
+         if (need == 0 || o.x + o.w < r.dinoX() + 4) {
+            continue;
+         }
+         if (o.beats < 2 && Ears.stepsToAct(r, o) <= (need == Ears.DUCK ? 0 : lead) && !r.isJumping()) {
+            o.beats = 2;   // pressed for: Play by ear is off in this panel, so its beats are free to mark it
+            leadHold = r.steps() + Ears.holdSteps(r, o);
+            r.duck(need == Ears.DUCK);
+            if (need == Ears.JUMP) {
+               r.press();
+            }
+         }
+         return;
+      }
+   }
+
+   private static long leadHold;
+
+   /** A run of leadKeys up to 1,500 points or a crash, the words it showed in words. */
+   private static RunnerPanel gradedRun(long seed, int lead, List<String> words) throws Exception {
+      RunnerPanel p = panel(seed, null);
+      p.runner().press();
+      p.runner().release();
+      leadHold = 0;
+      while (p.runner().state() == Runner.State.RUNNING && p.runner().score() < 1500) {
+         leadKeys(p, lead);
+         for (Timing.Word w : p.timing().words()) {
+            if (w.age == 1) {
+               words.add(w.text);
+            }
+         }
+      }
+      return p;
+   }
+
    /** The coach after a crash: its fix is checked by playing it with the keys, and its lines and marks. */
    private static void coachChecks() throws Exception {
       assert Coach.seconds(6).equals("0.10 s") && Coach.seconds(1).equals("0.05 s") && Coach.seconds(60).equals("1.00 s");

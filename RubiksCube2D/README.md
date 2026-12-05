@@ -25,8 +25,8 @@ Level n starts from a solved cube and mixes it with n moves while you watch (eac
 - **Send** (the green dart at the right end of the strip once you solve a level, or F; in the browser only): copies a dare to paste to a friend, "I turned level 3 of Rubik's Cube back in 5 moves. Can you beat that on the very same cube?" and a link. The friend who opens it gets that level mixed with the very same moves (not mixed again at random), the strip says Beat 5, and the solve ends with who won: fewer moves beat them, as many is a tie. Retry (R) mixes their cube again, Send (F) dares them back, and Prev, Next or Mix go back to your own levels. A friend's cube saves no stars and unlocks no level. The link holds the level, the moves and the mix, two letters or digits a move (`?cube=3.5.4f0k2a`); a damaged one opens your own last level as usual.
 - **Prev** (P) / **Next** (N): play the level before or after (Next only up to the highest unlocked level). **Retry** (R): mix the same level again.
 - **Undo** (Z): turns your last move back and takes it off the count.
-- **Teach me** (top left, or T): coaches you through solving the cube from where it is, the way people learn to (see Teach me below). Click it again (**Stop teaching**) to go back to the message and help.
-- **Patterns** (top, or G): the Patterns card in place of the message and help (see Patterns below). **1** to **7** pick a pattern, the same number again plays Show me, **M** is Make it and **Backspace** goes back to the list.
+- **Teach me** (top left, or T): coaches you through solving the cube from where it is, the way people learn to (see Teach me below). Click it again (**Stop teaching**) to go back to the message and help. Its card's numbered steps (or **1** to **7** while it is up) practice one step alone (see Practice a step below).
+- **Patterns** (top, or G): the Patterns card in place of the message and help (see Patterns below). **1** to **7** pick a pattern (unless Teach me is up), the same number again plays Show me, **M** is Make it and **Backspace** goes back to the list.
 - **My cube** (top, or C): paint the cube to match a real one in your hands, then Teach me solves that one (see My cube below). **1** to **6** pick the color to paint with while it is up; C again (or Cancel) puts the cube back as it was.
 - **Timer** (top, or K): a speed timer for solving a real cube, the way cubers time themselves (see Timer below). K or Timer again closes it.
 - **Hint** (H): rings the square of the next move back toward solved and lights its key in green. In 3D an arrow on the square shows which way to drag it, and the cube turns by itself to show the square when it is on a side out of view.
@@ -61,6 +61,16 @@ Teach me solves the cube from any position, a long Mix included, by the beginner
 - The white corners, the middle layer and the last layer use the method's usual move patterns, which the card spells out by color: repeat right, top, right back, top back to drop a corner in; eight moves to swing an edge into the middle layer; front, right, top, right back, top back, front back for the yellow cross; right, top, right back, top, right, top twice, right back to move the yellow edges; a three corner swap; and right back, bottom back, right, bottom, repeated, to twist each yellow corner (the white layers come apart while you twist and come back with the last corner). The cross is the shortest way to bring each white edge home. A whole solve takes about 150 quarter turns.
 - The faces are the colors of the centers wherever they are, so a cube whose centers a middle-layer move has carried around is solved the same way.
 - A cube fewer turns from solved than the method would take (a level's short mix) is not worth the whole method: the card says so, and the arrow turns the mix back one turn at a time. Mix a cube (any number of moves) to learn the method. Coaching a level counts as using a hint (one star at most). Nothing new is saved.
+
+### Practice a step
+
+A whole solve takes about 150 turns, so a learner who keeps getting one step wrong had to make every step before it again to reach it. Now each step can be practiced alone.
+
+- The card's stage bar is seven numbered tabs, the steps done green and the step now blue, with "Click a step (or 1-7) to practice" above them ("Tap a step to practice it" on a phone), or as much of that as the card's width leaves room for ("Click one to practice", "Practice one"). A click on a tab, or 1 to 7 while Teach me is up, puts a new cube on screen: a 20-turn scramble taken through the steps before that one, so the step is the very next thing to make, coached turn by turn as usual. A scramble that leaves the step already done (a yellow layer whose corners come out twisted right) is scrambled again.
+- The level panel says Practice and the step's name ("Step 5: Yellow edges"); Hint and Solve take the coach's way, as for My cube.
+- Once the step is made, the card says so: "Step 5 done!", the step's name and the turns it took, and that the same number gives a new cube at that step to make it again, and the next number the next step. Hint, or any turn, carries on teaching from there. The last step ends on a solved cube.
+- The card that offers to turn a level's short mix back, and the card of a solved cube, also say a step above can be picked to practice it alone.
+- Nothing is saved, and no level or star is touched.
 
 ## My cube
 
@@ -97,8 +107,8 @@ The moves are now the quarter turns of a real cube (`CubeGeometry`): the net is 
 - `src/rubikscube/CubeGeometry.java`: where each sticker of the net sits on the cube (cubie position and the direction its face points), the layer turn of every W/A/S/D move, and applying a turn to the stickers.
 - `src/rubikscube/Cube.java`: holds the six `Face` objects, refreshes them, resets them to solved, takes a snapshot of all 54 stickers and checks whether the cube is solved; tells the 3D view about every turn and reset.
 - `src/rubikscube/Face.java`: one face's nine sticker buttons and colors; reports which square was clicked and rings the selected one.
-- `src/rubikscube/Coach.java`: Teach me's solver: the beginner's method from any position as steps (stage, words, the side to hold in front, quarter turns). The white cross comes from a breadth-first search over where the cross edges can be; the other stages place one piece at a time (the one needing fewest turns first) or try the stage's move pattern from each side until the stage is done.
-- `src/rubikscube/CoachPanel.java`: the Teach me card: the stage bar, wrapped words, the turn chips and the turn in words, painted by hand so it wraps the same on the desktop and in the browser.
+- `src/rubikscube/Coach.java`: Teach me's solver: the beginner's method from any position as steps (stage, words, the side to hold in front, quarter turns). The white cross comes from a breadth-first search over where the cross edges can be; the other stages place one piece at a time (the one needing fewest turns first) or try the stage's move pattern from each side until the stage is done. Also where practicing a step starts: a scramble taken through the stages before it.
+- `src/rubikscube/CoachPanel.java`: the Teach me card: the stage bar (seven numbered tabs to practice a step), wrapped words, the turn chips and the turn in words, painted by hand so it wraps the same on the desktop and in the browser.
 - `src/rubikscube/CardPaint.java`: what the Teach me, Patterns and My cube cards share: their colors, words wrapped by hand, the turn chips and the buttons, and words for a phone (the keys in brackets taken out).
 - `src/rubikscube/Patterns.java`: the seven patterns as face notation, read into quarter turns, and applying turns to a cube's stickers.
 - `src/rubikscube/PatternPanel.java`: the Patterns card: the list with a small cube drawn wearing each pattern, and one pattern's card with its chips, status and Show me / Make it buttons.
@@ -110,7 +120,7 @@ The moves are now the quarter turns of a real cube (`CubeGeometry`): the net is 
 - `src/rubikscube/MoveHistory.java`: the path of positions from the solved cube; applies and records moves and gives the next move back (Hint, Solve); which turns of a solve went round a loop (Replay).
 - `src/rubikscube/LevelRecords.java`: the 20 levels' best stars and moves, the last level, the patterns made and the Timer's times, read from and saved to `~/.rubikscube-levels.txt`; the star rule.
 - `src/rubikscube/Move.java`: applies a W/A/S/D move for the selected face and square as a layer turn (see A real cube).
-- `src/rubikscube/MoveKeyDispatcher.java`: global key dispatcher that turns W/A/S/D presses into moves, Z/H/R/N/P/E/F into the level keys (E is Replay, F is Send), T into Teach me, C into My cube (1 to 6 then pick its colors), K into the Timer (Space then holds, starts and stops it), G, 1 to 7, M and Backspace into Patterns, V into the view switch, X into the mirrors, L into Shapes and the arrow keys into turning the 3D cube, except while typing in a text field.
+- `src/rubikscube/MoveKeyDispatcher.java`: global key dispatcher that turns W/A/S/D presses into moves, Z/H/R/N/P/E/F into the level keys (E is Replay, F is Send), T into Teach me (1 to 7 then practice a step), C into My cube (1 to 6 then pick its colors), K into the Timer (Space then holds, starts and stops it), G, 1 to 7, M and Backspace into Patterns, V into the view switch, X into the mirrors, L into Shapes and the arrow keys into turning the 3D cube, except while typing in a text field.
 - `src/rubikscube/Scrambler.java`: the Mix feature; applies random moves through the `MoveHistory` on a Swing timer. Also makes the random moves for a level's mix.
 - `src/rubikscube/ColorPalette.java`: maps color names to `Color`s.
 - `src/rubikscube/ColorMarks.java`: Shapes: each color's mark as an outline, laid on a square's four corners in perspective, its ink, and the net's icons.
@@ -197,6 +207,13 @@ java -ea -Duser.home=../out/check/RubiksCube2D/home -cp ../out/check/RubiksCube2
 ```
 javac -d ../out/check/RubiksCube2D src/rubikscube/*.java test/rubikscube/*.java
 java -ea -Duser.home=../out/check/RubiksCube2D/home -cp ../out/check/RubiksCube2D rubikscube.ChallengeCheck
+```
+
+`test/rubikscube/PracticeCheck.java` checks Practice a step: for each of the seven steps, 40 practice cubes are real cubes whose next step is that one; in the window, 5 without Teach me is still a pattern's key, and with it up each of 1 to 7 sets up that step, the level panel says Practice, making the turns the coach rings ends on the card's "Step n done!", Hint then goes on to a later step (the next, or past one the cube happens to have made), and the last step leaves the cube solved; a click on tab 3 of the card (desktop) and a tap on tab 7 (412 px phone) practice those steps. It needs a display (it makes the window without showing it) and writes level records to `~`, so give it a scratch home. From `RubiksCube2D/`:
+
+```
+javac -d ../out/check/RubiksCube2D src/rubikscube/*.java test/rubikscube/*.java
+java -ea -Duser.home=../out/check/RubiksCube2D/home -cp ../out/check/RubiksCube2D rubikscube.PracticeCheck
 ```
 
 The check found that `d` on the yellow and white faces turned the top or bottom face the wrong way (so `a` then `d` did not undo), which is now fixed.
