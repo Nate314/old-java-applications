@@ -3,6 +3,7 @@ package rubikscube;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Random;
 import java.util.function.Predicate;
 
 /**
@@ -151,6 +152,38 @@ final class Coach {
          throw new IllegalStateException("The coach did not reach a solved cube");
       }
       return coach.steps;
+   }
+
+   /**
+    * Where practicing one stage alone starts: a scramble's colors taken by the method through the stages before
+    * {@code stage}, so the next step is that stage's. Scrambled again when the scramble left the stage done already
+    * (a yellow layer can come out with its corners twisted right); after 50 tries the last one is kept.
+    */
+   static String[] practice(int stage, Random random) {
+      String[] colors = null;
+      for (int tries = 0; tries < 50; tries++) {
+         int[] mixed = Patterns.apply(Patterns.solved(), Patterns.parse(SolveTimer.scramble(random)));
+         List<Integer> before = new ArrayList<>();
+         for (Step step : plan(colorsOf(mixed))) {
+            if (step.stage < stage) {
+               before.addAll(step.turns);
+            }
+         }
+         colors = colorsOf(Patterns.apply(mixed, before));
+         List<Step> rest = plan(colors);
+         if (!rest.isEmpty() && rest.get(0).stage == stage) {
+            break;
+         }
+      }
+      return colors;
+   }
+
+   private static String[] colorsOf(int[] state) {
+      String[] colors = new String[54];
+      for (int s = 0; s < 54; s++) {
+         colors[s] = CubeGeometry.FACE_COLORS[state[s]];
+      }
+      return colors;
    }
 
    /** The turns of every step, in order. */
