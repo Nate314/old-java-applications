@@ -111,7 +111,7 @@ final class Desk {
                      Portfolio.Holding holding = new Portfolio.Holding();
                      holding.shares = Integer.parseInt(parts[1]);
                      holding.cost = Double.parseDouble(parts[2]);
-                     if (holding.shares > 0) {
+                     if (holding.shares != 0) {
                         desk.portfolio.holdings.put(parts[0], holding);
                      }
                      break;
@@ -298,7 +298,7 @@ final class Desk {
 
    /**
     * Puts an order on {@code symbol} at {@code price}, in place of the one on that side of the price: a sell while
-    * you hold the stock, a buy while you do not. Returns null (and changes nothing) when the market is closed or the
+    * you hold the stock, a buy while you do not (which buys back every share owed while it is sold short). Returns null (and changes nothing) when the market is closed or the
     * price is within 0.1% of the current one.
     */
    Order setOrder(String symbol, double price) {
@@ -309,7 +309,7 @@ final class Desk {
       }
       boolean above = price > now;
       cancel(order(symbol, above));
-      Order order = new Order(symbol, portfolio.shares(symbol) == 0, above, price);
+      Order order = new Order(symbol, portfolio.shares(symbol) <= 0, above, price);
       orders.add(order);
       save();
       return order;
@@ -356,27 +356,52 @@ final class Desk {
       save();
    }
 
+   /** Buys, or while {@code symbol} is sold short buys back (covers) up to the shares owed. */
    int buy(String symbol, int want) {
+      boolean shorted = portfolio.shares(symbol) < 0;
       int done = market.closed() ? 0 : portfolio.buy(symbol, want, market.price(symbol), market.minute);
+      if (shorted && portfolio.shares(symbol) == 0) {
+         // Nothing left owed for a cover order to buy back, and it must not turn into a plain buy.
+         orders.removeIf(order -> order.symbol.equals(symbol));
+      }
       save();
       return done;
    }
 
    /** How many shares buy(symbol, want) would buy now, without buying: what the cash covers, none after the close. */
    int canBuy(String symbol, int want) {
-      return market.closed() ? 0 : Math.min(want, portfolio.affordable(market.price(symbol)));
+      int held = portfolio.shares(symbol);
+      int can = market.closed() ? 0 : Math.min(want, portfolio.affordable(market.price(symbol)));
+      return held < 0 ? Math.min(can, -held) : can;
    }
 
-   /** How many shares sell(symbol, want) would sell now, without selling. */
+   /** How many shares sell(symbol, want) would sell now, without selling: the shares held, or the room left to short. */
    int canSell(String symbol, int want) {
-      return market.closed() ? 0 : Math.min(want, portfolio.shares(symbol));
+      int held = portfolio.shares(symbol);
+      return market.closed() ? 0 : Math.min(want, held > 0 ? held : shortRoom(symbol));
    }
 
+   /**
+    * How many more shares of {@code symbol} may be sold short now: all the shares owed may be worth up to the net
+    * worth, at today's prices.
+    */
+   int shortRoom(String symbol) {
+      double price = market.price(symbol);
+      double room = portfolio.worth(market) - portfolio.owed(market);
+      return price <= 0 || room <= 0 ? 0 : (int) Math.floor((room + 1e-9) / price);
+   }
+
+   /** Sells the shares held, or while none are held sells short within the room left. */
    int sell(String symbol, int want) {
-      int done = market.closed() ? 0 : portfolio.sell(symbol, want, market.price(symbol), market.minute);
-      if (portfolio.shares(symbol) == 0) {
+      int held = portfolio.shares(symbol);
+      int done = market.closed() ? 0 : held > 0 ? portfolio.sell(symbol, want, market.price(symbol), market.minute)
+         : portfolio.sellShort(symbol, canSell(symbol, want), market.price(symbol), market.minute);
+      if (held > 0 && portfolio.shares(symbol) == 0) {
          // Nothing left for a sell order to sell.
          orders.removeIf(order -> order.symbol.equals(symbol) && !order.buy);
+      } else if (held == 0 && done > 0) {
+         // A buy line put while none were held would now buy back the short: a line means what it said when it was put.
+         orders.removeIf(order -> order.symbol.equals(symbol));
       }
       save();
       return done;

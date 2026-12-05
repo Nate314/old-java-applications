@@ -346,6 +346,15 @@ public class WindowsKeyCheck {
          check(docked.rect(ShortcutShelf.HOVER_ROW).isEmpty() && docked.at(width / 2, Test.DOCK_HEIGHT - Test.DOCK_STRIP - 2) < ShortcutShelf.HOVER_ROW, "the dock has no hover to press switch");
          paint(docked);
       }
+      // Let go partly off a side, the key tucks into it; wholly on the screen, it does not.
+      check(EdgeTab.side(-1, 116, 1000) == -1 && EdgeTab.side(885, 116, 1000) == 1 && EdgeTab.side(0, 116, 1000) == 0
+         && EdgeTab.side(884, 116, 1000) == 0, "a window let go partly off the left or right side tucks into it");
+      for (int side : new int[] {-1, 1, 0}) {
+         Placement in = new Placement();
+         in.tuck = side;
+         in.save(file);
+         check(Placement.load(file).tuck == side, "the side it is tucked into is kept: " + side);
+      }
       if (!java.awt.GraphicsEnvironment.isHeadless()) {
          SwingUtilities.invokeAndWait(() -> {
             file.delete();
@@ -451,11 +460,74 @@ public class WindowsKeyCheck {
             lost = Test.open(keys, file);
             check(lost.getX() == 0 && lost.getY() == 0, "and so is one above it: " + lost.getBounds());
             lost.dispose();
+            // Let go partly off the right side, it tucks into it as a slim tab, kept for the next start.
+            file.delete();
+            tucked[0] = Test.open(keys, file);
+            JFrame t = tucked[0];
+            t.addNotify();
+            t.validate();
+            java.awt.Component grip = ((java.awt.Container) t.getContentPane().getComponent(0)).getComponent(0);
+            int startX = t.getX();
+            grip.dispatchEvent(new MouseEvent(grip, MouseEvent.MOUSE_PRESSED, 0, MouseEvent.BUTTON1_DOWN_MASK, 5, 5, 1, false, MouseEvent.BUTTON1));
+            grip.dispatchEvent(new MouseEvent(grip, MouseEvent.MOUSE_DRAGGED, 0, MouseEvent.BUTTON1_DOWN_MASK, 5 + screen.width - startX - 40, 5, 1, false, MouseEvent.NOBUTTON));
+            check(EdgeTab.side(t.getX(), t.getWidth(), screen.width) == 1, "the drag took it past the right side: " + t.getBounds());
+            javax.swing.JLabel name = (javax.swing.JLabel) ((java.awt.Container) grip).getComponent(0);
+            check(Test.LET_GO_TUCK.equals(name.getText()), "the strip says letting go there tucks it: " + name.getText());
+            grip.dispatchEvent(new MouseEvent(grip, MouseEvent.MOUSE_RELEASED, 0, 0, 5 + screen.width - startX - 40, 5, 1, false, MouseEvent.BUTTON1));
+            EdgeTab edge = (EdgeTab) t.getContentPane().getComponent(2);
+            WindowsKey hidden = (WindowsKey) t.getContentPane().getComponent(1);
+            check(t.getWidth() == EdgeTab.WIDTH && t.getX() + t.getWidth() == screen.width && edge.isVisible() && !hidden.isVisible()
+               && Test.NAME.equals(name.getText()), "let go there, it is a tab at the right side: " + t.getBounds());
+            check(Placement.load(file).tuck == 1, "and that is kept");
+            t.validate();
+            if (System.getProperty("tuckshot") != null) {
+               shot(t, System.getProperty("tuckshot"));
+            }
+            paint(edge);
+            int tabBottom = t.getY() + t.getHeight();
+            click(edge, 5, 5, 5, 5);
+            check(hidden.isVisible() && !edge.isVisible() && t.getX() + t.getWidth() == screen.width && t.getY() + t.getHeight() == tabBottom
+               && t.getWidth() == Test.WIDTH, "a click on the tab brings the key out against that side: " + t.getBounds());
+            hidden.dispatchEvent(new MouseEvent(hidden, MouseEvent.MOUSE_ENTERED, 0, 0, 5, 5, 0, false, MouseEvent.NOBUTTON));
+            hidden.dispatchEvent(new MouseEvent(hidden, MouseEvent.MOUSE_EXITED, 0, 0, -1, -1, 0, false, MouseEvent.NOBUTTON));
+         });
+         // A moment after the pointer leaves it, it goes back in.
+         Thread.sleep(Test.TUCK_BACK_MS + 400);
+         SwingUtilities.invokeAndWait(() -> {
+            JFrame t = tucked[0];
+            EdgeTab edge = (EdgeTab) t.getContentPane().getComponent(2);
+            java.awt.Dimension screen = java.awt.Toolkit.getDefaultToolkit().getScreenSize();
+            check(edge.isVisible() && t.getWidth() == EdgeTab.WIDTH, "after the pointer leaves, it tucks back in: " + t.getBounds());
+            // Space or Enter on the tab brings it out for good.
+            for (java.awt.event.KeyListener l : edge.getKeyListeners()) {
+               l.keyReleased(new KeyEvent(edge, KeyEvent.KEY_RELEASED, 0, 0, KeyEvent.VK_ENTER, (char) 10));
+            }
+            check(!edge.isVisible() && t.getX() + t.getWidth() == screen.width && Placement.load(file).tuck == 0, "Enter on the tab brings it out for good");
+            // Let go partly off the left side, it tucks in there, and opens there next time.
+            java.awt.Component grip = ((java.awt.Container) t.getContentPane().getComponent(0)).getComponent(0);
+            grip.dispatchEvent(new MouseEvent(grip, MouseEvent.MOUSE_PRESSED, 0, MouseEvent.BUTTON1_DOWN_MASK, 5, 5, 1, false, MouseEvent.BUTTON1));
+            grip.dispatchEvent(new MouseEvent(grip, MouseEvent.MOUSE_DRAGGED, 0, MouseEvent.BUTTON1_DOWN_MASK, 5 - t.getX() - 30, 5, 1, false, MouseEvent.NOBUTTON));
+            grip.dispatchEvent(new MouseEvent(grip, MouseEvent.MOUSE_RELEASED, 0, 0, 5, 5, 1, false, MouseEvent.BUTTON1));
+            check(t.getX() == 0 && t.getWidth() == EdgeTab.WIDTH && edge.side == -1 && Placement.load(file).tuck == -1, "and tucks into the left side: " + t.getBounds());
+            t.dispose();
+            JFrame again = Test.open(keys, file);
+            check(again.getX() == 0 && again.getWidth() == EdgeTab.WIDTH, "opened again, it is still tucked in: " + again.getBounds());
+            again.dispose();
+            // A press on the strip that does not move it leaves it where it is.
+            file.delete();
+            JFrame still = Test.open(keys, file);
+            java.awt.Rectangle was = still.getBounds();
+            java.awt.Component g2 = ((java.awt.Container) still.getContentPane().getComponent(0)).getComponent(0);
+            click(g2, 5, 5, 5, 5);
+            check(still.getBounds().equals(was) && Placement.load(file).tuck == 0, "a press on the strip without a drag does not tuck it");
+            still.dispose();
          });
       }
       System.out.println("WindowsKeyCheck: all checks passed");
       System.exit(0);
    }
+
+   private static final JFrame[] tucked = new JFrame[1];
 
    private static void mouse(WindowsKey key, int id, int button) {
       key.dispatchEvent(new MouseEvent(key, id, 0, 0, 50, 50, 1, false, button));

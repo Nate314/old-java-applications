@@ -212,7 +212,8 @@ class Gallery {
          g.drawRect(c.x - (on ? 2 : 1), c.y - (on ? 2 : 1), c.width + (on ? 3 : 1), c.height + (on ? 3 : 1));
          g.setFont(on ? bold : plain);
          g.setColor(on ? GREEN : new Color(190, 190, 190));
-         String name = (i + 1) % 10 + "  " + this.savers.get(i).name();
+         // Only the first ten have a number key (0 is the tenth).
+         String name = (i < 10 ? (i + 1) % 10 + "  " : "") + this.savers.get(i).name();
          FontMetrics metrics = g.getFontMetrics();
          while (name.length() > 4 && metrics.stringWidth(name) > c.width) {
             name = name.substring(0, name.length() - 2) + ".";

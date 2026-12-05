@@ -16,6 +16,8 @@ import java.lang.reflect.Method;
  */
 public class LayoutCheck {
 	private static final int SENTINEL = new Color(255, 0, 255).getRGB();
+	/** Keys each page takes, a few presses each, checked after every press. */
+	static final String[] KEYS = { "svsvbbbnoooodbbbbno dv", "s-------++++++++ssbr", "nnnnnsss", "c++++++cp", "mamaaaaxs", "csssssssssscnnnnn", "?   w++++    ", "h" };
 
 	public static void main(String[] args) throws Exception {
 		// The lab's timer keeps the JVM alive, so it exits either way.
@@ -59,11 +61,10 @@ public class LayoutCheck {
 					pages[i].title + ": listens for drags only if it takes them");
 		}
 
-		// Other states: keys each page takes, a few presses each, checked after every press.
-		String[] keys = { "svsvbbbnoooodbbbbno dv", "s-------++++++++ssbr", "nnnnnsss", "c++++++cp", "mamaaaaxs", "csssssssssscnnnnn", "?   w++++    ", "h" };
+		// Other states: KEYS, checked after every press.
 		for (int i = 0; i < pages.length; i++) {
 			show(lab, i);
-			for (char key : keys[i].toCharArray()) {
+			for (char key : KEYS[i].toCharArray()) {
 				key(lab, key);
 				fits(lab, pages[i].title + " after " + key);
 				if (pages[i] == sort) {
@@ -114,22 +115,26 @@ public class LayoutCheck {
 		fits(lab, "Weigh, sorted");
 	}
 
-	private static void show(LabPanel lab, int index) throws Exception {
+	static void show(LabPanel lab, int index) throws Exception {
 		Method show = LabPanel.class.getDeclaredMethod("show", int.class);
 		show.setAccessible(true);
 		show.invoke(lab, index);
 	}
 
-	private static void key(LabPanel lab, char c) throws Exception {
+	static void key(LabPanel lab, char c) throws Exception {
 		Method m = LabPanel.class.getDeclaredMethod("keyPressed", KeyEvent.class);
 		m.setAccessible(true);
 		int code = c == ' ' ? KeyEvent.VK_SPACE : c == '-' ? KeyEvent.VK_MINUS : KeyEvent.getExtendedKeyCodeForChar(c);
 		m.invoke(lab, new KeyEvent(lab, KeyEvent.KEY_PRESSED, 0, 0, code, c));
 	}
 
-	/** Paints the lab on a bigger sheet: nothing may land outside it, and the bar's buttons sit in the bar, apart. */
-	private static void fits(LabPanel lab, String what) throws Exception {
-		BufferedImage image = new BufferedImage(LabPanel.WIDTH + 200, LabPanel.HEIGHT + 100, BufferedImage.TYPE_INT_RGB);
+	/**
+	 * Paints the lab on a bigger sheet: nothing may land outside it, and the bar's buttons sit in the bar (the right
+	 * column on a phone on its side), apart.
+	 */
+	static void fits(LabPanel lab, String what) throws Exception {
+		int labW = LabPanel.RAIL + LabPanel.WIDTH + LabPanel.SIDE;
+		BufferedImage image = new BufferedImage(labW + 200, LabPanel.HEIGHT + 100, BufferedImage.TYPE_INT_RGB);
 		Graphics2D g = image.createGraphics();
 		g.setColor(new Color(SENTINEL));
 		g.fillRect(0, 0, image.getWidth(), image.getHeight());
@@ -139,7 +144,7 @@ public class LayoutCheck {
 		for (int x = 0; x < image.getWidth(); x++) {
 			for (int y = 0; y < image.getHeight(); y++) {
 				// The graph paper's lines end on the edge pixel itself (cut off on screen), so the check starts one past it.
-				if (x > LabPanel.WIDTH || y > LabPanel.HEIGHT) {
+				if (x > labW || y > LabPanel.HEIGHT) {
 					check(image.getRGB(x, y) == SENTINEL, what + ": drawn outside the lab at " + x + ", " + y);
 				}
 			}
@@ -151,7 +156,8 @@ public class LayoutCheck {
 		Page page = ((Page[]) field.get(lab))[(int) current.get(lab)];
 		for (Page.Button button : page.buttons) {
 			Rectangle r = button.bounds;
-			check(r.x >= 8 && r.x + r.width <= LabPanel.WIDTH - 8 && r.y >= LabPanel.HEIGHT - 96 && r.y + r.height <= LabPanel.HEIGHT,
+			Rectangle bar = Page.SIDEWAYS ? new Rectangle(labW - LabPanel.SIDE, 0, LabPanel.SIDE, LabPanel.HEIGHT) : new Rectangle(0, LabPanel.HEIGHT - LabPanel.BAR, labW, LabPanel.BAR);
+			check(r.x >= bar.x + 8 && r.x + r.width <= bar.x + bar.width - 8 && r.y >= bar.y && r.y + r.height <= bar.y + bar.height,
 					what + ": button " + button.label + " in the bar, at " + r);
 			for (Page.Button other : page.buttons) {
 				check(other == button || !other.bounds.intersects(r), what + ": " + button.label + " and " + other.label + " apart");
@@ -159,7 +165,7 @@ public class LayoutCheck {
 		}
 	}
 
-	private static void check(boolean ok, String what) {
+	static void check(boolean ok, String what) {
 		if (!ok) {
 			throw new AssertionError(what);
 		}

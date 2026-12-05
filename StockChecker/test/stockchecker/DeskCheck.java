@@ -88,7 +88,8 @@ public class DeskCheck {
          desk.tick();
       }
       // The trade buttons' notes ask the desk what a trade would do; it must match what the trade then does.
-      check(desk.canSell("CRM", 1) == 0 && desk.sell("CRM", 1) == 0, "can sell none before holding any");
+      // Holding none, a sell sells short, up to the net worth's worth of shares.
+      check(desk.canSell("CRM", Integer.MAX_VALUE) == (int) Math.floor(Portfolio.START / desk.market.price("CRM")), "holding none, can short the net worth's worth");
       int covers = desk.portfolio.affordable(desk.market.price("CRM"));
       check(desk.canBuy("CRM", Integer.MAX_VALUE) == covers && desk.canBuy("CRM", 10) == 10, "can buy what the cash covers");
       check(desk.buy("CRM", 10) == 10, "desk buy");
@@ -260,6 +261,45 @@ public class DeskCheck {
       lines.nextDay();
       check(lines.orders.isEmpty(), "orders last the day");
       ordered.delete();
+
+      // Selling short: the money comes in now, the shares are owed, and the gain is what the price fell.
+      Portfolio shorts = new Portfolio();
+      check(shorts.sellShort("CRM", 10, 80, 5) == 10 && shorts.shares("CRM") == -10 && shorts.cash == Portfolio.START + 800, "short 10");
+      check(shorts.sellShort("CRM", 5, 70, 6) == 5 && Math.abs(shorts.holdings.get("CRM").cost / -15 - 76.67) < 0.01, "short more averages: "
+         + shorts.holdings.get("CRM").cost);
+      Market flat = new Market(1, Arrays.asList("CRM"), none, first);
+      check(Math.abs(shorts.owed(flat) - 15 * flat.price("CRM")) < 1e-6, "owed at the price now");
+      check(Math.abs(shorts.worth(flat) - (Portfolio.START + 1150 - 15 * flat.price("CRM"))) < 1e-6, "a short counts against net worth");
+      check(shorts.sell("CRM", 1, 70, 7) == 0, "a short has nothing to sell");
+      check(shorts.buy("CRM", 100, 60, 8) == 15 && shorts.shares("CRM") == 0 && !shorts.holdings.containsKey("CRM"), "a buy covers no more than owed");
+      check(Math.abs(shorts.cash - (Portfolio.START + 1150 - 900)) < 0.01, "covering lower keeps the fall: " + shorts.cash);
+      check(shorts.buy("CRM", 2, 60, 9) == 2 && shorts.sellShort("CRM", 1, 60, 10) == 0, "no short while holding");
+      shorts.sell("CRM", 2, 60, 11);
+      shorts.sellShort("CRM", 4, 50, 12);
+      check(shorts.heldSince("CRM") == 12, "a short is held from its sale");
+      shorts.buy("CRM", 1, 40, 13);
+      check(shorts.shares("CRM") == -3 && Math.abs(shorts.holdings.get("CRM").cost + 150) < 1e-6, "a part cover keeps the average");
+      File shorted = File.createTempFile("stockchecker-short", ".txt");
+      shorted.delete();
+      Desk bear = Desk.load(shorted, Arrays.asList("CRM", "NFLX"), first);
+      for (int i = 0; i < 60; i++) {
+         bear.tick();
+      }
+      Desk.Order low = bear.setOrder("CRM", bear.market.price("CRM") * 0.9);
+      check(low != null && low.buy, "holding none, a line is a buy");
+      int room = bear.canSell("CRM", Integer.MAX_VALUE);
+      check(bear.sell("CRM", Integer.MAX_VALUE) == room && bear.portfolio.shares("CRM") == -room, "short max shorts the room");
+      check(bear.orders.isEmpty(), "shorting drops the buy lines put while holding none");
+      check(bear.canSell("CRM", 1) == 0 && bear.canSell("NFLX", 1) == 0 && bear.sell("NFLX", 1) == 0, "no room past the net worth");
+      check(bear.canBuy("CRM", Integer.MAX_VALUE) == room, "a buy covers what is owed");
+      Desk.Order cover = bear.setOrder("CRM", bear.market.price("CRM") * 1.5);
+      check(cover != null && cover.buy && cover.above, "short, a line above is a stop that covers");
+      Desk back = Desk.load(shorted, Arrays.asList("CRM"), first);
+      check(back.portfolio.shares("CRM") == -room && back.orders.size() == 1, "a short and its line survive a reload");
+      check(bear.buy("CRM", 1) == 1 && bear.orders.size() == 1, "a part cover keeps the line");
+      bear.buy("CRM", Integer.MAX_VALUE);
+      check(bear.portfolio.shares("CRM") == 0 && bear.orders.isEmpty(), "covering all drops the lines, so none turns into a buy");
+      shorted.delete();
 
       // Money text.
       check(Money.dollars(10234.5).equals("$10,234.50"), Money.dollars(10234.5));

@@ -134,6 +134,8 @@ final class ShortcutBoard extends JPanel {
    private final Consumer<List<Step>> onReady;
    private final List<ReadyList> readies = new ArrayList<>();
    private ReadyList.Recipe hint;
+   /** Record is on: each key tapped goes on the list. */
+   private boolean recording;
 
    /**
     * onPick runs when a key is clicked; onPress when one is double-clicked (pick it and press it). count: the field
@@ -233,6 +235,12 @@ final class ShortcutBoard extends JPanel {
          this.readies.add(card);
       }
       this.revalidate();
+      this.repaint();
+   }
+
+   /** Record turned on or off: the storyboard's line says what a tap does. */
+   void recording(boolean on) {
+      this.recording = on;
       this.repaint();
    }
 
@@ -483,8 +491,10 @@ final class ShortcutBoard extends JPanel {
       g.drawString("STEPS", x, y + 14);
       g.setFont(new Font("SansSerif", Font.PLAIN, 12));
       int n = this.shown.size();
-      String says = n == 0 ? (this.pocket ? "Add step, or start from a ready list:" : "Add step lists the picked key, or start from a ready list; DO IT!!! presses it in order.")
+      String says = this.recording ? (this.pocket ? "Recording: tap keys, Done when done" : "Recording: each key you tap goes on the list (tap it again to count it twice). Done stops.")
+         : n == 0 ? (this.pocket ? "Add step, or start from a ready list:" : "Add step lists the picked key, or start from a ready list; DO IT!!! presses it in order.")
          : n + " of " + WindowsEWindow.MAX_STEPS + (this.pocket ? ", each with the screen after it" : ", each frame the screen after it: point at one to see it bigger");
+      g.setColor(this.recording ? WindowsEWindow.RECORDING : MUTED);
       g.drawString(says, x + 48, y + 14);
       for (int i = 0; i < WindowsEWindow.MAX_STEPS; i++) {
          java.awt.Rectangle r = this.frame(i);

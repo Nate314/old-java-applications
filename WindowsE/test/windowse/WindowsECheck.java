@@ -58,6 +58,7 @@ public class WindowsECheck {
       boardChecks();
       lapChecks();
       sendChecks();
+      recordChecks();
       readyChecks();
       pillChecks();
       System.out.println("WindowsECheck: all checks passed");
@@ -334,6 +335,58 @@ public class WindowsECheck {
          check(String.valueOf(ReadyList.RECIPES.length).equals(got[2]), "Clear brings the ready lists back" + where + ": " + got[2]);
          check(keys.log.isEmpty(), "a ready list presses nothing" + where);
       }
+   }
+
+   /** Record: taps go on the list, a repeat counts the last step once more, at most 8 steps, and nothing is pressed. */
+   static void recordChecks() throws Exception {
+      List<Step> list = new ArrayList<>();
+      for (Shortcut s : new Shortcut[] {Shortcut.EXPLORER, Shortcut.EXPLORER, Shortcut.LEFT, Shortcut.EXPLORER}) {
+         list = WindowsEWindow.recorded(list, s);
+      }
+      check(Step.code(list).equals("Ex2-Left-E"), "taps E E Left E record Ex2-Left-E: " + Step.code(list));
+      List<Step> full = Step.parse("E-Left-E-Right-E-Up-E-Down");
+      check(WindowsEWindow.recorded(full, Shortcut.TASKS).size() == WindowsEWindow.MAX_STEPS, "a ninth key is not recorded");
+      check(Step.code(WindowsEWindow.recorded(full, Shortcut.DOWN)).endsWith("Downx2"), "the last key still counts on a full list");
+      check(WindowsEWindow.recorded(Step.parse("Ex999"), Shortcut.EXPLORER).get(0).times == Step.MOST_TIMES, "a count stops at 999");
+      if (java.awt.GraphicsEnvironment.isHeadless()) {
+         return;
+      }
+      for (boolean pocket : new boolean[] {false, true}) {
+         Recorder keys = new Recorder();
+         List<String> copied = new ArrayList<>();
+         String[] got = new String[2];
+         SwingUtilities.invokeAndWait(() -> {
+            WindowsEWindow w = new WindowsEWindow(keys, copied::add, null, null, pocket);
+            KeyCap e = cap(w, Shortcut.EXPLORER), right = cap(w, Shortcut.RIGHT);
+            e.doClick();   // Record off: a tap only picks
+            got[0] = pills(w).size() + " frames";
+            button(w, "Record").doClick();
+            e.doClick();
+            e.doClick();
+            right.doClick();
+            button(w, "Send").doClick();
+            button(w, "Done").doClick();
+            e.doClick();
+            got[1] = pills(w).size() + " frames, " + (button(w, "Record") != null ? "Record" : "no Record");
+            w.dispose();
+         });
+         String where = " (pocket " + pocket + ")";
+         check("0 frames".equals(got[0]), "a tap with Record off lists nothing" + where + ": " + got[0]);
+         check(copied.equals(Collections.singletonList("Ex2-Right")), "taps while recording become the list" + where + ": " + copied);
+         check("2 frames, Record".equals(got[1]), "Done stops recording" + where + ": " + got[1]);
+         check(keys.log.isEmpty(), "recording presses nothing" + where);
+      }
+   }
+
+   private static KeyCap cap(java.awt.Container in, Shortcut shortcut) {
+      for (java.awt.Component c : in.getComponents()) {
+         KeyCap k = c instanceof KeyCap && ((KeyCap) c).shortcut == shortcut ? (KeyCap) c
+            : c instanceof java.awt.Container ? cap((java.awt.Container) c, shortcut) : null;
+         if (k != null) {
+            return k;
+         }
+      }
+      return null;
    }
 
    private static List<ReadyList> cards(java.awt.Container in) {
