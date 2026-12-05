@@ -89,6 +89,8 @@ final class RunnerPanel extends JPanel {
    private static final int FLASH_STEPS = 60;
    private static final int BEST_STEPS = 150;
    private static final int SHAKE_STEPS = 14;
+   /** How tall the flag where your best run ended stands: its pennant and label clear of the tallest cactus (50). */
+   static final int END_FLAG = 62;
    /** The slow replay after a coached crash: steps it waits (past the shake), starts before the press and runs past the crash, then rests. */
    private static final int REPLAY_WAIT = 40;
    private static final int REPLAY_LEAD = 20;
@@ -899,9 +901,7 @@ final class RunnerPanel extends JPanel {
          if (newGhost) {
             this.records.ghost = Ghost.of(this.runner);
          }
-         if (best || newGhost) {
-            this.records.save();
-         }
+         this.records.ended(score);
          String send = this.tall > 0 ? "Tap Send run" : "Press C";
          if (raced != null && this.rival != null) {
             this.yourWins += score > raced.score ? 1 : 0;
@@ -1179,6 +1179,9 @@ final class RunnerPanel extends JPanel {
       paintWorld(g, replay != null ? replay : this.runner, this.sky, !blind);
       if (replay == null) {
          this.dust.paint(g, Sky.tint(DUST, dark), Sky.tint(PAPER, dark));
+      }
+      if (this.runner.state() == Runner.State.RUNNING && !this.bot.isOn()) {
+         this.paintEnds(g, this.runner, dark);
       }
       if (this.racing && !this.bot.isOn()) {
          g.setFont(SCORE);
@@ -1557,6 +1560,47 @@ final class RunnerPanel extends JPanel {
          g.drawPolygon(xs, ys, 3);
       }
       g.drawString(label, x - g.getFontMetrics().stringWidth(label) / 2, y + 19);
+   }
+
+   /**
+    * Where your runs ended, planted along the course: a small cross in the sand where each of your last runs crashed
+    * (older ones fainter, the latest labeled "last"), and a flag on the ground where your best run did. Only while a run
+    * is under way, and not while the bot plays, so its frame never has them.
+    */
+   private void paintEnds(Graphics2D g, Runner r, double dark) {
+      List<Integer> ends = this.records.ends;
+      Color muted = Sky.tint(MUTED, dark);
+      g.setFont(TINY);
+      FontMetrics fm = g.getFontMetrics();
+      int y = Runner.GROUND + 6;
+      for (int i = 0; i < ends.size(); i++) {
+         int x = endX(r, ends.get(i));
+         if (x < -20 || x > Runner.WIDTH + 20) {
+            continue;
+         }
+         g.setColor(see(muted, 90 + 165 * (i + 1) / ends.size()));
+         g.drawLine(x - 3, y, x + 3, y + 6);
+         g.drawLine(x + 3, y, x - 3, y + 6);
+         if (i == ends.size() - 1) {
+            g.drawString("last", x - fm.stringWidth("last") / 2, y + 17);
+         }
+      }
+      int best = this.records.best;
+      int x = endX(r, best);
+      if (best > 0 && x > -90 && x < Runner.WIDTH + 4) {
+         int top = Runner.GROUND - END_FLAG;
+         g.setColor(muted);
+         g.fillRect(x, top, 1, END_FLAG);
+         g.setColor(Sky.tint(DINO, dark));
+         g.fillPolygon(new int[] { x + 1, x + 15, x + 1 }, new int[] { top, top + 5, top + 10 }, 3);
+         g.setColor(muted);
+         g.drawString("BEST " + best, x + 3, top - 3);
+      }
+   }
+
+   /** Where on screen the dinosaur's nose was when a run that ended at score crashed, on runner's course as it is now. */
+   static int endX(Runner r, int score) {
+      return (int) Math.round(Runner.DINO_X + Runner.DINO_W + (score + 0.5) / 0.025 - r.distance());
    }
 
    static int guideX(Runner r, int need) {
