@@ -76,7 +76,7 @@ public final class Board extends JPanel {
 			"You pick: think of a number from 1 to 100 and I find it. You may even lie once.",
 			"Magic: say which of six cards hold your number, and I read your mind.",
 			"Hot & cold: no higher or lower, only warmer or colder than your last guess.",
-			"Codes: crack four digits from how many are in the right place.",
+			"Codes: crack four digits from how many are in the right place, or hide yours.",
 			"Liar: higher and lower, but one of my answers is a lie." };
 
 	private final Records records;
@@ -97,6 +97,8 @@ public final class Board extends JPanel {
 	private final WarmthView warmView = new WarmthView();
 	private Codebreak code;
 	private final CodebreakView codeView = new CodebreakView();
+	/** Codes the other way round: you hide a code and the computer cracks it. */
+	private boolean codeYours;
 	private Liar liar;
 	private final LiarView liarView = new LiarView();
 	/** Makes the computer's guess in a duel, a moment after yours. */
@@ -225,7 +227,12 @@ public final class Board extends JPanel {
 
 	/** Which buttons the window needs: 0 for guessing, 1 for You pick, 2 for Magic, 3 for a won range (Challenge a friend), 4 for hiding a number in Duel. */
 	private int kind() {
-		return isMagic() ? 2 : isPicking() ? 1 : canChallenge() ? 3 : isHiding() ? 4 : 0;
+		return isMagic() ? 2 : isPicking() ? 1 : canChallenge() ? 3 : isHiding() ? 4 : isCodeYours() ? 5 : isCode() ? 6 : 0;
+	}
+
+	/** True in Codes the other way round, where what is typed is your answer to the computer's guess. */
+	public boolean isCodeYours() {
+		return isCode() && code.isYours();
 	}
 
 	/** True before a duel starts, while your number is still to be hidden. */
@@ -235,7 +242,7 @@ public final class Board extends JPanel {
 
 	/** True when a range was just won or a code cracked, so it can be sent to a friend to beat. */
 	public boolean canChallenge() {
-		return game != null && !isDuel() && game.isFound() || isCode() && code.isFound();
+		return game != null && !isDuel() && game.isFound() || isCode() && !code.isYours() && code.isFound();
 	}
 
 	/** The challenge code for the game just won (see {@link #canChallenge}). */
@@ -284,6 +291,7 @@ public final class Board extends JPanel {
 		int before = kind();
 		if (challenge.isCode()) {
 			records.tried(GAMES[CODE_TAB - DUEL_TAB]);
+			codeYours = false;
 			startCode();
 			this.challenge = challenge;
 			code = new Codebreak(challenge.number());
@@ -373,15 +381,19 @@ public final class Board extends JPanel {
 	public void startCode() {
 		int before = kind();
 		endDuel();
-		code = new Codebreak(random);
+		code = codeYours ? Codebreak.yours(random) : new Codebreak(random);
 		challenge = null;
 		liar = null;
 		reader = null;
 		game = null;
 		magic = null;
 		warm = null;
-		say("Crack a code of four different digits, 1 to 9", TEXT, "Each answer counts digits in the right place (green) and in the wrong place (gold). "
-				+ Codebreak.LIMIT + " guesses.");
+		if (codeYours) {
+			say("Think of four different digits. Is it " + code.ask() + "?", TEXT, "Answer how many are in the right place, then the wrong place, as 12. I need about 5.");
+		} else {
+			say("Crack a code of four different digits, 1 to 9", TEXT, "Each answer counts digits in the right place (green) and in the wrong place (gold). "
+					+ Codebreak.LIMIT + " guesses.");
+		}
 		slide.stop();
 		repaint();
 		switched(before);
@@ -702,6 +714,38 @@ public final class Board extends JPanel {
 						coachText(code) + " " + guessesLeft(code.guessesLeft()) + ".");
 			}
 			break;
+		}
+		repaint();
+	}
+
+	/** Codes: crack the computer's code, or hide yours for it to crack (a new round either way). */
+	public void toggleCodeSide() {
+		if (isCode()) {
+			codeYours = !codeYours;
+			startCode();
+		}
+	}
+
+	/** I crack yours: {@code text} is your answer to the computer's guess, as two digits (right place, then wrong place). */
+	public void answerCode(String text) {
+		if (code.isOver()) {
+			startCode();
+			return;
+		}
+		int answer = CodebreakView.answerOf(text), asked = code.ask();
+		if (answer < 0) {
+			notice("Answer with two digits, each 0 to 4: 12 is 1 in the right place, 2 in the wrong place.");
+			return;
+		}
+		int count = code.guesses().size() + 1;
+		code.answerAsked(answer);
+		if (code.isFound()) {
+			say("Your code is " + asked + "!", RIGHT, "Cracked in " + guesses(count) + ". Enter plays again, or Give me a code to crack.");
+		} else if (code.isCaught()) {
+			say("Wait, no code fits!", HIGH, "No four different digits give all those answers. Did you count right? Enter plays again.");
+		} else {
+			int left = code.left();
+			say("Is it " + code.ask() + "?", TEXT, (left == 1 ? "Only one code fits" : Level.commas(left) + " codes fit") + " your answers. Right place, then wrong place.");
 		}
 		repaint();
 	}
@@ -1135,7 +1179,7 @@ public final class Board extends JPanel {
 		duelView.type(typed);
 		warmView.type(typed);
 		liarView.type(typed);
-		codeView.type(typed);
+		codeView.type(typed, text.trim().replace(",", ""));
 		repaint();
 	}
 

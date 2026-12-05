@@ -409,6 +409,36 @@ public class GameCheck {
 			most = Math.max(most, play.guesses().size());
 		}
 		check(most <= 7, "best play needs at most 7, not " + most);
+		// I crack yours: honest answers to the computer's guesses, from a random first guess, crack a spread of codes within 7.
+		random = new Random(7);
+		most = 0;
+		for (int i = 5; i < Codebreak.ALL.size(); i += 24) {
+			int secret = Codebreak.ALL.get(i);
+			Codebreak yours = Codebreak.yours(random);
+			check(yours.isYours() && yours.ask() > 0 && !yours.isOver(), "yours starts asking");
+			while (!yours.isOver()) {
+				yours.answerAsked(Codebreak.answer(secret, yours.ask()));
+				check(yours.fits(secret), "yours keeps " + secret);
+			}
+			check(yours.isFound() && yours.ask() == 0 && yours.guesses().get(yours.guesses().size() - 1) == secret, "yours cracks " + secret);
+			most = Math.max(most, yours.guesses().size());
+		}
+		check(most <= 7, "yours needs at most 7, not " + most);
+		// A miscounted answer is caught: say none of the first guess's digits are in the code, then answer honestly for that guess.
+		Codebreak lied = Codebreak.yours(random);
+		int first = lied.ask();
+		lied.answerAsked(0);
+		while (!lied.isOver()) {
+			lied.answerAsked(Codebreak.answer(first, lied.ask()));
+		}
+		check(lied.isCaught() && !lied.isFound() && lied.ask() == 0, "a wrong count is caught");
+		check(CodebreakView.answerOf("12") == 12 && CodebreakView.answerOf("02") == 2 && CodebreakView.answerOf("00") == 0 && CodebreakView.answerOf("40") == 40
+				&& CodebreakView.answerOf("31") < 0 && CodebreakView.answerOf("23") < 0 && CodebreakView.answerOf("2") < 0 && CodebreakView.answerOf("15") < 0
+				&& CodebreakView.answerOf("123") < 0, "typed answers");
+		Codebreak noted = Codebreak.yours(random);
+		check(CodebreakView.answerNote(noted, "") == null
+				&& CodebreakView.answerNote(noted, "1").startsWith("1 in the right place") && CodebreakView.answerNote(noted, "40").equals("Enter says I cracked it")
+				&& CodebreakView.answerNote(noted, "12").startsWith("Enter answers 1 right, 2 in the wrong place: "), "answer notes");
 		check(CodebreakView.summary(slow, 5).equals("Best guesses crack 4271 in 5."), "summary");
 	}
 
