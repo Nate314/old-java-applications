@@ -145,6 +145,8 @@ function Stop-Headless($session) {
     if ($script:ws) { $script:ws.Dispose(); $script:ws = $null }
     # The whole tree: Chrome's helper processes (crashpad, GPU, renderers) can outlive the browser and lock the profile.
     & taskkill.exe /PID $session.Browser.Id /T /F 2>&1 | Out-Null
+    # taskkill answers 128 or 255 when part of the tree has already exited; that is no failure of the calling script.
+    $global:LASTEXITCODE = 0
     Stop-Process -Id $session.Server.Id -ErrorAction SilentlyContinue
     $session.Browser.WaitForExit(5000) | Out-Null
     for ($i = 0; $i -lt 10 -and (Test-Path $session.Profile); $i++) {
