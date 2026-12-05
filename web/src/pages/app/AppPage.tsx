@@ -24,7 +24,7 @@ import { SITE, ShareTags } from '../../shared/ShareTags';
  */
 const BODY: Record<string, Record<string, string>> = {
   CircleSpawner: { 'data-own-layout': '', 'data-args-page': '' },
-  Clock: { 'data-tab-title': '' },
+  Clock: { 'data-tab-title': '', 'data-args-page': '' },
   DinoGame: { 'data-args-page': '' },
   FlappyBird: { 'data-files': 'bg.jpg bird.png bottomPipe.png ground.jpg topPipe.png', 'data-args': '120' },
   GroupCreator: { 'data-args-page': '' },

@@ -57,6 +57,13 @@ public final class ClockPanel extends JPanel implements MouseListener, MouseMoti
       this.clock.state.mode = mode;
    }
 
+   /** Opens the World tab on a friend's call. */
+   void openCall(Call call) {
+      ((WorldView) this.tabs[4]).open(call);
+      this.show(ClockState.WORLD);
+      this.changed();
+   }
+
    /** The tab strip, the tab and the help line, laid out for the panel's size. */
    @Override
    public final void paint(Graphics graphics) {
