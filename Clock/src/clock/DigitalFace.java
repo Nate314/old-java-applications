@@ -20,6 +20,8 @@ final class DigitalFace {
    private static final String[] DAYS = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
    /** How far the figures lean, as a fraction of their height. */
    private static final double SLANT = 0.08;
+   /** Where each weekday was last drawn, to tap it in or out of the alarm's days; null until drawn. */
+   Rectangle[] days;
 
    /** The segments lit for a figure, a dash (the middle one) or a blank. */
    static int segments(char figure) {
@@ -73,11 +75,18 @@ final class DigitalFace {
          light(g, "PM", clock.hours >= 12, pm);
       }
 
-      // The week with today lit, the date, and when the alarm rings.
+      // The week with today lit and, under each day, a bar lit on the days the alarm rings (while it is on); then the
+      // date, and when the alarm rings.
       double row = top + h + h * 0.24;
+      Alarm alarm = clock.state.alarm;
+      this.days = new Rectangle[7];
       for (int day = 0; day < 7; day++) {
-         light(g, DAYS[day], day == clock.dayOfWeek,
-               new Rectangle((int)(x + total * day / 7), (int)row, (int)(total / 7 * 0.85), (int)(label * 1.1)));
+         Rectangle box = new Rectangle((int)(x + total * day / 7), (int)row, (int)(total / 7 * 0.85), (int)(label * 1.1));
+         light(g, DAYS[day], day == clock.dayOfWeek, box);
+         g.setColor(alarm.isOn() && (alarm.days() >> day & 1) != 0 ? LIT : GHOST);
+         g.fillRect(box.x + box.width / 5, (int)(row + label * 1.1 + h * 0.035), box.width * 3 / 5, Math.max(2, (int)(h * 0.04)));
+         // A tap anywhere from over the name down to the date counts, for a finger.
+         this.days[day] = new Rectangle((int)(x + total * day / 7), (int)(row - h * 0.12), (int)Math.ceil(total / 7), (int)(label * 1.1 + h * 0.28));
       }
       String date = Ui.twoDigits(clock.month + 1) + "-" + Ui.twoDigits(clock.dayOfMonth) + "-" + clock.year;
       double dh = h * 0.26;

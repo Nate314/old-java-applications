@@ -61,8 +61,10 @@ final class ClockFace implements Tab {
          return (at - now > Alarm.DAWN ? "Dimmed for the night, sunrise from " + Ui.wallTime(at - Alarm.DAWN, state.twentyFour)
                : "Sunrise until the alarm") + ": tap to light it up";
       }
-      return (this.both ? "Drag knob: alarm   Click: " + (state.flip ? "LED clock" : "flip clock")
-            : state.analog ? "Drag knob: alarm   Click: digital" : "Up/Down: alarm   Click: " + (state.flip ? "analog" : "flip clock"))
+      // On the LED figures the weekdays are the alarm's days, to tap; elsewhere D steps through them.
+      String days = (this.both || !state.analog) && !state.flip ? "   Tap a day: alarm days" : "   D: alarm days";
+      return (this.both ? "Drag knob: alarm" + days + "   Click: " + (state.flip ? "LED clock" : "flip clock")
+            : state.analog ? "Drag knob: alarm" + days + "   Click: digital" : "Up/Down: alarm" + days + "   Click: " + (state.flip ? "analog" : "flip clock"))
             + "   Right click: 12/24 h   B: chimes";
    }
 
@@ -73,6 +75,7 @@ final class ClockFace implements Tab {
       this.chimesBox = new Rectangle(area.x, area.y, Math.min(area.width / 3, boxHeight * 4), boxHeight);
       this.alarmBox = new Rectangle(area.x + area.width - this.chimesBox.width, area.y, this.chimesBox.width, boxHeight);
       this.knobRadius = 0;
+      this.digital.days = null;
       Alarm alarm = this.clock.state.alarm;
       // Ringing, the clock shakes on its feet like a bell-topped alarm clock, unless the browser page asks for less motion.
       int shake = alarm.isRinging() && !Boolean.TRUE.equals(Toolkit.getDefaultToolkit().getDesktopProperty("oldjava.reducedMotion")) ? (int)Math.round(Math.sin(now / 18.0) * Math.max(2, margin * 0.8)) : 0;
@@ -225,12 +228,16 @@ final class ClockFace implements Tab {
       }
    }
 
-   /** When an alarm that is on rings, as said under the face. */
+   /** When an alarm that is on rings, as said under the face: on which days, and how long until (or the day, a day or more off). */
    private String alarmWhen(Alarm alarm, long now) {
       long snooze = alarm.snoozeUntil();
+      long at = alarm.nextAt(now);
+      // The weekdays or the weekend are named; any other set is too long for under the middle, and the LED row shows it.
+      String days = alarm.days() == Alarm.WEEKDAYS || alarm.days() == Alarm.WEEKEND ? alarm.daysName() + ": " : "";
       return alarm.isRinging() ? "Wake up!"
             : snooze > now ? "Snoozing, rings at " + Ui.wallTime(snooze, this.clock.state.twentyFour)
-            : "Rings in " + Alarm.wait(alarm.nextAt(now), now);
+            : at - now >= 24 * 60 * Countdown.MINUTE ? days + "rings " + Alarm.dayName(at) + " " + Ui.wallTime(at, this.clock.state.twentyFour)
+            : days + (days.isEmpty() ? "Rings in " : "rings in ") + Alarm.wait(at, now);
    }
 
    /** A brass channel {@code amount} of the way from the white face. */
@@ -285,6 +292,8 @@ final class ClockFace implements Tab {
    private boolean chimesPressed;
    private boolean alarmPressed;
    private boolean knobPressed;
+   /** The press tapped a weekday on the LED figures, so its release does not change the face. */
+   private boolean dayPressed;
    /** The press silenced a ringing alarm, so its release does nothing more. */
    private boolean hushed;
 
@@ -302,6 +311,12 @@ final class ClockFace implements Tab {
       }
       if (this.hushed) {
          this.clock.hushAlarm(!this.alarmPressed);
+         return;
+      }
+      int day = Ui.indexOf(this.digital.days, Ui.hit(this.digital.days, x, y));
+      this.dayPressed = !rightButton && !this.chimesPressed && !this.alarmPressed && day >= 0;
+      if (this.dayPressed) {
+         this.clock.state.alarm.toggleDay(day, now);
          return;
       }
       int dx = x - this.knobX;
@@ -324,9 +339,10 @@ final class ClockFace implements Tab {
    /** As in the original, on release: left click switches the face (analog, digital, flip clock), right click 12 and 24 hours. */
    @Override
    public void release(int x, int y, long now) {
-      if (this.hushed || this.knobPressed) {
+      if (this.hushed || this.knobPressed || this.dayPressed) {
          this.hushed = false;
          this.knobPressed = false;
+         this.dayPressed = false;
       } else if (this.alarmPressed) {
          if (this.alarmBox.contains(x, y)) {
             this.clock.state.alarm.toggle(now);
@@ -360,6 +376,8 @@ final class ClockFace implements Tab {
          this.clock.hushAlarm(false);
       } else if (keyCode == KeyEvent.VK_A) {
          alarm.toggle(now);
+      } else if (keyCode == KeyEvent.VK_D) {
+         alarm.cycleDays(now);
       } else if (keyCode == KeyEvent.VK_UP || keyCode == KeyEvent.VK_DOWN) {
          alarm.set(alarm.minute() / Alarm.STEP * Alarm.STEP + (keyCode == KeyEvent.VK_UP ? Alarm.STEP : -Alarm.STEP), now);
       } else {
