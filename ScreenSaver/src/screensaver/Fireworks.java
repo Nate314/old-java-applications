@@ -334,4 +334,14 @@ class Fireworks implements Saver {
    int bursts() {
       return this.bursts;
    }
+
+   @Override
+   public int count() {
+      return this.bursts;
+   }
+
+   @Override
+   public String tally(int n) {
+      return Saver.of(n, "firework");
+   }
 }

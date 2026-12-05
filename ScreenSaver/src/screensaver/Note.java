@@ -30,9 +30,13 @@ class Note {
 
    /** The line under the note: "Away since 2:05, 12 min" (12-hour, like the dot clock), "just now" in the first minute. */
    static String since(Date left, Date now) {
-      long minutes = Math.max(0, (now.getTime() - left.getTime()) / 60_000);
-      String ago = minutes < 1 ? "just now" : minutes < 60 ? minutes + " min" : minutes / 60 + " h " + minutes % 60 + " min";
-      return "Away since " + DotClock.face(left).trim() + ", " + ago;
+      return "Away since " + DotClock.face(left).trim() + ", " + ago(now.getTime() - left.getTime());
+   }
+
+   /** How long millis is: "just now" under a minute, "12 min", "1 h 5 min"; never negative. */
+   static String ago(long millis) {
+      long minutes = Math.max(0, millis / 60_000);
+      return minutes < 1 ? "just now" : minutes < 60 ? minutes + " min" : minutes / 60 + " h " + minutes % 60 + " min";
    }
 
    /** Where the card is on a width x height screen at time millis: it drifts, never leaving the screen. */
