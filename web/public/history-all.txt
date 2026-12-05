@@ -15,6 +15,348 @@
 ##NathaNOS opens today's Clock instead of the 2016 one it shipped with
 ##The culmination of 250 more attempts: the third run into master, with its history, story chapter and timeline
 ##The fourth run into master: each app installs by itself, 50 attempts on Fable (501 to 550), with its history and story chapter
+##The fifth run: every app to 27 changes (rounds 93 to 108)
+@@1796499713 Docs: the fifth run's history, its numbers and a tenth chapter on the story page
+HISTORY.md
+web
+@@1796497630 DinoGame: the course remembers you, a cross in the sand where each of your last 10 runs ended and a flag where your best did
+DinoGame
+@@1796497530 Windows key gets a backlight: the sun at the bottom of the shelf lights every key Blue, Green, Amber, Red, Purple or Silver, and the color is kept
+Windows
+web
+@@1796497115 Windows+E: on a phone, tap a step's frame for a bar of finger-sized buttons to turn its count, move it or take it off
+WindowsE
+@@1796497075 Sprite Floaty Stars: Lines joins near stars into constellations that tear and mend as they move, in every sky, with gold threads to your pointer
+SpriteFloatyStars
+@@1796497054 StockChecker's chart keeps the day's trades: each sale draws a line back to where its stake began and says what it made, and a closed stake stays shaded
+StockChecker
+@@1796497018 Ultimate Tic-Tac-Toe: Send a finished game, and whoever opens it watches it play back with every move graded
+UltimateTicTacToe
+web
+@@1796496452 TankGame closes in: 30 seconds into a round a barrage walks in from the edges of the field, so nobody can hide out a round at the side
+TankGame
+web
+@@1796496149 Synthesizer Keyboard lights the keys that fit the band: while the looper plays, the notes of the chord sounding now glow green, so every press sounds right
+SynthesizerKeyboard
+@@1796493586 NumberGuess Liar: when your first guess is the number, the hindsight chart says so instead of an empty plan
+NumberGuess
+@@1796493383 Flappy Bird shows how it is done: left alone on the title screen, the bird flies itself through the pipes, a ring at each flap, until a tap hands it over
+FlappyBird
+@@1796492884 Group Creator gives every group a topic: type them beside min and max, and each card's band names its group's topic, which Share and output.txt carry too
+GroupCreator
+web
+@@1796492789 NumberGuess Liar: a coach reads each guess in strikes to go, and a hindsight chart rings the lie beside the computer's plan
+NumberGuess
+@@1796492701 Music Theory Expert's sheet music gets a capo: Try capo 3 turns a song in Bb from barre chords into open G, D, Em and C shapes, and every chord box, name and sound follows
+MusicTheoryExpert
+@@1796492634 Screen Saver: while you were away, the wall says what you missed, with an amber tag on each little screen ("1 corner hit" on the bouncing logo, "3 mazes solved", "312 fireworks") and how long you were gone
+ScreenSaver
+@@1796492614 Circle Spawner messages: put / between words and the windows spell them one after another, and Send carries the whole card
+CircleSpawner
+web
+@@1796492368 Clock's alarm rings on the days you pick: tap the LED clock's weekdays in or out (or D for weekdays or the weekend), and a night with no alarm after it stays dark and quiet
+Clock
+@@1796489340 StockChecker's thumbnail, preview clip and share card retaken with its Trail and Skip buttons; Bible Downloader's card shows Read on
+web
+@@1796489340 Media scripts no longer end with taskkill's exit code (128 or 255) after a run that worked
+web
+@@1796489339 SimpleAlgorithms: a devil game that takes more than "always enough" now says the best method never needs over 16, and the README says the hint takes 16 or 17 for 8 boxes
+SimpleAlgorithms
+@@1796487088 Windows+E: turn a step's count in place, the - and + in a frame's corners (or Down and Up) make E x3 into E x4 and the screens follow
+WindowsE
+@@1796486911 SimpleAlgorithms: Weigh's Devil button deals boxes with no weights inside, and the balance tips each weighing the way that leaves more orders, so nobody sorts them in fewer than "always enough"
+SimpleAlgorithms
+@@1796486865 Bible Downloader: Read on, a gold band glides down the lines at your pace and the page turns by itself
+BibleDownloader
+web
+@@1796486837 StockChecker trails a stop: Trail (G) puts a sell line 1% under your shares that climbs with each new high and never falls back, drawn as a staircase on the chart
+StockChecker
+@@1796486674 Windows key's Show me: one click presses every shortcut in turn, so you watch File Explorer open, snap, fill the screen, task view and the desktop happen, ending at the Run box
+Windows
+web
+@@1796486626 Sprite Floaty Stars: Star Catcher's lasso, draw a loop round the gold stars to catch them all at once, but never round a black hole
+SpriteFloatyStars
+@@1796486548 Synthesizer Keyboard teaches a song By ear: it plays a phrase with the notes hidden, and you play it back from memory
+SynthesizerKeyboard
+web
+@@1796484611 Rubik's Cube: the turn arrow's self-check no longer fails or hangs on a busy machine
+RubiksCube2D
+@@1796482302 Rubik's Cube: Teach me's seven steps are numbered tabs, and a tap on one sets up a fresh cube at that step, so you can practice just the step you keep getting wrong
+RubiksCube2D
+web
+@@1796482089 Ultimate Tic-Tac-Toe: Win in two puzzles, endless positions where one move forces the game's win and the computer looks for a way out
+UltimateTicTacToe
+web
+@@1796482071 TankGame replays the winning shot: after each round the last second and a half plays back, the deciding shell traced bounce by bounce and its end slowed down
+TankGame
+@@1796481681 DinoGame: every jump and duck is graded as you clear it, PERFECT, GOOD, EARLY or LATE, with your streak counted
+DinoGame
+@@1796481541 NumberGuess Codes: hide a code of your own and watch the computer crack it from your answers
+NumberGuess
+web
+@@1796481269 Music Theory Expert's ear training gets a ninth drill, Seventh chords: hear a four-note chord and name it major 7th, dominant 7th, minor 7th, half-diminished or diminished 7th
+MusicTheoryExpert
+README.md
+web
+@@1796480861 Screen Saver: a sleep timer for a bedside screen, 15, 30 or 60 minutes (Z, or the Sleep chip on the wall), in whose last ten minutes the saver dims, slows and quiets like a music box winding down, until the screen is dark
+ScreenSaver
+web
+@@1796478746 Circle Spawner's preview clip shows the heart forming and spinning again, with the new Show button in its window
+web
+@@1796477612 Bible Downloader: Send a verse to a friend, its words and a link that opens their Bible at it, glowing on its page
+BibleDownloader
+web
+@@1796477381 Group Creator ends a quiz on a podium: Results (Q) raises the top three groups with their medals, names and scores, then rings and throws confetti for the winners
+GroupCreator
+web
+@@1796477290 Circle Spawner Show: press it and the windows play through every shape, a spin and a scatter by themselves
+CircleSpawner
+web
+@@1796477157 Windows+E: Dare a friend, while Match is on Send becomes Dare and copies your screen as a goal for a friend to make in the fewest presses
+WindowsE
+web
+@@1796477116 Synthesizer Keyboard plays a Duet: in free play, play a few notes and stop, and the keyboard answers your phrase in a sound of its own
+SynthesizerKeyboard
+web
+@@1796477085 Flappy Bird's Dare: send a friend a link to your very pipes and the score to beat; an installed Flappy Bird fits its window
+FlappyBird
+web
+@@1796476520 Windows key's phone dock gains Practice and Scan to press: two finger-wide keys under the arrows, so a phone can learn the shortcuts by heart or press them with one switch
+Windows
+@@1796474387 Stock Checker's thumbnail, preview clip and share card show the new Skip button under the chart
+web
+@@1796473185 Rubik's Cube: Send dares a friend with a link to the very cube you just solved, and they get your mix move for move and your count to beat
+RubiksCube2D
+web
+@@1796473081 SimpleAlgorithms: Hanoi's Map draws every position as a dot of a Sierpinski triangle, the printed solution down its right side, and you move by tapping the dots beside yours
+SimpleAlgorithms
+web
+@@1796472947 Screen Saver: slide up or down on a saver, as in a video player: the left half dims it for a bedside screen at night, the right half slows or speeds it, which a phone could not do before
+ScreenSaver
+web
+@@1796472754 StockChecker skips ahead: J runs the market to the next headline, report or filled line and pauses there, so a day plays as a handful of decisions
+StockChecker
+@@1796472734 Sprite Floaty Stars: Dance sets the Orbits suns falling round each other, waltzing like small galaxies, and a sun let go mid-drag is thrown
+SpriteFloatyStars
+web
+@@1796472625 NumberGuess Codes: challenge a friend to crack the same code, and see their path in gold beside yours
+NumberGuess
+web
+@@1796472620 Music Theory Expert's Songwriter fits chords to your melody: play or draw a tune, press Fit chords, and it picks the chords of the key that suit each bar
+MusicTheoryExpert
+@@1796470921 Clock's World tab keeps "Here" at its size when many cities are listed on a narrow page
+Clock
+web
+@@1796469353 Circle Spawner Puzzle: a dozen pieces fall out of your shape, and you drag each back into its gap
+CircleSpawner
+web
+@@1796468483 Windows+E: Tidy, when fewer presses leave the same screen, a green offer swaps in the shortest list (E E Tab Tab Left tidies to Win+E x2, Win+Left)
+WindowsE
+@@1796468446 Group Creator keeps team points for a quiz: tap + on a group's card (or press its number) for a point, and the group in the lead is ringed in gold
+GroupCreator
+web
+@@1796468323 DinoGame: Race the bot, a rival on every new course, the champion you bred or the original bot
+DinoGame
+web
+@@1796468305 Ultimate Tic-Tac-Toe: rematches swap sides, so every other game against the computer you play O and it opens
+UltimateTicTacToe
+@@1796468269 Clock's World tab sends a time for a call: Send copies it in words with a link, and a friend who opens it sees that moment in their own time beside yours
+Clock
+web
+@@1796467053 TankGame shells shoot each other down: fire straight back at a shell flying at you and both burst in the air
+TankGame
+@@1796466661 Sprite Floaty Stars' sent skies open from the home page too, and their title screen says a friend sent one
+web
+@@1796465175 NumberGuess Hot & cold: a coach reads each guess against the safest one, and a hindsight chart shows how the safest guesses would have found it
+NumberGuess
+@@1796465134 Synthesizer Keyboard sends your band: Send in the looper copies a link, and a friend who opens it hears your loop and can play over it
+SynthesizerKeyboard
+web
+@@1796465119 Music Theory Expert's Songwriter lets you draw your melody on the piano roll: click to write a note of the key, drag up or down to change it, right to hold it, click a note to take it out
+MusicTheoryExpert
+@@1796465004 SimpleAlgorithms: Fold x on the Sine & cosine tab folds x into -pi/2 to pi/2, as a math library does, so 3 or 4 terms follow the curve everywhere
+SimpleAlgorithms
+web
+@@1796464964 Sprite Floaty Stars: Send your Sky writing message and picture as a link, and whoever opens it sees them in their own stars
+SpriteFloatyStars
+web
+@@1796464826 Windows key works with one switch: Scan to press rings the key and each shortcut in turn, and a single click presses the one ringed
+Windows
+web
+@@1796464766 Screen Saver: an away note turns it into a sign on your desk, "Back soon" or "In a meeting" drifting over any saver with how long you have been away (A, or the Note chip on the wall)
+ScreenSaver
+web
+@@1796462894 Bible Downloader: a note written in the right margin stays in that margin at a larger text size, and a mark over a word stays on the word
+BibleDownloader
+@@1796461358 Play sheet: a frame that finishes loading no longer takes the keys from a bar button you moved to
+web
+@@1796460480 Bible Downloader: a pen to write in the margins, in ink, red or a yellow marker, each note staying beside its verse
+BibleDownloader
+web
+@@1796459153 Rubik's Cube: Replay plays your solve back from the mix, with an amber arrow on every turn that went round a loop
+RubiksCube2D
+@@1796459047 Ultimate Tic-Tac-Toe: play on from any move of a review, or redo a slip and find the better move
+UltimateTicTacToe
+@@1796458837 Clock becomes a bedside clock at night: dimmed through the night before the alarm, then a sunrise that lights the window like a wake-up light
+Clock
+@@1796458793 StockChecker's order lines drag: slide a stop or a target to a new price and each line says what it would make there
+StockChecker
+@@1796458629 DinoGame: Rewind 3 s after a crash and practice the stretch that stopped you
+DinoGame
+@@1796458599 TankGame gives the loser a pick: the tank destroyed in a round picks one of two powers to start the next one with
+TankGame
+@@1796454634 NumberGuess: games you have not tried wear a gold dot, the next one is ringed when a game ends, and pointing at a tab says what it holds
+NumberGuess
+web
+@@1796454344 Music Theory Expert's ear training gets an eighth drill, Progressions: hear the home chord and three more, then name all three in order
+MusicTheoryExpert
+README.md
+web
+@@1796454330 Circle Spawner on a phone on its side: the controls stand at the left and the shape gets the whole height
+CircleSpawner
+@@1796453889 Screen Saver: a twelfth saver, the original's green beads come alive in the Game of Life, and in play a finger draws living beads that burst into life
+README.md
+ScreenSaver
+web
+@@1796453604 Windows+E: Match, eight goal screens to make with the fewest presses (the card turns green when the little monitor matches)
+WindowsE
+web
+@@1796453593 GroupCreator fills a phone on its side: the names and sizes on one row, and the groups, wheel and roll call at full size across the screen
+GroupCreator
+web
+@@1796453454 SimpleAlgorithms: Printout is main's code with numbers to drag, rerunning the program as you go and greening the digits that agree with java.lang.Math
+SimpleAlgorithms
+web
+@@1796452266 Round 98: smoke.ps1 always sets its exit code, so a run where every page passed no longer reports taskkill's 255
+web
+@@1796449826 Sprite Floaty Stars: Flock is now a murmuration, the stars wheel as one flock and scatter from your pointer or a hunting hawk
+SpriteFloatyStars
+web
+@@1796449777 DinoGame: send a friend your run as a link, and they race its ghost on the same course
+DinoGame
+web
+@@1796449444 Rubik's Cube: Shapes puts a mark on every color (a blue dot, a red triangle, an orange square, a green plus, a yellow star) so a color-blind player can tell red, orange and green apart, on the 3D cube, its mirrors, the flat net and My cube
+RubiksCube2D
+@@1796449200 Synthesizer Keyboard's looper starts with a band: one press of Band brings in a bass and chords to play over, in four grooves
+SynthesizerKeyboard
+@@1796449146 Windows key teaches its shortcuts by heart: Practice on the shelf hides what each one does and asks for them by name, pressing nothing, until you know them
+Windows
+web
+@@1796449108 Bible Downloader: three ribbons, red, gold and green, each keeping its own place, their ends hanging at the foot to tap
+BibleDownloader
+web
+@@1796448540 Clock on a phone on its side: the Timer, Stopwatch and Focus dials fill the height, with their buttons beside them
+Clock
+@@1796446065 Round 97: Number Guess's and Stock Checker's title card points shortened so their cards scroll no more than before at 900x600
+web
+@@1796446065 Stock Checker's report times and prices in the browser now match the desktop's: day 1's CRM reports at noon in both
+StockChecker
+web
+@@1796444008 Music Theory Expert's sheet music gets a guitar chord chart: a chord box for every chord of your song, gold as it plays, a click to hear it
+MusicTheoryExpert
+@@1796443561 SimpleAlgorithms: Pathfinding opens on All five, the five searches racing side by side on small maps, placed as they reach the goal
+SimpleAlgorithms
+@@1796443503 NumberGuess: Liar, find the number when one of the computer's higher or lower answers is a lie
+NumberGuess
+web
+@@1796443417 StockChecker has report days: a stock can jump 3% to 7% at a set time, and the desk counts down to it
+StockChecker
+web
+@@1796443241 Windows+E: on opening, the little monitor plays what DO IT!!! will do, and a friend's list plays step by step
+WindowsE
+@@1796443194 Synthesizer Keyboard sings along: every song's words ride over the falling notes, karaoke style, the next syllable gold with its key
+SynthesizerKeyboard
+@@1796443022 Screen Saver: a Mirror button on the wall (or K) shows every saver through a kaleidoscope, twelve mirrored slices round the middle, and in play a tap lands under the finger and in eleven other places
+ScreenSaver
+web
+@@1796441399 Launcher's saves file carries Sprite Floaty Stars' Sky writing picture too
+Launcher
+@@1796441399 Windows key: a double-click locks it without opening Start again, so the first key typed is a shortcut
+Windows
+@@1796441399 TankGame's balance check plays twenty computer matches and wants each side to win at least four
+TankGame
+@@1796439275 Bible Downloader: Go to brings its own keypad on a phone, lighting only the keys that still spell a passage
+BibleDownloader
+web
+@@1796439160 Windows+E: tap or swipe the little monitor and it writes the keys (swipe a window left for Win+Left, tap for Win+E)
+WindowsE
+@@1796438989 DinoGame on an upright phone: Two players race in close-up, the evolving bots get big readouts, and the whole run fills the screen
+DinoGame
+@@1796438867 Windows key locks down with a double-click, so one hand can type Win+E, Win+arrows and more in a row, and it lets go by itself after 15 seconds
+Windows
+@@1796438859 StockChecker compares: K draws every stock on the desk from the same open, so the leader and the laggard show at a glance
+StockChecker
+web
+@@1796438064 TankGame's computer plays bank shots: hide behind a wall and it bounces one off the edge to reach you, showing its line as it lines up
+TankGame
+web
+@@1796438064 Sprite Floaty Stars: your Sky writing picture is kept for next time, and Show turns the stars from your words into your picture and back
+SpriteFloatyStars
+web
+@@1796436411 Rubik's Cube: the drag self-check drives the 3D view's ticks alone, so a busy machine no longer fails it
+RubiksCube2D
+@@1796436066 Screen Saver: lead the Maze walker in play by pointing left, middle or right, and the map at the orb compares your steps with the left wall's
+ScreenSaver
+@@1796435534 Rubik's Cube on a phone: hold the Timer and it becomes one big pad over the controls, a tap anywhere stops it, and Hint, Teach me and Timer speak of fingers, not keys
+RubiksCube2D
+@@1796435495 Synthesizer Keyboard plays a song In time: the notes fall at tempo after a count-in, and every press is judged on time, early or late
+SynthesizerKeyboard
+web
+@@1796435322 Music Theory Expert's Chord finder suggests what comes next: the empty boxes in Your chords offer the chords that usually follow, one click adds them
+MusicTheoryExpert
+web
+@@1796435036 NumberGuess Hot & cold: point at a number to see how its answer would split what still fits, warmer in red and colder in blue
+NumberGuess
+@@1796434860 SimpleAlgorithms: on a tall phone the Algorithm Lab fills the screen to its foot, and Hanoi and Weigh grow into the extra height
+SimpleAlgorithms
+@@1796434743 TankGame walls crumble under fire: each shell cracks a wall, the fifth brings it down in a cloud of rubble
+TankGame
+web
+@@1796432423 Play sheet: Forward keeps the page where it is, so a page that grew under the sheet does not move when it closes again
+web
+@@1796431546 NumberGuess: a coach for Codes reads every guess against the best one, and shows how the best guesses would have cracked it
+NumberGuess
+@@1796431248 Music Theory Expert: a seventh ear training drill, Play it back, where you hear a tune and play it back on the keys
+MusicTheoryExpert
+README.md
+web
+@@1796431209 SimpleAlgorithms: the Sorting race's Code view shows the followed sort's code, its step's line lit and a run count beside each line
+SimpleAlgorithms
+web
+@@1796430991 Screen Saver: pick which savers take turns, with an In turn box on every little screen of the wall (a tap takes one out of the cycle, dimmed, and back in), kept for next time
+ScreenSaver
+web
+@@1796430967 Windows+E: drag a step's frame to reorder the list, and watch every frame show the new order's screens as you drag
+WindowsE
+@@1796430836 Windows key slides to its corners: up-left for File Explorer, up-right for Run, down-left for the desktop, down-right for task view, so every shortcut is one slide away
+Windows
+web
+@@1796430630 StockChecker lets you try a day again: replay the same market from 9:30 against the ghost of your last try
+StockChecker
+web
+@@1796429387 Round 93: a shorter Screen Saver hint, so its title card scrolls less at 900x600, and new share cards for Screen Saver and Windows+E
+web
+@@1796428021 NumberGuess: Codes, crack a four-digit code from how many digits are in the right place
+NumberGuess
+web
+@@1796427739 Windows key tucks into the side of the screen: drag it partly off the left or right edge and it folds into a slim tab that brings the key back out when you point at it
+Windows
+@@1796427706 Windows+E: Record a list by tapping keys (E, E, Left is Win+E x2, Win+Left)
+WindowsE
+web
+@@1796427648 SimpleAlgorithms: on a phone on its side the Algorithm Lab fills the screen, with its tabs down the left and its buttons down the right
+SimpleAlgorithms
+@@1796427627 StockChecker sells short: a falling stock pays too, with Short and Cover buttons and a short's stake on the chart
+StockChecker
+web
+@@1796427594 MusicTheoryExpert: Write a tune writes a melody over your chords and plays it
+MusicTheoryExpert
+@@1796427546 Screen Saver: an eleventh saver, fireworks over a city at night, where a click or a tap sends a rocket up to burst right there
+README.md
+ScreenSaver
+web
+@@1796424005 The story counts every change to each app, 737 in all, and a row lists them
+web
 @@1796411191 Docs: name both builders who showed a desktop window in the fourth run's history
 HISTORY.md
 @@1796411121 Docs: the fourth run's history, numbers, story chapter and timeline cover all 50 attempts
