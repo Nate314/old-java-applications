@@ -498,6 +498,7 @@ public class GamePanel extends JPanel
             scoreBar(g, battle.red(), battle.redWins(), false);
             scoreBar(g, battle.green(), battle.greenWins(), true);
             notice(g);
+            clashWord(g);
         }
         // A pause card or countdown takes the round banner's place in the middle.
         if (!battle.held()) banner(g);
@@ -650,6 +651,19 @@ public class GamePanel extends JPanel
         outlined(g, power.label.toUpperCase(), MEDIUM, power.color, tank.x(), y, alpha);
         outlined(g, power.what, SMALL, Color.WHITE, tank.x(), y + 17, alpha);
     }
+
+    /** Where two shells shot each other down: a word rising and fading over the spot. */
+    private void clashWord(Graphics2D g)
+    {
+        double[] at = battle.clash();
+        int age = battle.clashTicks();
+        if (at == null || age >= CLASH_TICKS) return;
+        int alpha = Math.min(255, 255 * (CLASH_TICKS - age) * 3 / CLASH_TICKS);
+        int y = Math.max(96, (int) (at[1] - 14 - age * 0.4));
+        outlined(g, "SHOT DOWN", MEDIUM, new Color(255, 236, 170), at[0], y, alpha);
+    }
+
+    private static final int CLASH_TICKS = 60;
 
     /** Text centered on x with a dark outline, so it reads on grass and walls, kept inside the field. */
     private void outlined(Graphics2D g, String text, Font font, Color color, double centerX, int baseline, int alpha)

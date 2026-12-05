@@ -36,6 +36,7 @@ public final class BattleCheck
         hitBox();
         shellsHitTheOtherTankOnly();
         shellsBounceOnce();
+        shellsShootEachOtherDown();
         tanksAreSolid();
         reloadLimitsFire();
         wallsStopShellsAndTanks();
@@ -73,7 +74,9 @@ public final class BattleCheck
         Script redKeys = new Script();
         Tank red = new Tank("Red", Color.RED, redKeys, 100, 250, 90);
         Tank green = new Tank("Green", Color.GREEN, new Script(), 380, 250, 270);
-        Battle battle = new Battle(red, green, new ComputerControls(new Random(2)), Record.load(file));
+        // Two seeds: two computers on one seed mirror each other move for move, so every shot meets the other's head on
+        // in the air and is shot down, and the round never ends (the game gives each computer its own Random).
+        Battle battle = new Battle(red, green, new ComputerControls(new Random(1)), Record.load(file));
         battle.setRandom(new Random(2));
         battle.toggleWatch();
         assert battle.watching() && red.controls() instanceof ComputerControls;
@@ -134,6 +137,49 @@ public final class BattleCheck
         int ticks = 0;
         while (s.move(W, H)) ticks++;
         assert ticks > 40 && s.x() < 0;          // flew out the far side after one bounce
+    }
+
+    /** Shells of the two tanks that meet in the air burst each other; a near miss or a tank's own volley does not. */
+    private static void shellsShootEachOtherDown()
+    {
+        Tank a = tank(new Script(), 100, 200, 90);
+        Tank b = tank(new Script(), 380, 200, 270);
+        // Head on, 15 px apart: they pass through each other within one move, which still counts.
+        Shell x = new Shell(a, 200, 200, 1, 0);
+        Shell y = new Shell(b, 215, 200, -1, 0);
+        x.move(W, H);
+        y.move(W, H);
+        assert Shell.meet(x, y) && Shell.meet(y, x);
+        Shell side = new Shell(b, 215, 215, -1, 0);
+        Shell own = new Shell(a, 215, 200, -1, 0);
+        Shell fresh = new Shell(a, 200, 200, 1, 0);
+        fresh.move(W, H);
+        side.move(W, H);
+        own.move(W, H);
+        assert !Shell.meet(fresh, side) && !Shell.meet(fresh, own);
+
+        // In a match: both tanks fire at each other on the same tick, the shells meet halfway and nobody is hit.
+        Script redKeys = new Script();
+        Script greenKeys = new Script();
+        Tank red = new Tank("Red", Color.RED, redKeys, 100, 250, 90);
+        Tank green = new Tank("Green", Color.GREEN, greenKeys, 380, 250, 270);
+        Battle battle = new Battle(red, green, new ComputerControls(new Random(1)), null);
+        battle.setLayouts(Arena.OPEN);
+        Sounds sounds = Sounds.silent();
+        battle.setSounds(sounds);
+        greenKeys.fire = true;
+        battle.tick(W, H);
+        for (int i = 0; i < Battle.ROUND_START_TICKS; i++) battle.tick(W, H);
+        assert battle.phase() == Battle.Phase.FIGHT;
+        redKeys.fire = greenKeys.fire = true;
+        battle.tick(W, H);
+        assert battle.shells().size() == 2 && battle.clash() == null;
+        for (int i = 0; i < 30 && !battle.shells().isEmpty(); i++) battle.tick(W, H);
+        assert battle.shells().isEmpty() && battle.clash() != null && Math.abs(battle.clash()[0] - 240) < 12
+                        && Math.abs(battle.clash()[1] - 250) < 1 : "the shells did not meet halfway";
+        assert red.health() == Tank.MAX_HEALTH && green.health() == Tank.MAX_HEALTH;
+        assert sounds.heard().contains("clash") && !sounds.heard().contains("hit") : sounds.heard();
+        assert battle.clashTicks() < 30;
     }
 
     private static void tanksAreSolid()

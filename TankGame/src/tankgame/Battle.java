@@ -109,6 +109,9 @@ public class Battle
     private Supply.Power     noticePower;
     private Tank             noticeTank;
     private int              noticeTicks;
+    /** Where two shells last shot each other down this round (null for none), and ticks since, for its word. */
+    private double[]         clash;
+    private int              clashTicks;
     /** The loser's pick: the two powers offered, which one is chosen, and the one taken, for the next round. */
     private final Supply.Power[] offer          = new Supply.Power[2];
     private int              choice;
@@ -153,6 +156,7 @@ public class Battle
         supplyClock = 0;
         nextDrop = FIRST_DROP_TICKS;
         noticePower = null;
+        clash = null;
         if (picked != null)
         {
             // The loser's pick starts the round on the tank, said over it like a crate's power.
@@ -313,6 +317,7 @@ public class Battle
         }
         phaseTicks++;
         noticeTicks++;
+        clashTicks++;
         switch (phase)
         {
             case TITLE:
@@ -343,6 +348,7 @@ public class Battle
                 break;
             case ROUND_OVER:
                 shells.removeIf(shell -> !fly(shell, width, height));
+                clashes();
                 if (phaseTicks >= ROUND_OVER_TICKS) finishRound();
                 break;
             case PICK:
@@ -366,6 +372,7 @@ public class Battle
         drive(green, red, width, height);
         shells.removeIf(shell -> !fly(shell, width, height) || strike(shell, red, width, height)
                         || strike(shell, green, width, height) || shootCrate(shell));
+        clashes();
         supplies(width, height);
         if (red.isAlive() && green.isAlive()) return;
         explodeIfDead(red);
@@ -483,6 +490,29 @@ public class Battle
             shake(2);
         }
         return flying;
+    }
+
+    /** Two shells of the two tanks that meet in the air burst each other, so a shell can be shot down. */
+    private void clashes()
+    {
+        for (int i = 0; i < shells.size(); i++)
+            for (int j = i + 1; j < shells.size(); j++)
+            {
+                if (!Shell.meet(shells.get(i), shells.get(j))) continue;
+                Shell a = shells.remove(j);
+                Shell b = shells.remove(i);
+                double x = (a.x() + b.x()) / 2;
+                double y = (a.y() + b.y()) / 2;
+                Spark.burst(sparks, x, y, 12, 3.5, a.owner().color());
+                Spark.burst(sparks, x, y, 12, 3.5, b.owner().color());
+                Spark.blast(sparks, x, y, 30);
+                shake(3);
+                sounds.clash();
+                clash = new double[] { x, y };
+                clashTicks = 0;
+                i--;
+                break;
+            }
     }
 
     /** A wall falls in a cloud of its own material, leaving rubble on the ground for the rest of the round. */
@@ -771,6 +801,17 @@ public class Battle
     public int noticeTicks()
     {
         return noticeTicks;
+    }
+
+    /** Where two shells last shot each other down this round, or null. */
+    public double[] clash()
+    {
+        return clash;
+    }
+
+    public int clashTicks()
+    {
+        return clashTicks;
     }
 
     public Phase phase()
