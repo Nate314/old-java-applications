@@ -43,6 +43,8 @@ public class Main extends JFrame implements ActionListener {
 	private final JButton how = new JButton("How it works");
 	private final JButton again = new JButton("Again");
 	private final JButton send = new JButton("Challenge a friend");
+	/** Codes: switch between cracking the computer's code and hiding yours for it to crack. */
+	private final JButton side = new JButton("Let me hide one");
 	/** The number pad's keys, in two rows. */
 	private static final String[] PAD_KEYS = { "1", "2", "3", "4", "5", "⌫", "6", "7", "8", "9", "0", "Enter" };
 	/** Under the board on an upright phone: the digits, a backspace and Enter, typing into the field. */
@@ -76,6 +78,7 @@ public class Main extends JFrame implements ActionListener {
 		panel.add(how);
 		panel.add(again);
 		panel.add(send);
+		panel.add(side);
 		this.add(board, BorderLayout.CENTER);
 		if (board.hasPad()) {
 			addPad();
@@ -96,6 +99,10 @@ public class Main extends JFrame implements ActionListener {
 		how.addActionListener(event -> answer(board::explain));
 		again.addActionListener(event -> answer(board::again));
 		send.addActionListener(event -> sendChallenge());
+		side.addActionListener(event -> {
+			board.toggleCodeSide();
+			showButtons();
+		});
 		// The board marks the typed number as it changes (keys, a paste or a cut), before Enter guesses it.
 		textField.getDocument().addDocumentListener(new DocumentListener() {
 			@Override
@@ -146,15 +153,17 @@ public class Main extends JFrame implements ActionListener {
 		how.setText(board.isExplaining() ? "Hide how" : "How it works");
 		again.setVisible(read);
 		send.setVisible(typing && board.canChallenge());
+		side.setVisible(board.isCode() && !send.isVisible());
+		side.setText(board.isCodeYours() ? "Give me a code" : "Let me hide one");
 		if (padRow != null) {
 			// You pick and Magic are answered with their own buttons, so the board takes the pad's room.
 			padRow.setVisible(typing);
 		}
 		// In Duel the first number hides yours, so the row says so.
-		prompt.setText(board.isHiding() ? "Your number" : "Your guess");
-		button.setText(board.isHiding() ? "HIDE" : "SUBMIT");
-		// Challenge a friend takes the prompt's place, so the row still fits a phone (the field keeps the prompt's name).
-		prompt.setVisible(typing && !send.isVisible());
+		prompt.setText(board.isHiding() ? "Your number" : board.isCodeYours() ? "Your answer" : "Your guess");
+		button.setText(board.isHiding() ? "HIDE" : board.isCodeYours() ? "ANSWER" : "SUBMIT");
+		// Challenge a friend (or Codes' switch) takes the prompt's place, so the row still fits a phone (the field keeps the prompt's name).
+		prompt.setVisible(typing && !send.isVisible() && !side.isVisible());
 		panel.revalidate();
 		panel.repaint();
 		if (!typing) {
@@ -218,7 +227,7 @@ public class Main extends JFrame implements ActionListener {
 		textField.setFont(new Font("SansSerif", Font.BOLD, 20));
 		textField.setBackground(Board.BACKGROUND);
 		textField.setForeground(Board.TEXT);
-		for (JButton each : new JButton[] { button, lower, correct, higher, fib, yes, no, how, again, send }) {
+		for (JButton each : new JButton[] { button, lower, correct, higher, fib, yes, no, how, again, send, side }) {
 			boolean main = each == button || each == correct || each == yes || each == again;
 			each.setBackground(main ? Board.POSSIBLE : Board.SELECTED);
 			each.setForeground(main ? Board.BACKGROUND : Board.TEXT);
@@ -300,6 +309,10 @@ public class Main extends JFrame implements ActionListener {
 		textField.requestFocus();
 		if (board.isOver()) {
 			board.again();
+			return;
+		}
+		if (board.isCodeYours()) {
+			board.answerCode(text);
 			return;
 		}
 		try {
