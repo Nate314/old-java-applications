@@ -85,6 +85,7 @@ public final class CircleCreatorWindow extends JFrame {
    private final JButton spinButton = new JButton("Spin");
    private final JButton sendButton = new JButton("Send");
    private final JButton puzzleButton = new JButton("Puzzle");
+   private final JButton showButton = new JButton("Show");
    /** Keeps every window of the shape in front of all other windows. */
    private final JCheckBox onTopBox = new JCheckBox("On top");
    /** Puts a link (or, on the desktop, a code) on the clipboard; the address of this page in the browser, else null. */
@@ -122,6 +123,13 @@ public final class CircleCreatorWindow extends JFrame {
    private final Timer jellyTimer = new Timer(FRAME_MILLIS, event -> this.jellyStep());
    private final Timer spinTimer = new Timer(FRAME_MILLIS, event -> this.spinStep());
    private final Timer puzzleTimer = new Timer(FRAME_MILLIS, event -> this.puzzleStep());
+   private final Timer showTimer = new Timer(TICK_MILLIS, event -> this.showStep());
+   /** The Show's steps while it is on (else null), the next one, and when it may start (nanoTime ms). */
+   private List<String> showSteps;
+   private int showAt;
+   private long showNext;
+   /** True while the Show itself changes the shape, which must not stop it as a visitor's change does. */
+   private boolean acting;
    private Spin spin;
    /** The puzzle being solved, the fall of its pieces (over puzzle.pieces(), in order) and the piece held, or -1. */
    private Puzzle puzzle;
@@ -249,6 +257,7 @@ public final class CircleCreatorWindow extends JFrame {
       actionRow.add(this.createButton);
       actionRow.add(this.spinButton);
       actionRow.add(this.puzzleButton);
+      actionRow.add(this.showButton);
       actionRow.add(this.sendButton);
       JPanel statusRow = new JPanel();
       statusRow.add(this.status);
@@ -335,6 +344,7 @@ public final class CircleCreatorWindow extends JFrame {
       });
       this.spinButton.setToolTipText("Turn the shape round like a coin");
       this.spinButton.addActionListener(event -> {
+         this.endShow();
          if (this.spin != null) {
             this.endSpin();
             this.showBuilt();
@@ -348,6 +358,15 @@ public final class CircleCreatorWindow extends JFrame {
             this.show(MORPH_FRAMES);   // give up: the shape is made again from its windows where they lie
          } else {
             this.startPuzzle();
+         }
+      });
+      this.showButton.setToolTipText("Watch the windows play through every shape and trick");
+      this.showButton.addActionListener(event -> {
+         if (this.showSteps != null) {
+            this.endShow();
+            this.showBuilt();
+         } else {
+            this.startShow();
          }
       });
       this.sendButton.setToolTipText("Copy a link that builds this shape on a friend's screen");
@@ -447,6 +466,7 @@ public final class CircleCreatorWindow extends JFrame {
     * screen (as in a Clock tick) so the letters that stay only slide over; any other shape turns into the word.
     */
    private void typed() {
+      this.endShow();
       if (!Shapes.WORD.equals(this.chosenShape) || !Shapes.WORD.equals(this.builtShape) || this.slices.isEmpty()
             || this.scatterTimer.isRunning()) {
          this.pick(Shapes.WORD);
@@ -696,7 +716,7 @@ public final class CircleCreatorWindow extends JFrame {
 
    /** Saves the current choices and drawing for next time. */
    private void remember() {
-      if (this.fromFriend) {
+      if (this.fromFriend || this.showSteps != null) {   // the Show's shapes are not the visitor's choices
          return;
       }
       this.saved.put("shape", this.chosenShape);
@@ -786,6 +806,11 @@ public final class CircleCreatorWindow extends JFrame {
    private void showBuilt() {
       if (this.slices.isEmpty()) {
          this.status.setText("Draw on the pad and the windows follow.");
+         return;
+      }
+      if (this.showSteps != null) {
+         this.status.setText("The show, " + this.showAt + " of " + this.showSteps.size() + ": " + this.shapeName()
+            + ". Stop ends it.");
          return;
       }
       if (this.playTimer.isRunning()) {
@@ -1173,6 +1198,66 @@ public final class CircleCreatorWindow extends JFrame {
       this.status.setText("Solved in " + seconds + " s! Press Puzzle for another.");
    }
 
+   /** Starts the Show: the windows play through the other shapes, a spin and a scatter, and come back (see Show). */
+   private void startShow() {
+      this.stopPlaying();
+      this.showSteps = Show.steps(this.chosenShape, !Shapes.cleanWord(this.wordField.getText()).isEmpty(),
+         Boolean.TRUE.equals(Toolkit.getDefaultToolkit().getDesktopProperty("oldjava.reducedMotion")));
+      this.showAt = 0;
+      this.showNext = 0;
+      this.showButton.setText("Stop");
+      this.status.setText("The show: watch, or press Stop.");
+      this.showTimer.start();
+   }
+
+   /**
+    * The Show's next step, once the windows have settled and the step before has been held long enough. A Clock
+    * keeps ticking while it is held, so its ticks do not hold it longer.
+    */
+   private void showStep() {
+      if (this.showSteps == null) {
+         return;
+      }
+      long now = System.nanoTime() / 1_000_000;
+      if (this.buildTimer.isRunning() || this.morphTimer.isRunning() || this.scatterTimer.isRunning()) {
+         if (!Shapes.CLOCK.equals(this.builtShape) || this.scatterTimer.isRunning()) {
+            this.showNext = Math.max(this.showNext, now + Show.HOLD_MILLIS);
+         }
+         return;
+      }
+      if (now < this.showNext) {
+         return;
+      }
+      if (this.showAt == this.showSteps.size()) {
+         this.endShow();
+         this.showBuilt();
+         return;
+      }
+      String step = this.showSteps.get(this.showAt++);
+      this.acting = true;
+      try {
+         if (Show.SPIN.equals(step)) {
+            this.startSpin();
+         } else if (Show.SCATTER.equals(step)) {
+            this.scatter();
+         } else {
+            this.pick(step);
+         }
+      } finally {
+         this.acting = false;
+      }
+      this.showNext = now + Show.hold(step);
+   }
+
+   private void endShow() {
+      if (this.showSteps == null) {
+         return;
+      }
+      this.showTimer.stop();
+      this.showSteps = null;
+      this.showButton.setText("Show");
+   }
+
    /** Ends the puzzle, the pieces left where they are and layered as in a built shape. */
    private void endPuzzle() {
       if (this.puzzle == null) {
@@ -1193,6 +1278,9 @@ public final class CircleCreatorWindow extends JFrame {
     * where they are.
     */
    private void stopAll() {
+      if (!this.acting && !this.ticking) {
+         this.endShow();   // the visitor took over
+      }
       this.endPuzzle();
       this.endSpin();
       this.endJelly();
