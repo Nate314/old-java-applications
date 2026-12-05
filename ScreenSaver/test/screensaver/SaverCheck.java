@@ -173,6 +173,7 @@ public class SaverCheck {
       checkMirror();
       checkNote();
       checkSleep();
+      checkAway();
 
       System.out.println("SaverCheck passed");
    }
@@ -769,6 +770,71 @@ public class SaverCheck {
          check(gallery.button(chip.x + chip.width / 2, chip.y + chip.height / 2) == Gallery.SLEEP, "a click on the Sleep chip presses it" + at);
          check(greenPixels(image.getSubimage(chip.x, chip.y, chip.width, chip.height)) > chip.width * chip.height / 30, "the Sleep chip is lit while the timer runs" + at);
       }
+   }
+
+   /** While you were away: what the savers count, their tags in words, and the tags drawn on the wall in their own place. */
+   private static void checkAway() {
+      List<Saver> list = savers();
+      int[] counts = new int[list.size()];
+      for (int i = 0; i < list.size(); i++) {
+         Saver s = list.get(i);
+         s.reset(1920, 1080, new Random(3));
+         for (int t = 0; t < 6_000; t++) {
+            int before = s.count();
+            s.tick(100);
+            check(s.count() >= before, s.name() + "'s count never goes back");
+         }
+         counts[i] = s.count();
+         boolean counts10 = s instanceof Tiles || s instanceof Pipes || s instanceof Maze || s instanceof Fireworks || s instanceof Life;
+         check(!counts10 || counts[i] > 0, s.name() + " counts what it did in ten minutes: " + counts[i]);
+         check((s.tally(1) == null) == (counts[i] == 0 && !(s instanceof BouncingLogo)), s.name() + " has words only if it counts: " + s.tally(1));
+      }
+      BouncingLogo logo = new BouncingLogo();
+      logo.reset(1920, 1080, new Random(1));
+      logo.place(100, 50, 5, 5, -0.1, -0.1);
+      logo.tick(100);
+      check(logo.count() == 1 && logo.tally(1).equals("1 corner hit") && logo.tally(2).equals("2 corners hit"), "the logo counts its corners: " + logo.tally(2));
+      check(new Maze().tally(3).equals("3 mazes solved") && new Fireworks().tally(1).equals("1 firework"), "tags in words");
+      check(Note.ago(-5_000).equals("just now") && Note.ago(12 * 60_000).equals("12 min") && Note.ago(65 * 60_000).equals("1 h 5 min"), "how long away");
+      String[] tags = Main.missedTags(list, counts);
+      check(tags[6] == null && tags[9] != null && tags[9].endsWith("solved"), "only savers that did something get a tag: " + Arrays.toString(tags));
+      for (int[] size : new int[][] {{1920, 1080}, {375, 600}, {900, 600}, {400, 700}, {390, 800}, {800, 390}}) {
+         String at = " at " + size[0] + "x" + size[1];
+         int text = Gallery.textSize(size[0], size[1]);
+         Gallery gallery = new Gallery(list, 0);
+         gallery.woke = true;
+         gallery.missed = tags;
+         gallery.awayMillis = 23 * 60_000;
+         BufferedImage image = new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_RGB);
+         Graphics2D g = image.createGraphics();
+         gallery.paint(g, size[0], size[1], 1920, 1080);
+         g.dispose();
+         // Life's pill, where paint put it (drawn again on a scratch image to learn where).
+         java.awt.Rectangle life = gallery.cell(11);
+         Graphics2D scratch = new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_RGB).createGraphics();
+         java.awt.Rectangle pill = Gallery.paintTag(scratch, life, text, tags[11], new java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.PLAIN, Math.max(10, text * 4 / 5)));
+         scratch.dispose();
+         check(life.contains(pill) && pill.width >= 30 && !pill.intersects(Gallery.turnBox(life, text)) && !pill.intersects(Gallery.badge(life, text)),
+            "Life's tag inside its screen, clear of In turn and Play" + at + ": " + pill);
+         check(amberPixels(image.getSubimage(pill.x, pill.y, pill.width, pill.height)) > pill.width * pill.height / 3, "the tag is drawn in amber" + at);
+         gallery.missed = new String[list.size()];
+         BufferedImage plain = new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_RGB);
+         g = plain.createGraphics();
+         gallery.paint(g, size[0], size[1], 1920, 1080);
+         g.dispose();
+         check(amberPixels(plain.getSubimage(pill.x, pill.y, pill.width, pill.height)) == 0, "no tag where nothing happened" + at);
+      }
+   }
+
+   private static int amberPixels(BufferedImage image) {
+      int n = 0;
+      for (int y = 0; y < image.getHeight(); y++) {
+         for (int x = 0; x < image.getWidth(); x++) {
+            Color c = new Color(image.getRGB(x, y));
+            n += c.getRed() > 220 && c.getGreen() > 150 && c.getGreen() < 230 && c.getBlue() < 120 ? 1 : 0;
+         }
+      }
+      return n;
    }
 
    private static int greenPixels(BufferedImage image) {

@@ -105,11 +105,15 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
    /** The sleep timer (Z, or the Sleep chip): a choice in Sleep.MINUTES (0 for off) and when it ends. Never saved. */
    private int sleep;
    private long sleepAt;
+   /** What each saver did on screen since the wall was last left (not in play), for its tag when the mouse wakes it. */
+   private int[] missed;
+   private long awaySince = this.startMillis;
 
    public Main() {
       this.savers = Arrays.asList(new Tiles(Tiles.GREEN_CIRCLES), new Tiles(Tiles.GREEN_SQUARES), new Tiles(Tiles.BRIGHT_CIRCLES),
          new Starfield(), new Mystify(), new Pipes(), new BouncingLogo(), new DotClock(Date::new),
          new Aquarium(this.settings.tank, Date::new, this.settings::save), new Maze(), new Fireworks(), new Life());
+      this.missed = new int[this.savers.size()];
       this.setUndecorated(true);
       this.setSize(this.SCREEN_WIDTH, this.SCREEN_HEIGHT);
       this.setDefaultCloseOperation(3);
@@ -188,7 +192,11 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
       }
       this.zoomLeft = Math.max(0, this.zoomLeft - millis);
       this.slideLeft = Math.max(0, this.slideLeft - millis);
+      int before = this.saver.count();
       this.saver.tick(millis * this.speedFor(this.saver));
+      if (!this.play) {
+         this.missed[this.index()] += Math.max(0, this.saver.count() - before);
+      }
       this.tickSwipe(millis);
       this.fadeLeft = Math.max(0, this.fadeLeft - millis);
       this.captionLeft = Math.max(0, this.captionLeft - millis);
@@ -449,8 +457,19 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
       }
       this.openGallery();
       this.gallery.woke = true;
+      this.gallery.missed = missedTags(this.savers, this.missed);
+      this.gallery.awayMillis = System.currentTimeMillis() - this.awaySince;
       this.wakeHeld = held;
       this.shrinkLeft = calm() ? 0 : Gallery.ZOOM_MILLIS;
+   }
+
+   /** Each saver's tag on the wall from its count: "2 corners hit", or null where it counted nothing. */
+   static String[] missedTags(List<Saver> savers, int[] missed) {
+      String[] tags = new String[savers.size()];
+      for (int i = 0; i < tags.length; i++) {
+         tags[i] = missed[i] > 0 ? savers.get(i).tally(missed[i]) : null;
+      }
+      return tags;
    }
 
    /** Leaves the gallery on saver index, growing it from its cell; picking one (stay) stops the cycling, as 1-9 do. */
@@ -469,6 +488,9 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
       this.captionLeft = CAPTION_MILLIS;
       this.pickedMillis = System.currentTimeMillis();
       this.firstMouse = null;
+      // Someone was at the wall: the tally of what they miss starts again.
+      this.missed = new int[this.savers.size()];
+      this.awaySince = this.pickedMillis;
       this.settings.save();
    }
 

@@ -38,6 +38,7 @@ class Tiles implements Saver {
    /** Tile indexes in the random order they appear; the first revealedCount are on screen. */
    private final List<Integer> order = new ArrayList<>();
    private int revealedCount;
+   private int filled;
    private boolean adding;
    private double waited;
    /** Play (T): the pointer, which pushes the tiles near it aside (harder while pressed), or null. */
@@ -136,6 +137,16 @@ class Tiles implements Saver {
    }
 
    @Override
+   public int count() {
+      return this.filled;
+   }
+
+   @Override
+   public String tally(int n) {
+      return Saver.of(n, "grid") + " filled";
+   }
+
+   @Override
    public void tick(double millis) {
       this.clock += millis;
       this.waited += millis;
@@ -159,6 +170,7 @@ class Tiles implements Saver {
          this.chime(this.revealedCount - 1, 0.55);
          if (this.revealedCount >= this.order.size()) {
             this.adding = false;
+            this.filled++;
          }
       } else {
          this.revealedCount--;

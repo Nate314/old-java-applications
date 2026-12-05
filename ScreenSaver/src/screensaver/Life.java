@@ -244,6 +244,16 @@ class Life implements Saver {
       return this.generation;
    }
 
+   @Override
+   public int count() {
+      return this.generation;
+   }
+
+   @Override
+   public String tally(int n) {
+      return Saver.of(n, "generation");
+   }
+
    int sown() {
       return this.sown;
    }

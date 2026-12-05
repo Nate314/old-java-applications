@@ -35,6 +35,9 @@ class Gallery {
    int note;
    /** The sleep timer's chip label ("Sleep: off", "Sleep: 23 min"), lit while it runs. */
    String sleep = Sleep.chip(0, 0);
+   /** Woken: what each saver did while it was on screen and nobody was there ("2 corners hit"), or null, and for how long. */
+   String[] missed = new String[0];
+   long awayMillis;
    private Rectangle[] buttons = new Rectangle[0];
    private Rectangle[] cells = new Rectangle[0];
    private BufferedImage[] images;
@@ -136,6 +139,16 @@ class Gallery {
       return new Rectangle(c.x + 3, c.y + 3, Math.min(c.width / 2 - 6, b.height * 3), b.height);
    }
 
+   /** Whether anything was missed, so the header says "While you were away". */
+   boolean missedAny() {
+      for (String m : this.missed) {
+         if (m != null) {
+            return true;
+         }
+      }
+      return false;
+   }
+
    /** The saver whose In turn box is at (x, y), or -1. */
    int turnAt(int x, int y) {
       for (int i = 0; i < this.cells.length; i++) {
@@ -231,7 +244,10 @@ class Gallery {
       g.setFont(bold);
       g.setColor(GREEN);
       String title = "All " + this.savers.size() + " screen savers, live";
-      if (this.woke && g.getFontMetrics().stringWidth("You woke it: " + title) <= room) {
+      String away = "While you were away, " + Note.ago(this.awayMillis);
+      if (this.woke && this.missedAny()) {
+         title = this.awayMillis >= 60_000 && g.getFontMetrics().stringWidth(away) <= room ? away : "While you were away";
+      } else if (this.woke && g.getFontMetrics().stringWidth("You woke it: " + title) <= room) {
          title = "You woke it: " + title;
       }
       g.drawString(title, margin, margin + size);
@@ -289,6 +305,9 @@ class Gallery {
          g.drawString(name, c.x + (c.width - metrics.stringWidth(name)) / 2, c.y + c.height + size * 3 / 2);
          paintButton(g, badge(c, size), "Play", on, plain);
          paintTurnBox(g, turnBox(c, size), !this.out.get(i), plain);
+         if (this.woke && i < this.missed.length && this.missed[i] != null) {
+            paintTag(g, c, size, this.missed[i], plain);
+         }
       }
       int left = this.out.get(0, this.savers.size()).cardinality();
       String[] labels = {left == 0 ? "Each in turn" : this.savers.size() - left + " in turn", this.music ? "Music: on" : "Music: off",
@@ -328,6 +347,46 @@ class Gallery {
       FontMetrics m = g.getFontMetrics();
       g.setColor(in ? new Color(225, 235, 225) : new Color(150, 150, 150));
       g.drawString("In turn", bx + box + r.height / 4, r.y + (r.height - m.getHeight()) / 2 + m.getAscent());
+   }
+
+   static final Color AMBER = new Color(255, 196, 70);
+
+   /**
+    * What a saver did while nobody was there, on an amber pill in screen c: at its top right beside the In turn box,
+    * as "2 corners hit" or "2 corners", or on a narrow screen (a phone's) under the box. Returns the pill.
+    */
+   static Rectangle paintTag(Graphics2D g, Rectangle c, int size, String text, Font font) {
+      Rectangle t = turnBox(c, size);
+      int left = t.x + t.width + 4;
+      Rectangle right = new Rectangle(left, t.y, c.x + c.width - 3 - left, t.height);
+      Rectangle b = badge(c, size);
+      Rectangle below = new Rectangle(t.x, t.y + t.height + 3, c.width - 6, t.height);
+      // Left of the Play badge, for a screen too short to have room under the box.
+      Rectangle low = new Rectangle(c.x + 3, b.y + b.height - t.height, b.x - 4 - c.x - 3, t.height);
+      int pad = t.height / 3;
+      g.setFont(font);
+      FontMetrics m = g.getFontMetrics();
+      String[] words = text.split(" ");
+      String shorter = words.length > 2 ? words[0] + " " + words[1] : text;
+      Rectangle room = right;
+      if (m.stringWidth(text) + pad * 2 > right.width) {
+         text = shorter;
+         if (m.stringWidth(text) + pad * 2 > right.width) {
+            room = below.y + below.height + 3 <= b.y ? below : low.width > right.width ? low : right;
+         }
+      }
+      int fontSize = font.getSize();
+      while (fontSize > 8 && g.getFontMetrics().stringWidth(text) + pad * 2 > room.width) {
+         g.setFont(font = font.deriveFont((float)--fontSize));
+      }
+      m = g.getFontMetrics();
+      int w = Math.min(room.width, m.stringWidth(text) + pad * 2);
+      Rectangle r = new Rectangle(room == right ? room.x + room.width - w : room.x, room.y, w, room.height);
+      g.setColor(AMBER);
+      g.fillRoundRect(r.x, r.y, r.width, r.height, r.height / 2, r.height / 2);
+      g.setColor(Color.BLACK);
+      g.drawString(text, r.x + (r.width - m.stringWidth(text)) / 2, r.y + (r.height - m.getHeight()) / 2 + m.getAscent());
+      return r;
    }
 
    /** A rounded button: lit (green, dark text) or plain (a dark glass with a grey edge), its label centered and fitted. */

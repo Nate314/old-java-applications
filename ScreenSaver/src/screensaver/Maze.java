@@ -63,6 +63,7 @@ class Maze implements Saver {
    private double travelled;
    int steps;
    private double mapLeft;
+   private int solved;
    private double time;
    private int width;
    private int height;
@@ -282,6 +283,7 @@ class Maze implements Saver {
          if (this.action == 0) {
             if (this.atGoal()) {
                this.mapLeft = MAP_MILLIS;
+               this.solved++;
                Music.chord(Music.MAZE, 0.6, 0.85);
                continue;
             }
@@ -519,6 +521,16 @@ class Maze implements Saver {
       g.fillOval(wx - cell * 3 / 4, wy - cell * 3 / 4, cell * 3 / 2, cell * 3 / 2);
       g.setColor(new Color(255, 248, 220));
       g.fillOval(wx - cell / 4, wy - cell / 4, cell / 2, cell / 2);
+   }
+
+   @Override
+   public int count() {
+      return this.solved;
+   }
+
+   @Override
+   public String tally(int n) {
+      return Saver.of(n, "maze") + " solved";
    }
 
    /** The map's heading: the steps taken, and if the pointer led the walk, the steps the left wall takes to compare. */

@@ -53,6 +53,7 @@ class Pipes implements Saver {
    private int direction;
    private int length;
    private int usedCount;
+   private int laid;
    private Color color;
    private double waited;
    /** Play (T): the cell the pointer holds down, which the growing pipe heads for, or null. */
@@ -101,7 +102,18 @@ class Pipes implements Saver {
       this.begin(start);
    }
 
+   @Override
+   public int count() {
+      return this.laid;
+   }
+
+   @Override
+   public String tally(int n) {
+      return Saver.of(n, "pipe") + " laid";
+   }
+
    private void begin(int[] start) {
+      this.laid++;
       this.headX = start[0];
       this.headY = start[1];
       this.direction = this.random.nextInt(4);
