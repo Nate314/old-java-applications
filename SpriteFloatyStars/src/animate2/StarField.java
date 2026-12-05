@@ -427,7 +427,7 @@ public final class StarField extends Component {
    /**
     * A key pressed in a stars' window, or the button named by it: 1 to 7 (and the number pad), N, Left and Right
     * change the mode, Up and Down add or take away a star, Space bursts, T, S and H turn trails, music and help on or
-    * off, in Flock K sends a hawk or calls it off, and in Sky writing Enter starts and keeps a message (while writing, only Enter and Esc are keys here), D
+    * off, in Flock K sends a hawk or calls it off, in Orbits G sets the suns dancing or stops them, and in Sky writing Enter starts and keeps a message (while writing, only Enter and Esc are keys here), D
     * turns Draw on or off, Z takes the last line drawn away and O turns Show on or off.
     */
    final void key(int key) {
@@ -450,6 +450,9 @@ public final class StarField extends Component {
          this.send();
       } else if (key == KeyEvent.VK_K && this.mode == FLOCK) {
          this.flock.toggleHawk();
+      } else if (key == KeyEvent.VK_G && this.mode == ORBITS) {
+         this.orbits.toggleDance();
+         this.showBadge(this.orbits.dancing() ? "The suns dance" : "The suns hold still");
       } else if (key == KeyEvent.VK_UP) {
          this.addStar();
       } else if (key == KeyEvent.VK_DOWN) {
@@ -780,7 +783,7 @@ public final class StarField extends Component {
       if (this.docked) {
          g2.setFont(SkyDock.font(this.getWidth()));
          this.dockChips = SkyDock.layout(g2.getFontMetrics(), this.getWidth(), this.getHeight(), this.mode, this.trails, this.music.on(), writing, this.mode == SKY_WRITING && this.skyWriting.drawing(),
-            this.mode == SKY_WRITING && this.skyWriting.hasDrawing(), this.mode == SKY_WRITING && this.skyWriting.showing(), this.mode == FLOCK && this.flock.hawk(), this.hintVisible(), this.canSend());
+            this.mode == SKY_WRITING && this.skyWriting.hasDrawing(), this.mode == SKY_WRITING && this.skyWriting.showing(), this.mode == FLOCK && this.flock.hawk(), this.mode == ORBITS && this.orbits.dancing(), this.hintVisible(), this.canSend());
          SkyDock.draw(g2, this.dockChips, this.dockAlpha(), this.pointerX, this.pointerY, this.pointerOn);
          bottom = SkyDock.top(this.dockChips, bottom);
       }
@@ -808,8 +811,8 @@ public final class StarField extends Component {
             ? new String[]{"Move the pointer through the flock and the birds swerve round it.",
                            "Hawk: a hawk hunts them. Hold to pull them in, let go to fling them."}
             : this.mode == ORBITS
-            ? new String[]{"Click to place a sun (up to " + Orbits.MAX_SUNS + "). Drag a sun to move it.",
-                           "Drag it off the edge to take it away. Hold to pull the stars."}
+            ? new String[]{"Click to place a sun (up to " + Orbits.MAX_SUNS + "). Drag a sun to move it, or off the edge to take it away.",
+                           "Dance: the suns fall round each other, and a sun let go mid-drag is thrown. Hold to pull the stars."}
             : new String[]{"Hold to pull the stars in, let go to fling them. Click to burst."};
          // A phone-sized window is narrower than a line: wrap each at the window's width, inside its tag.
          List<String> wrapped = new ArrayList<>();

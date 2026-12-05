@@ -11,7 +11,7 @@ import java.util.List;
 
 /**
  * The row of buttons along the bottom of a stars' window: the sky's name between a previous and a next arrow, then
- * Trails, Music, Burst, Hawk (in Flock), Write and Draw (in Sky writing; Undo for Write while drawing, and Show once there is a picture, and Send in the browser) and Help. Each one presses the key it is named by, so a finger or a
+ * Trails, Music, Burst, Hawk (in Flock), Dance (in Orbits), Write and Draw (in Sky writing; Undo for Write while drawing, and Show once there is a picture, and Send in the browser) and Help. Each one presses the key it is named by, so a finger or a
  * mouse reaches everything the keyboard does. The keys show on the buttons in a wide window, for the keyboard.
  */
 final class SkyDock {
@@ -51,7 +51,7 @@ final class SkyDock {
    }
 
    /** The buttons for a field of this size, in this state, laid out in rows from the bottom up, centred. */
-   static List<Chip> layout(FontMetrics metrics, int width, int height, int mode, boolean trails, boolean music, boolean writing, boolean drawing, boolean picture, boolean showing, boolean hawk, boolean help, boolean send) {
+   static List<Chip> layout(FontMetrics metrics, int width, int height, int mode, boolean trails, boolean music, boolean writing, boolean drawing, boolean picture, boolean showing, boolean hawk, boolean dance, boolean help, boolean send) {
       boolean keys = width >= NARROW;
       List<Chip> chips = new ArrayList<>();
       chips.add(chip(metrics, KeyEvent.VK_LEFT, "\u25C0", "", false));
@@ -74,6 +74,9 @@ final class SkyDock {
       }
       if (mode == StarField.FLOCK) {
          chips.add(chip(metrics, KeyEvent.VK_K, "Hawk", keys ? "K" : "", hawk));
+      }
+      if (mode == StarField.ORBITS) {
+         chips.add(chip(metrics, KeyEvent.VK_G, "Dance", keys ? "G" : "", dance));
       }
       chips.add(chip(metrics, KeyEvent.VK_H, "Help", keys ? "H" : "", help));
       // Fill rows left to right (the sky's arrow stays with its name), then centre each row; the last row sits at the bottom.

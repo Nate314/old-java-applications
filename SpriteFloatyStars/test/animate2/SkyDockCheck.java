@@ -15,7 +15,7 @@ public class SkyDockCheck {
       // are tall enough for a finger, and a press in the middle of each finds its key.
       for (int width : new int[]{320, 360, 400, 640, 800}) {
          for (int mode = 0; mode < StarField.MODE_NAMES.length; mode++) {
-            fits(field(mode, width, 700), width, mode, mode == StarField.SKY_WRITING ? 8 : mode == StarField.FLOCK ? 7 : 6);
+            fits(field(mode, width, 700), width, mode, mode == StarField.SKY_WRITING ? 8 : mode == StarField.FLOCK || mode == StarField.ORBITS ? 7 : 6);
          }
          // Sky writing with a picture drawn has Show too, and still fits.
          StarField drawn = field(StarField.SKY_WRITING, width, 700);

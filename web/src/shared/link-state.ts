@@ -7,12 +7,13 @@ const LINKS: Record<string, { name: string; value: RegExp; invite: string }> = {
   DinoGame: { name: 'race', value: /-?\d+\.\d+(?:\.\d+)*(?:&|$)/, invite: 'A friend sent you their run. Press Play and race their ghost on the same course.' },
   CircleSpawner: { name: 'shape', value: /[CRHSWKD][RBS]/, invite: 'A friend sent you a shape. Press Play to see it built; your own shape stays saved.' },
   GroupCreator: { name: 'groups', value: /\d+[rn]-[a-z0-9.]/i, invite: 'Someone sent you their groups. Press Play to find your name; your own class stays saved.' },
-  NumberGuess: { name: 'challenge', value: /[0-4][0-9a-z-]+(?:&|$)/i, invite: 'A friend sent you a number to find. Press Play and try to beat their guesses.' },
+  NumberGuess: { name: 'challenge', value: /[0-5][0-9a-z-]+(?:&|$)/i, invite: 'A friend sent you a number to find or a code to crack. Press Play and try to beat their guesses.' },
   UltimateTicTacToe: { name: 'game', value: /[a-i1-9]+(?:&|$)/i, invite: 'A friend sent you a game, and it is your move. Press Play to answer it.' },
   SynthesizerKeyboard: { name: 'tune', value: /(?:(?:[a-m][1-8]){2,}|loop[0-9a-z]{3}(?:-[0-9a-z]+)+)(?:&|$)/i, invite: 'A friend sent you a tune or a band. Press Play to hear it, then play along.' },
   MusicTheoryExpert: { name: 'song', value: /[0-9ab][Mm][1-7]/, invite: 'A friend sent you a song. Press Play to hear it, change it, and keep it if you like it.' },
   SpriteFloatyStars: { name: 'sky', value: /[0-9a-z_.~-]+(?:&|$)/i, invite: 'A friend sent you a sky. Press Play to see their message and picture in your stars.' },
   Clock: { name: 'call', value: /[0-9a-z]{1,9}\.-?\d+(?:\.\d+)*(?:&|$)/i, invite: 'A friend sent you a time for a call. Press Play to see it in your own time, beside theirs.' },
+  RubiksCube2D: { name: 'cube', value: /\d{1,2}\.\d{1,4}\.(?:[0-9a-z]{2})+(?:&|$)/i, invite: 'A friend sent you a cube they solved. Press Play for the very same mix and try to beat their moves.' },
   WindowsE: { name: 'keys', value: /[a-z0-9]+(?:-[a-z0-9]+)*(?:&|$)/i, invite: 'A friend sent you a list of Windows shortcuts. Press Play, then Preview it before DO IT!!! presses them.' },
 };
 

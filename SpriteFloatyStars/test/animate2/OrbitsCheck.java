@@ -123,6 +123,66 @@ public class OrbitsCheck {
       check(field.trails(), "T turns them on in Drift too");
       paint(field, image);
 
+      // Dance: a lone sun gets a partner and the two go round their middle, keeping their distance and their stars.
+      field = field();
+      orbits = field.orbits();
+      field.key(java.awt.event.KeyEvent.VK_G);
+      check(orbits.dancing() && orbits.suns() == 2, "Dance gives a lone sun a partner");
+      double apart = Math.hypot(orbits.sunX(1) - orbits.sunX(0), orbits.sunY(1) - orbits.sunY(0));
+      double middleX = (orbits.sunX(0) + orbits.sunX(1)) / 2.0;
+      double middleY = (orbits.sunY(0) + orbits.sunY(1)) / 2.0;
+      double startAngle = Math.atan2(orbits.sunY(1) - middleY, orbits.sunX(1) - middleX);
+      double turnedSuns = 0;
+      double lastAngle = startAngle;
+      for (int i = 0; i < 100; i++) {
+         run(field, 0.03);
+         double nowX = (orbits.sunX(0) + orbits.sunX(1)) / 2.0;
+         double nowY = (orbits.sunY(0) + orbits.sunY(1)) / 2.0;
+         check(Math.hypot(nowX - middleX, nowY - middleY) < 0.05 * apart, "the dancing pair keeps its middle");
+         double gap = Math.hypot(orbits.sunX(1) - orbits.sunX(0), orbits.sunY(1) - orbits.sunY(0));
+         check(Math.abs(gap - apart) < 0.15 * apart, "the dancing pair keeps its distance (" + gap + " of " + apart + ")");
+         double pairAngle = Math.atan2(orbits.sunY(1) - nowY, orbits.sunX(1) - nowX);
+         turnedSuns += Math.atan2(Math.sin(pairAngle - lastAngle), Math.cos(pairAngle - lastAngle));
+         lastAngle = pairAngle;
+      }
+      check(Math.abs(turnedSuns) > 1.0, "the suns go round each other (" + turnedSuns + " radians in 3 s)");
+      int near = 0;
+      for (int star = 0; star < field.starCount; star++) {
+         double toSun = Math.min(distance(field, star, orbits.sunX(0), orbits.sunY(0)), distance(field, star, orbits.sunX(1), orbits.sunY(1)));
+         near += toSun < 0.5 * H ? 1 : 0;
+      }
+      check(near > field.starCount * 3 / 4, "the stars go with their suns (" + near + " near one)");
+      // A sun placed in a dance joins it; the suns stay on the field; Dance again stops them; a new Orbits is still.
+      field.startPull(150, 120);
+      field.release(150, 120);
+      check(orbits.suns() == 3 && Math.hypot(orbits.sunVX(2), orbits.sunVY(2)) > 0.05, "a sun placed in a dance joins it");
+      run(field, 10.0);
+      for (int sun = 0; sun < orbits.suns(); sun++) {
+         check(orbits.sunX(sun) >= 0 && orbits.sunX(sun) <= W && orbits.sunY(sun) >= 0 && orbits.sunY(sun) <= H, "dancing sun " + sun + " stays on the field");
+      }
+      check(orbits.suns() == 3, "no sun is lost in a dance");
+      // A sun dragged while dancing and let go flies on the way it was dragged.
+      check(orbits.grab(orbits.sunX(0), orbits.sunY(0)), "a dancing sun can be grabbed");
+      orbits.dragTo(300, 300);
+      run(field, 0.03);
+      for (int i = 1; i <= 5; i++) {
+         orbits.dragTo(300 + 10 * i, 300);
+         run(field, 0.03);
+      }
+      orbits.drop();
+      check(orbits.sunVX(0) > 0.5 && Math.abs(orbits.sunVY(0)) < 0.5, "a sun let go mid-drag is thrown (" + orbits.sunVX(0) + ")");
+      field.key(java.awt.event.KeyEvent.VK_G);
+      double stillX = orbits.sunX(1);
+      run(field, 1.0);
+      check(!orbits.dancing() && orbits.sunX(1) == stillX && orbits.sunVX(1) == 0.0, "Dance again holds the suns still");
+      field.key(java.awt.event.KeyEvent.VK_G);
+      field.setMode(StarField.ORBITS);
+      check(!orbits.dancing() && orbits.suns() == 1, "Orbits opened again starts still, with one sun");
+      field.setMode(0);
+      field.key(java.awt.event.KeyEvent.VK_G);
+      field.setMode(StarField.ORBITS);
+      check(!orbits.dancing(), "G does nothing outside Orbits");
+
       System.out.println("OrbitsCheck: all checks passed");
    }
 

@@ -233,9 +233,19 @@ public final class Board extends JPanel {
 		return isDuel() && duel.isHiding();
 	}
 
-	/** True when a range was just won, so it can be sent to a friend to beat. */
+	/** True when a range was just won or a code cracked, so it can be sent to a friend to beat. */
 	public boolean canChallenge() {
-		return game != null && !isDuel() && game.isFound();
+		return game != null && !isDuel() && game.isFound() || isCode() && code.isFound();
+	}
+
+	/** The challenge code for the game just won (see {@link #canChallenge}). */
+	public String challengeCode() {
+		return isCode() ? Challenge.encode(code) : Challenge.encode(game);
+	}
+
+	/** How many guesses the game just won took. */
+	public int wonGuesses() {
+		return isCode() ? code.guesses().size() : game.getGuesses();
 	}
 
 	/** Tells the window when a switch of tab needs other buttons. */
@@ -272,6 +282,18 @@ public final class Board extends JPanel {
 	/** A friend's won game: the same number in the same range, with their guesses to beat (even in a range not yet open). */
 	public void startChallenge(Challenge challenge) {
 		int before = kind();
+		if (challenge.isCode()) {
+			records.tried(GAMES[CODE_TAB - DUEL_TAB]);
+			startCode();
+			this.challenge = challenge;
+			code = new Codebreak(challenge.number());
+			int theirs = challenge.guesses().size();
+			say("A friend cracked a code in " + guesses(theirs), GOLD, "The same code: four different digits, 1 to 9. Can you crack it in "
+					+ (theirs == 1 ? "1 too?" : "fewer? The gold ring is theirs."));
+			repaint();
+			switched(before);
+			return;
+		}
 		start(challenge.level());
 		this.challenge = challenge;
 		game = new Game(level, challenge.number());
@@ -352,6 +374,7 @@ public final class Board extends JPanel {
 		int before = kind();
 		endDuel();
 		code = new Codebreak(random);
+		challenge = null;
 		liar = null;
 		reader = null;
 		game = null;
@@ -657,12 +680,23 @@ public final class Board extends JPanel {
 			notice(number + " was guessed already. Not counted.");
 			return;
 		case FOUND:
-			say("Cracked it: " + number + " in " + guesses(code.guesses().size()) + "!", RIGHT, "Enter or a click on the board plays a new code.");
+			int count = code.guesses().size();
+			if (challenge != null) {
+				int theirs = challenge.guesses().size();
+				say(count < theirs ? "You beat your friend: " + guesses(count) + " to " + theirs
+						: count == theirs ? "A tie with your friend: " + guesses(count) + " each"
+								: "Your friend wins: " + theirs + " guesses to your " + count, count <= theirs ? RIGHT : GOLD,
+						"Their path is gold in hindsight. Send it back, or Enter plays a new code.");
+			} else {
+				say("Cracked it: " + number + " in " + guesses(count) + "!", RIGHT, "Send it to a friend to beat, or Enter plays a new code.");
+			}
+			modeChanged.run(); // Challenge a friend shows
 			break;
 		default:
 			int answer = code.answers().get(code.answers().size() - 1), left = code.left();
 			if (code.isOver()) {
-				say("Out of guesses. It was " + code.code(), HIGH, "Press Enter or click the board for a new code.");
+				say("Out of guesses. It was " + code.code(), HIGH, (challenge != null ? "Your friend cracked it in " + guesses(challenge.guesses().size()) + ". "
+						: "") + "Press Enter or click the board for a new code.");
 			} else {
 				say(number + ": " + answer / 10 + " right, " + answer % 10 + " in the wrong place", answer / 10 > 0 ? RIGHT : answer % 10 > 0 ? GOLD : TEXT,
 						coachText(code) + " " + guessesLeft(code.guessesLeft()) + ".");
@@ -1214,7 +1248,7 @@ public final class Board extends JPanel {
 			return;
 		}
 		if (isCode()) {
-			codeView.paint(g, code, new Rectangle(MARGIN, 122, getWidth() - 2 * MARGIN, bottom - 122 - 12));
+			codeView.paint(g, code, challenge != null ? challenge.guesses() : null, new Rectangle(MARGIN, 122, getWidth() - 2 * MARGIN, bottom - 122 - 12));
 			return;
 		}
 		if (isLiar()) {

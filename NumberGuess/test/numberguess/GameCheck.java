@@ -301,7 +301,25 @@ public class GameCheck {
 				&& Challenge.decode("2") == null && Challenge.decode("2-") == null, "bad codes");
 		check(Challenge.codeIn("https://x.io/apps/NumberGuess.html?challenge=2AB-c&shared=3").equals("2ab-c") && Challenge.codeIn(" 2ab ").equals("2ab"), "code in a link");
 		check("https://x.io/a.html".equals(Challenge.pageOf("https://x.io/a.html?challenge=2a#t")) && Challenge.pageOf("2ab") == null, "page of a link");
-		check(Challenge.message(null, game).equals(code) && Challenge.message("https://x.io/a.html", game).equals("https://x.io/a.html?challenge=" + code), "message");
+		check(Challenge.message(null, code).equals(code) && Challenge.message("https://x.io/a.html", code).equals("https://x.io/a.html?challenge=" + code), "message");
+		// A cracked Codes code survives its challenge code too, and the code does not show the secret.
+		for (int i = 0; i < 300; i++) {
+			Codebreak cracked = new Codebreak(Codebreak.ALL.get(i * 10));
+			while (!cracked.isOver()) {
+				cracked.guess(cracked.fitting().get(seeded.nextInt(cracked.fitting().size())));
+			}
+			String sent = Challenge.encode(cracked);
+			Challenge got = Challenge.decode(sent);
+			check(got != null && got.isCode() && got.level() == null && got.guesses().equals(cracked.guesses()) && got.number() == cracked.code()
+					&& sent.startsWith("5") && !sent.contains(Long.toString(cracked.code(), 36)), "codes challenge round trip " + sent);
+		}
+		Codebreak twice = new Codebreak(1234);
+		twice.guess(5678);
+		twice.guess(1234);
+		String twiceCode = Challenge.encode(twice);
+		check(Challenge.decode(twiceCode).guesses().equals(twice.guesses()) && Challenge.decode(twiceCode + "-0") == null,
+				"a codes challenge ends on the code, with nothing after it");
+		check(Challenge.decode("6ab") == null, "no game after Codes");
 
 		checkWarmth();
 		checkCodes();

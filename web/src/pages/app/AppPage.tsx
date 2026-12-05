@@ -41,6 +41,7 @@ const BODY: Record<string, Record<string, string>> = {
   },
   MusicTheoryExpert: { 'data-args-page': '' },
   NumberGuess: { 'data-args-page': '' },
+  RubiksCube2D: { 'data-args-page': '' },
   SpriteFloatyStars: { 'data-args-page': '' },
   StockChecker: { 'data-files': 'myStocks.txt stockCheck.csv' },
   SynthesizerKeyboard: { 'data-args-page': '' },

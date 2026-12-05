@@ -43,6 +43,8 @@ public final class MoveKeyDispatcher implements KeyEventDispatcher {
             this.frame.levelKey('p');
          } else if (keyCode == KeyEvent.VK_E) {
             this.frame.levelKey('e');
+         } else if (keyCode == KeyEvent.VK_F) {
+            this.frame.levelKey('f');
          } else if (keyCode == KeyEvent.VK_T) {
             this.frame.toggleCoach();
          } else if (keyCode == KeyEvent.VK_G) {

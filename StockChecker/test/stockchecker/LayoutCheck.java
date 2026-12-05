@@ -26,6 +26,8 @@ public class LayoutCheck {
 
    private static void run(String[] args) throws Exception {
       out = args.length > 0 ? new File(args[0]) : null;
+      // A skip rings the bells as the day runs on: no synthesizer here.
+      Bell.silent = true;
       check(DeskPanel.sizeFor(1280, 800, 36).equals(new java.awt.Dimension(720, 440)), "a desktop screen keeps the 720 x 440 desk");
       check(DeskPanel.sizeFor(390, 776, 36).equals(new java.awt.Dimension(390, 740)), "an upright phone's desk is its screen under the ticker bar");
       check(DeskPanel.sizeFor(360, 640, 36).equals(new java.awt.Dimension(360, 680)), "a short upright screen keeps the 680 px desk");
@@ -46,12 +48,12 @@ public class LayoutCheck {
          // Day 1's CRM reports at noon: before then its chart and row say when, and the chart draws the minute.
          desk.market.minute = 125;
          check(desk.market.stock("CRM").report == 150, name + ": CRM reports at noon on day 1");
-         paintAndCheck(panel, name + ", report due", width, height, 15);
+         paintAndCheck(panel, name + ", report due", width, height, 16);
          desk.market.minute = 200;
-         paintAndCheck(panel, name + ", open", width, height, 15);
+         paintAndCheck(panel, name + ", open", width, height, 16);
          // Compare: every stock from the same open, all of them kept on the chart's scale.
          panel.toggleCompare();
-         paintAndCheck(panel, name + ", compare", width, height, 15);
+         paintAndCheck(panel, name + ", compare", width, height, 16);
          Market.Stock crm = desk.market.stock("CRM");
          double[] range = panel.range(crm, true);
          for (String symbol : desk.symbols()) {
@@ -69,7 +71,7 @@ public class LayoutCheck {
          check(panel.flying() == 1, name + ": the trade flies");
          panel.animate();
          check(panel.shownCash() < before && panel.shownCash() > desk.portfolio.cash, name + ": the cash rolls, " + panel.shownCash());
-         paintAndCheck(panel, name + ", trade flying", width, height, 15);
+         paintAndCheck(panel, name + ", trade flying", width, height, 16);
          for (int i = 0; i < 60; i++) {
             panel.animate();
          }
@@ -83,13 +85,13 @@ public class LayoutCheck {
          panel.press(x, y);
          panel.release(x + 2, y - 1);
          check(desk.orders.size() == 1, name + ": a tap on the chart puts an order line");
-         paintAndCheck(panel, name + ", order line", width, height, 15);
+         paintAndCheck(panel, name + ", order line", width, height, 16);
          // A press on the line that slides carries it (up, to the top of the chart, away from the price), drawn where the finger is, and it is put down where it is let go.
          Desk.Order line = desk.orders.get(0);
          int lineY = panel.yOfPlot(line.price);
          panel.press(x, lineY + 1);
          panel.drag(x, lineY - 30);
-         paintAndCheck(panel, name + ", line dragged", width, height, 15);
+         paintAndCheck(panel, name + ", line dragged", width, height, 16);
          check(desk.orders.size() == 1 && desk.orders.get(0) == line, name + ": a line being dragged stays put until it is let go");
          panel.release(x, lineY - 30);
          check(desk.orders.size() == 1 && desk.orders.get(0).price > line.price, name + ": a dragged line moves up, " + line.price + " to " + desk.orders.get(0).price);
@@ -101,7 +103,7 @@ public class LayoutCheck {
          panel.trade(Integer.MIN_VALUE);
          panel.trade(-10);
          check(desk.portfolio.shares("CRM") == -10, name + ": Short 10 shorts");
-         paintAndCheck(panel, name + ", short", width, height, 15);
+         paintAndCheck(panel, name + ", short", width, height, 16);
          // The Race tab, then the standings at the close, then back to the Chart tab for the results.
          int raceX = narrow ? width - 33 : size[1] < 440 ? width - 127 : 685;
          int tabY = narrow ? 93 : 71;
@@ -114,18 +116,58 @@ public class LayoutCheck {
          // Try again: the same day from the open, the last try's trades and net worth drawn as a ghost.
          check(desk.tryAgain() && desk.ghost != null, name + ": try again");
          desk.market.minute = 200;
-         paintAndCheck(panel, name + ", try again", width, height, 15);
+         paintAndCheck(panel, name + ", try again", width, height, 16);
          panel.press(raceX, tabY);
          paintAndCheck(panel, name + ", try again race", width, height, 12);
          desk.market.minute = Market.CLOSE;
          panel.press(raceX - 92, tabY);
          paintAndCheck(panel, name + ", try again closed", width, height, 9);
       }
+      checkSkip();
       System.out.println("LayoutCheck passed.");
       System.exit(0);
    }
 
    private static File out;
+
+   /** J runs the day on to the next headline, the minute before a report, or a line filling, pauses there, and ends at the bell. */
+   private static void checkSkip() throws Exception {
+      File file = File.createTempFile("stockchecker-skip", ".txt");
+      file.deleteOnExit();
+      Desk desk = Desk.load(file, Arrays.asList("CRM", "LMT", "TSN", "NFLX", "SWK"), new HashMap<>());
+      DeskPanel panel = new DeskPanel(desk, 720, 440);
+      int stops = 0;
+      boolean filled = false;
+      while (!desk.market.closed()) {
+         int from = desk.market.minute;
+         if (stops == 2) {
+            // A line on each side of the price, close by: the next skip stops where one fills, never past it.
+            desk.setOrder("CRM", desk.market.price("CRM") * 0.998);
+            desk.setOrder("CRM", desk.market.price("CRM") * 1.002);
+         }
+         panel.skip();
+         stops++;
+         int to = desk.market.minute;
+         check(to > from, "a skip moves the clock, from " + from);
+         for (int m = from + 1; m <= to; m++) {
+            boolean news = false;
+            for (Market.Headline headline : desk.market.news(desk.symbols())) {
+               news |= headline.minute == m;
+            }
+            boolean report = false;
+            for (String symbol : desk.symbols()) {
+               report |= desk.market.stock(symbol).report == m + 1;
+            }
+            check(m == to || !news && !report, "a skip from " + from + " stops at minute " + m + ", not " + to);
+            if (m == to && !desk.market.closed()) {
+               check(news || report || !desk.fills.isEmpty(), "a skip stops at " + to + " for a reason");
+               check(desk.speed == Desk.PAUSED, "a skip pauses where it stops");
+               filled |= !desk.fills.isEmpty();
+            }
+         }
+      }
+      check(stops > 2 && filled, "a day takes several skips (" + stops + ") and one stopped at a fill");
+   }
 
    private static void paintAndCheck(DeskPanel panel, String what, int width, int height, int expected) {
       List<Rectangle> shown = panel.shownButtons();
