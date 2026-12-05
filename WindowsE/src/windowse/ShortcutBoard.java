@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import javax.swing.JComponent;
@@ -136,20 +137,28 @@ final class ShortcutBoard extends JPanel {
    private ReadyList.Recipe hint;
    /** Record is on: each key tapped goes on the list. */
    private boolean recording;
+   /** A step moved along the list: from its place to another (the window checks both). */
+   private final BiConsumer<Integer, Integer> onMove;
+   /** The frame being dragged, where the pointer holds it, and the place it would land; null when none is. */
+   private StepPill dragged;
+   private java.awt.Point grab;
+   private int dragTo;
 
    /**
     * onPick runs when a key is clicked; onPress when one is double-clicked (pick it and press it). count: the field
     * for how many times, placed after the picked shortcut's keys so the head reads "Win + E x 10". onRemove: a step's
-    * x was clicked, with its place on the list. onReady: a ready list was picked, its steps to list.
+    * x was clicked, with its place on the list. onReady: a ready list was picked, its steps to list. onMove: a frame
+    * was dragged (or moved with Ctrl and an arrow) from one place on the list to another.
     */
    ShortcutBoard(Consumer<Shortcut> onPick, Consumer<Shortcut> onPress, IntConsumer onRemove, Consumer<List<Step>> onReady,
-      boolean pocket, JComponent count) {
-      this(onPick, onPress, onRemove, onReady, pocket, false, count);
+      BiConsumer<Integer, Integer> onMove, boolean pocket, JComponent count) {
+      this(onPick, onPress, onRemove, onReady, onMove, pocket, false, count);
    }
 
    ShortcutBoard(Consumer<Shortcut> onPick, Consumer<Shortcut> onPress, IntConsumer onRemove, Consumer<List<Step>> onReady,
-      boolean pocket, boolean lap, JComponent count) {
+      BiConsumer<Integer, Integer> onMove, boolean pocket, boolean lap, JComponent count) {
       pocket |= lap;
+      this.onMove = onMove;
       this.pocket = pocket;
       this.lap = lap;
       this.onRemove = onRemove;
@@ -211,13 +220,14 @@ final class ShortcutBoard extends JPanel {
    void steps(List<Step> steps) {
       this.shown = new ArrayList<>(steps);
       this.peek = -1;
+      this.dragged = null;
       for (StepPill pill : this.pills) {
          this.remove(pill);
       }
       this.pills.clear();
       for (int i = 0; i < this.shown.size(); i++) {
          Screen after = Screen.after(this.shown.subList(0, i + 1));
-         StepPill pill = new StepPill(i, this.shown.size(), this.shown.get(i), after, this::peek, this.onRemove);
+         StepPill pill = new StepPill(i, this.shown.size(), this.shown.get(i), after, this::peek, this.onRemove, this);
          java.awt.Rectangle r = this.frame(i);
          pill.setBounds(r.x, r.y, r.width, r.height);
          this.add(pill);
@@ -251,6 +261,60 @@ final class ShortcutBoard extends JPanel {
       return new java.awt.Rectangle(x, y, this.frameW, StepPill.HEIGHT);
    }
 
+   /**
+    * A frame dragged: it follows the pointer (at, on the board, holding it where it was pressed, grab), the other frames make room where it would land, and
+    * every frame and the little monitor show the screens the list would leave in that order.
+    */
+   void drag(StepPill pill, java.awt.Point at, java.awt.Point grab) {
+      if (this.running) {
+         return;
+      }
+      if (this.dragged != pill) {
+         this.dragged = pill;
+         this.grab = grab;
+         this.dragTo = -1;
+         this.peek = -1;
+         this.setComponentZOrder(pill, 0);   // drawn over the frames it passes
+      }
+      pill.setLocation(at.x - this.grab.x, at.y - this.grab.y);
+      int to = 0;   // the place whose frame is nearest the dragged frame
+      for (int i = 1; i < this.pills.size(); i++) {
+         java.awt.Rectangle f = this.frame(i), best = this.frame(to);
+         if (Math.hypot(f.x - pill.getX(), f.y - pill.getY()) < Math.hypot(best.x - pill.getX(), best.y - pill.getY())) {
+            to = i;
+         }
+      }
+      if (to != this.dragTo) {
+         this.dragTo = to;
+         List<StepPill> order = WindowsEWindow.moved(this.pills, pill.index, to);
+         List<Step> steps = WindowsEWindow.moved(this.shown, pill.index, to);
+         for (int i = 0; i < order.size(); i++) {
+            if (order.get(i) != pill) {
+               order.get(i).setLocation(this.frame(i).x, this.frame(i).y);
+            }
+            order.get(i).showAfter(Screen.after(steps.subList(0, i + 1)));
+         }
+         this.after = Screen.after(steps);
+         this.live = null;
+      }
+      this.repaint();
+   }
+
+   /** The dragged frame let go: the list takes its new order (the same one if it landed where it was). */
+   void drop(StepPill pill) {
+      if (this.dragged == pill) {
+         this.dragged = null;
+         this.onMove.accept(pill.index, this.dragTo < 0 ? pill.index : this.dragTo);
+      }
+   }
+
+   /** Ctrl+Left or Ctrl+Right on a frame: one place along the list. */
+   void nudge(int index, int by) {
+      if (!this.running) {
+         this.onMove.accept(index, index + by);
+      }
+   }
+
    /** The keyboard to step i's pill; false when there is no such pill. */
    boolean focusStep(int i) {
       if (i < 0 || i >= this.pills.size()) {
@@ -263,7 +327,7 @@ final class ShortcutBoard extends JPanel {
    /** Show on the little monitor the screen after step i (from 0), or the whole plan again (-1). */
    void peek(int i) {
       int was = this.peek;
-      this.peek = this.running || i >= this.shown.size() ? -1 : i;
+      this.peek = this.running || this.dragged != null || i >= this.shown.size() ? -1 : i;
       if (this.peek != was) {
          this.light();
          this.repaint();
@@ -493,7 +557,7 @@ final class ShortcutBoard extends JPanel {
       int n = this.shown.size();
       String says = this.recording ? (this.pocket ? "Recording: tap keys, Done when done" : "Recording: each key you tap goes on the list (tap it again to count it twice). Done stops.")
          : n == 0 ? (this.pocket ? "Add step, or start from a ready list:" : "Add step lists the picked key, or start from a ready list; DO IT!!! presses it in order.")
-         : n + " of " + WindowsEWindow.MAX_STEPS + (this.pocket ? ", each with the screen after it" : ", each frame the screen after it: point at one to see it bigger");
+         : n + " of " + WindowsEWindow.MAX_STEPS + (this.pocket ? ", each the screen after it; drag to reorder" : ", each frame the screen after it: point at one to see it bigger, drag one to reorder");
       g.setColor(this.recording ? WindowsEWindow.RECORDING : MUTED);
       g.drawString(says, x + 48, y + 14);
       for (int i = 0; i < WindowsEWindow.MAX_STEPS; i++) {
@@ -539,7 +603,7 @@ final class ShortcutBoard extends JPanel {
          }
       }
 
-      String label = this.peek >= 0 ? "AFTER STEP " + (this.peek + 1) + " OF " + this.shown.size()
+      String label = this.dragged != null ? "IF DROPPED THERE" : this.peek >= 0 ? "AFTER STEP " + (this.peek + 1) + " OF " + this.shown.size()
          : hinted ? "READY LIST: " + this.hint.name.toUpperCase()
          : this.running ? (this.dry ? "PREVIEW, NO KEYS PRESSED" : "PRESSING")
          : this.live != null ? (this.dry ? "PREVIEW" : "WHAT IT DID") : "AFTER DO IT!!!";
