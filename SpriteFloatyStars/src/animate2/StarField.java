@@ -8,6 +8,8 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.Toolkit;
+import java.awt.datatransfer.StringSelection;
 import java.awt.event.KeyEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -96,6 +98,8 @@ public final class StarField extends Component {
    private double dockShownAt;
    /** The buttons as last drawn: a press finds them where the visitor saw them. */
    private List<SkyDock.Chip> dockChips = new ArrayList<>();
+   /** In the browser: the page's address, for the links Send (L) makes in Sky writing; null on the desktop. */
+   private String page;
    /** Told after a key or a button changes the field, so the window's title can follow the mode. */
    private Runnable changed;
 
@@ -215,6 +219,16 @@ public final class StarField extends Component {
    private void showBadge(String text) {
       this.badge = text;
       this.badgeAt = this.clock;
+   }
+
+   /** L: puts a link to this sky on the clipboard, to send to a friend. */
+   private void send() {
+      try {
+         Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(this.skyLink()), null);
+         this.showBadge("Link copied: send it to a friend");
+      } catch (Exception e) {
+         this.showBadge("Could not copy the link"); // headless, or the clipboard is busy
+      }
    }
 
    /** The window has closed: the stars stop moving and any notes still ringing are let go. */
@@ -367,6 +381,28 @@ public final class StarField extends Component {
       this.dockShownAt = this.clock;
    }
 
+   /** In the browser: the page's address, so Sky writing can Send a link to its sky. */
+   final void linked(String page) {
+      this.page = page;
+   }
+
+   /** Send (L) is offered: in the browser, in Sky writing, with something to send, not while writing or drawing. */
+   final boolean canSend() {
+      return this.page != null && this.mode == SKY_WRITING && !this.skyWriting.writing() && !this.skyWriting.drawing()
+         && (this.skyWriting.hasDrawing() || !this.skyWriting.text().trim().isEmpty());
+   }
+
+   /** The link Send copies: whoever opens it sees this sky's message and picture. */
+   final String skyLink() {
+      return this.skyWriting.sky().link(this.page);
+   }
+
+   /** A friend's link opened the page: their sky takes this one's place, and the badge says whose it is. */
+   final void receive(SkyLink sky) {
+      this.skyWriting.receive(sky);
+      this.showBadge("A sky sent to you");
+   }
+
    final void onChange(Runnable changed) {
       this.changed = changed;
    }
@@ -410,6 +446,8 @@ public final class StarField extends Component {
          this.skyWriting.undo();
       } else if (key == KeyEvent.VK_O && this.mode == SKY_WRITING) {
          this.skyWriting.toggleShow();
+      } else if (key == KeyEvent.VK_L && this.canSend()) {
+         this.send();
       } else if (key == KeyEvent.VK_K && this.mode == FLOCK) {
          this.flock.toggleHawk();
       } else if (key == KeyEvent.VK_UP) {
@@ -742,7 +780,7 @@ public final class StarField extends Component {
       if (this.docked) {
          g2.setFont(SkyDock.font(this.getWidth()));
          this.dockChips = SkyDock.layout(g2.getFontMetrics(), this.getWidth(), this.getHeight(), this.mode, this.trails, this.music.on(), writing, this.mode == SKY_WRITING && this.skyWriting.drawing(),
-            this.mode == SKY_WRITING && this.skyWriting.hasDrawing(), this.mode == SKY_WRITING && this.skyWriting.showing(), this.mode == FLOCK && this.flock.hawk(), this.hintVisible());
+            this.mode == SKY_WRITING && this.skyWriting.hasDrawing(), this.mode == SKY_WRITING && this.skyWriting.showing(), this.mode == FLOCK && this.flock.hawk(), this.hintVisible(), this.canSend());
          SkyDock.draw(g2, this.dockChips, this.dockAlpha(), this.pointerX, this.pointerY, this.pointerOn);
          bottom = SkyDock.top(this.dockChips, bottom);
       }
@@ -757,6 +795,9 @@ public final class StarField extends Component {
             : this.mode == SKY_WRITING && this.skyWriting.drawing()
             ? new String[]{"Drag across the sky: the stars line up along what you draw.",
                            "Undo takes the last line away. Draw again, and a hold pulls the stars."}
+            : this.mode == SKY_WRITING && this.skyWriting.received()
+            ? new String[]{"A sky sent to you by link (yours stays kept). Write or",
+                           "Draw your own on it, then Send copies a link to send back."}
             : this.mode == SKY_WRITING && this.skyWriting.hasDrawing()
             ? new String[]{"Your picture is kept for next time. Show: the stars take turns",
                            "between your picture and your message. Write puts the picture away."}

@@ -27,8 +27,11 @@ public final class SettingsFrame extends JFrame implements ActionListener {
    private JButton catchButton = new JButton("Play Star Catcher");
    /** The last stars' window opened, if any. */
    private AnimationFrame stars;
+   /** In the browser: the page's address, for Sky writing's Send; null on the desktop. */
+   private final String page;
 
-   public SettingsFrame() {
+   public SettingsFrame(String page) {
+      this.page = page;
       this.setTitle("Sprite Floaty Stars");
       this.setDefaultCloseOperation(3);
       Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
@@ -105,6 +108,15 @@ public final class SettingsFrame extends JFrame implements ActionListener {
       SwingUtilities.invokeLater(() -> this.setFocusableWindowState(true));
    }
 
+   /** A friend's link opened the page: Sky writing opens at once on the sky it carries. */
+   void openSky(SkyLink sky) {
+      this.modeComboBox.setSelectedIndex(StarField.SKY_WRITING);
+      this.open();
+      if (this.stars != null) {
+         this.stars.starField().receive(sky);
+      }
+   }
+
    /** Opens an animation window in the chosen mode, or says in the title why the fields will not do. */
    private void open() {
       this.textFields[0].setText("" + this.modeComboBox.getSelectedIndex());
@@ -119,6 +131,7 @@ public final class SettingsFrame extends JFrame implements ActionListener {
          }
          this.setTitle("Sprite Floaty Stars");
          this.stars = new AnimationFrame(mode, new Dimension(width, height), starCount, starSize);
+         this.stars.starField().linked(this.page);
          this.stars.setVisible(true);
       } catch (NumberFormatException exception) {
          this.setTitle("Use positive whole numbers");
