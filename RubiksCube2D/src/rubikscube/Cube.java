@@ -20,6 +20,8 @@ public final class Cube {
    protected String selectedFaceColor = "";
    /** Told about every turn and reset, to show them (the 3D view); may be null. */
    Watcher watcher = null;
+   /** Shapes: the net's squares carry their color's mark ({@link ColorMarks}). */
+   boolean shapes = false;
 
    /** Hears the cube change. */
    interface Watcher {
