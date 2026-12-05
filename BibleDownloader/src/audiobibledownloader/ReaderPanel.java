@@ -204,7 +204,7 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
    /** The stroke being drawn, as panel x, y pairs, or null. */
    private int[] drawing;
    private int drawn;
-   /** The words on the open pages a stroke can belong to, as {verse, word, x, top, the page's left text edge}, found while painting. */
+   /** The words on the open pages a stroke can belong to, as {verse, word, x, top, the page's left and right text edges}, found while painting. */
    private final List<int[]> anchors = new ArrayList<>();
 
    public ReaderPanel(Shelf shelf) {
@@ -569,7 +569,8 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
          this.repaint();
          return;
       }
-      this.shelf.ink.add(Ink.Stroke.drawn(this.shelf.book, this.shelf.chapter, anchor[0], anchor[1], this.penKind, anchor[4], anchor[3], this.lineHeight(), xy));
+      int side = Ink.Stroke.sideOf(xy[0], anchor[4], anchor[5]);
+      this.shelf.ink.add(Ink.Stroke.drawn(this.shelf.book, this.shelf.chapter, anchor[0], anchor[1], this.penKind, side, Ink.from(side, anchor), anchor[3], this.lineHeight(), xy));
       this.shelf.save();
       this.repaint();
    }
@@ -1767,7 +1768,7 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
                int word = this.wordsIn[run.verse]++;
                if (shown) {
                   Rectangle area = text[p - this.spread];
-                  this.anchors.add(new int[]{run.verse, word, area.x + run.x, area.y + run.line * lh, area.x});
+                  this.anchors.add(new int[]{run.verse, word, area.x + run.x, area.y + run.line * lh, area.x, area.x + area.width});
                }
             }
          }
@@ -1782,7 +1783,7 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
       for (Ink.Stroke s : Ink.of(this.shelf.ink, this.shelf.book, this.shelf.chapter)) {
          int[] a = this.anchorOf(s);
          if (a != null) {
-            this.stroke(g, sheets, s.at(a[4], a[3], lh), s.points.length, s.pen, lh);
+            this.stroke(g, sheets, s.at(Ink.from(s.side, a), a[3], lh), s.points.length, s.pen, lh);
          }
       }
       if (this.drawing != null) {

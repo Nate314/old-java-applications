@@ -313,19 +313,28 @@ public class ReaderCheck {
 
       // The pen: a stroke kept by the word it began at, following that word to another place and text size.
       int luke = Books.find("LUK");
-      Ink.Stroke stroke = Ink.Stroke.drawn(luke, 1, 46, 3, 1, 100, 200, 20, new int[]{90, 210, 120, 190, 150, 230});
+      Ink.Stroke stroke = Ink.Stroke.drawn(luke, 1, 46, 3, 1, Ink.WORD, 100, 200, 20, new int[]{90, 210, 120, 190, 150, 230});
       check(java.util.Arrays.equals(stroke.at(100, 200, 20), new int[]{90, 210, 120, 190, 150, 230}), "a stroke drawn where its anchor is comes back to the same points");
       check(java.util.Arrays.equals(stroke.at(300, 50, 40), new int[]{280, 70, 340, 30, 400, 110}), "a stroke follows its anchor and scales with the line height");
       List<int[]> anchors = java.util.Arrays.asList(new int[]{46, 0, 100, 200}, new int[]{46, 1, 160, 200}, new int[]{47, 0, 100, 220});
       check(Ink.nearest(anchors, 40, 228, 20)[0] == 47 && Ink.nearest(anchors, 170, 205, 20)[1] == 1 && Ink.nearest(new java.util.ArrayList<>(), 1, 1, 20) == null,
          "a stroke in the margin belongs to the word on its line");
+      // Its side: a note begun in the right margin keeps to the right of the text when the text grows (round 100: it
+      // was measured from the left edge, so at A+ it landed on the facing page), a mark over a word stays on the word.
+      int[] inkSmall = {46, 3, 150, 200, 100, 400}, inkBig = {46, 3, 260, 50, 100, 400};
+      check(Ink.Stroke.sideOf(90, 100, 400) == Ink.LEFT && Ink.Stroke.sideOf(420, 100, 400) == Ink.RIGHT && Ink.Stroke.sideOf(200, 100, 400) == Ink.WORD,
+         "a stroke's side is the margin or the words it began in");
+      Ink.Stroke margin = Ink.Stroke.drawn(luke, 1, 46, 3, 0, Ink.RIGHT, Ink.from(Ink.RIGHT, inkSmall), 200, 20, new int[]{410, 205, 430, 215});
+      Ink.Stroke mark = Ink.Stroke.drawn(luke, 1, 46, 3, 2, Ink.WORD, Ink.from(Ink.WORD, inkSmall), 200, 20, new int[]{150, 210, 170, 210});
+      check(margin.at(Ink.from(margin.side, inkBig), 50, 30)[0] > 400 && margin.at(Ink.from(margin.side, inkBig), 50, 30)[2] < 450
+         && mark.at(Ink.from(mark.side, inkBig), 50, 30)[0] == 260, "at a larger text size a margin note stays in its margin and a mark on its word");
       file.delete();
       Shelf inked = Shelf.load(file);
       inked.ink.add(stroke);
-      inked.ink.add(Ink.Stroke.drawn(Books.find("JHN"), 3, 16, 0, 2, 0, 0, 20, new int[]{0, 0, 40, 0}));
+      inked.ink.add(Ink.Stroke.drawn(Books.find("JHN"), 3, 16, 0, 2, Ink.RIGHT, 0, 0, 20, new int[]{0, 0, 40, 0}));
       inked.save();
       Shelf inkedAgain = Shelf.load(file);
-      check(inkedAgain.ink.size() == 2 && inkedAgain.ink.get(0).line().equals(stroke.line()) && inkedAgain.ink.get(1).pen == 2
+      check(inkedAgain.ink.size() == 2 && inkedAgain.ink.get(0).line().equals(stroke.line()) && inkedAgain.ink.get(1).pen == 2 && inkedAgain.ink.get(1).side == Ink.RIGHT
          && Ink.of(inkedAgain.ink, luke, 1).size() == 1, "strokes kept across a reload, in the order drawn");
       java.nio.file.Files.write(file.toPath(), ("ink.LUK.1.46=0,1:1 2 3 4\nink.ZZZ.1.1=0,0:1 2 3 4\nink.LUK.99.1=0,0:1 2 3 4\n"
          + "ink.LUK.1.2=0,7:1 2 3 4\nink.LUK.1.2=0,0:1 2 3\nink.LUK.1.2=0,0:1 2\nink.LUK.1.2=x,0:1 2 3 4\n").getBytes("UTF-8"));
