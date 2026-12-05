@@ -27,6 +27,8 @@ import javax.swing.JTextField;
 public final class WindowsEWindow extends JFrame {
    private static final String TITLE = "Windows+E";
    static final int MAX_STEPS = 8;
+   /** Before a list's code, it is a dare: its screen to make, not its keys to press (dare-E-Left). */
+   static final String DARE = "dare-";
    /** Two File Explorer windows, snapped to the two halves of the screen. */
    static final List<Step> SIDE_BY_SIDE = Arrays.asList(new Step(Shortcut.EXPLORER, 1), new Step(Shortcut.LEFT, 1),
       new Step(Shortcut.EXPLORER, 1), new Step(Shortcut.RIGHT, 1));
@@ -124,8 +126,6 @@ public final class WindowsEWindow extends JFrame {
       this.addButton.setToolTipText("Puts the picked key on the list; DO IT!!! then presses the list in order");
       this.addButton.addActionListener(event -> this.addStep());
       this.clearButton.addActionListener(event -> this.setSteps(Collections.emptyList()));
-      this.sendButton.setToolTipText(page == null ? "Copies a code for this list: a friend opens it with ./run.ps1 old WindowsE and the code"
-         : "Copies a link to this list: a friend who opens it gets the same list on their pretend Windows");
       this.sendButton.addActionListener(event -> this.send());
       this.recordButton.addActionListener(event -> this.record(!this.recording));
       this.matchButton.addActionListener(event -> this.match(this.matchButton.getText().equals("Match")));
@@ -267,6 +267,19 @@ public final class WindowsEWindow extends JFrame {
       this.matchButton.setToolTipText(on ? "Puts the goal away" : "Shows a screen to make: list keys until the little monitor shows it");
       this.matchButton.getAccessibleContext().setAccessibleName(on ? "End match" : "Match a goal screen");
       this.board.match(on);
+      this.sendButton.setText(on ? "Dare" : "Send");
+      this.sendButton.setToolTipText(on ? "Copies a dare: a friend who opens it gets the screen your list leaves as a goal, without its keys"
+         : this.page == null ? "Copies a code for this list: a friend opens it with ./run.ps1 old WindowsE and the code"
+         : "Copies a link to this list: a friend who opens it gets the same list on their pretend Windows");
+      this.sendButton.getAccessibleContext().setAccessibleName(on ? "Dare a friend to make this screen" : "Send this list to a friend");
+   }
+
+   /** A friend's dare (from a link or code): their screen is Match's first goal, and the list starts empty. */
+   void dared(List<Step> dare) {
+      this.board.endShow();
+      this.board.dare(dare);
+      this.match(true);
+      this.setTitle(TITLE + ": a friend dares you to make their screen");
    }
 
    /**
@@ -374,11 +387,19 @@ public final class WindowsEWindow extends JFrame {
          this.count();   // the title says what is wrong with the count
          return;
       }
-      String code = Step.code(plan);
+      boolean dare = this.board.matching();
+      if (dare && Screen.after(plan).look().equals(new Screen().look())) {
+         this.setTitle(TITLE + ": nothing to dare, the list leaves a clear desktop");
+         return;
+      }
+      String code = (dare ? DARE : "") + Step.code(plan);
       String text = this.page == null ? code : this.page + "?keys=" + code;
       try {
          this.copy.accept(text);
-         this.setTitle(TITLE + (this.page == null ? ": code " + code + " copied" : ": link copied, send it to a friend"));
+         List<Step> fewest = Screen.fewest(plan, ShortcutBoard.TIDY_BUDGET);
+         int par = ShortcutBoard.presses(fewest != null ? fewest : plan);
+         this.setTitle(TITLE + (dare ? ": dare copied: the fewest is " + par + (par == 1 ? " press" : " presses")
+            : this.page == null ? ": code " + code + " copied" : ": link copied, send it to a friend"));
       } catch (RuntimeException e) {
          this.setTitle(TITLE + ": send this: " + text);   // headless, or the clipboard is busy
       }
