@@ -37,8 +37,6 @@ import synthesizer.MySynthesizer;
  */
 @SuppressWarnings("serial")
 public final class ChordFinder extends JPanel {
-	/** Typed keys, as on a piano: A is C, W is C#, S is D, and so on up to ; (E an octave up). */
-	private static final String PIANO_KEYS = "awsedftgyhujkolp;";
 	private static final int TRAIL_SIZE = 8;
 	private static final int HEADER = 46;
 	/** The column the keys, the trail and Build are in: the card's, or low the one beside the card. */
