@@ -107,6 +107,8 @@ final class DeskPanel extends JPanel {
    /** Whether this press has wandered: it is reading the chart, so no order line is previewed or put. */
    private boolean slid;
    private static final int SLIDE = 6;
+   /** The order line this press landed on: a tap cancels it, a drag moves it to where it is let go. */
+   private Desk.Order moving;
 
    /** A trade on its way from its button (or the chart, for an order line) to the stock's row: "+10 CRM". */
    private static final class Flight {
@@ -279,8 +281,7 @@ final class DeskPanel extends JPanel {
          /** A finger (or a held mouse) sliding over the desk points as it goes, so the chart can be read by touch. */
          @Override
          public void mouseDragged(MouseEvent event) {
-            mouseMoved(event);
-            slid |= pressed != null && (Math.abs(mouseX - pressed.x) > SLIDE || Math.abs(mouseY - pressed.y) > SLIDE);
+            drag(event.getX(), event.getY());
          }
 
          @Override
@@ -339,6 +340,10 @@ final class DeskPanel extends JPanel {
          boolean opening = desk.market.minute == 0;
          boolean closing = desk.tick();
          minuteTick = ticks;
+         // Compare's line keeps up with the clock while it shows, instead of naming the leader of a minute gone.
+         if (compare && message != null && message.startsWith("Compare: ") && desk.symbols().size() > 1) {
+            message = compareNote();
+         }
          announceFills();
          for (Market.Headline news : desk.market.news(desk.symbols())) {
             Market.Stock reported = news.symbol == null ? null : desk.market.stock(news.symbol);
@@ -421,9 +426,13 @@ final class DeskPanel extends JPanel {
          return;
       }
       compare = !compare;
+      say(compare ? compareNote() : "Compare off.", compare ? WARN : MUTED);
+   }
+
+   /** "Compare: TSN +0.63% leads, LMT -0.15% trails. K hides." at the minute now. */
+   private String compareNote() {
       List<String> ranked = compared(desk.market.minute);
-      say(compare ? "Compare: " + ranked.get(0) + " leads, " + ranked.get(ranked.size() - 1) + " trails. K hides."
-         : "Compare off.", compare ? WARN : MUTED);
+      return "Compare: " + ranked.get(0) + " leads, " + ranked.get(ranked.size() - 1) + " trails. K hides.";
    }
 
    /** The desk's stocks by their change from the open to {@code minute}, the best first, as "LMT +0.80%". */
@@ -528,7 +537,7 @@ final class DeskPanel extends JPanel {
       return null;
    }
 
-   private int yOfPlot(double price) {
+   int yOfPlot(double price) {
       return plot.y + plot.height - (int) Math.round((price - plotLow) / plotSpan * plot.height);
    }
 
@@ -568,7 +577,7 @@ final class DeskPanel extends JPanel {
       if (order == null) {
          say("Put the line a little further from the price.", WARN);
       } else {
-         say(describe(order) + (narrow || low ? ". Tap the line to cancel it." : ". Click the line to cancel it."), order.buy ? UP : DOWN);
+         say(describe(order) + outcome(order) + (narrow || low ? ". Drag to move, tap to cancel." : ". Drag to move, click to cancel."), order.buy ? UP : DOWN);
       }
    }
 
@@ -576,6 +585,19 @@ final class DeskPanel extends JPanel {
    private String describe(Desk.Order order) {
       return (!order.buy ? "Sell all" : desk.portfolio.shares(order.symbol) < 0 ? "Cover all" : "Buy max") + " if " + order.symbol + (order.above ? " rises to " : " falls to ")
          + Money.dollars(order.price);
+   }
+
+   /**
+    * What {@code order} would come to if it filled at its line, for its tag: ": +$41.20" on what was paid (or shorted
+    * at) for a sell or a cover, ": 131 shares" for a buy.
+    */
+   String outcome(Desk.Order order) {
+      int held = desk.portfolio.shares(order.symbol);
+      if (order.buy && held >= 0) {
+         int shares = (int) (desk.portfolio.cash / order.price);
+         return ": " + shares + (shares == 1 ? " share" : " shares");
+      }
+      return ": " + Money.change(held * (order.price - paid(order.symbol)));
    }
 
    private void speed(int speed) {
@@ -731,16 +753,45 @@ final class DeskPanel extends JPanel {
       mouseX = x;
       mouseY = y;
       pressed = onPlot(x, y) ? new java.awt.Point(x, y) : null;
+      moving = pressed != null ? orderAt(symbol(), y) : null;
       slid = false;
    }
 
-   /** Lifting where the chart was pressed puts (or cancels) an order line there; after a slide along it, nothing. */
+   /** A finger (or a held mouse) sliding over the desk: it reads the chart, or carries the order line it was pressed on. */
+   void drag(int x, int y) {
+      mouseX = x;
+      mouseY = y;
+      slid |= pressed != null && (Math.abs(x - pressed.x) > SLIDE || Math.abs(y - pressed.y) > SLIDE);
+   }
+
+   /**
+    * Lifting where the chart was pressed puts (or cancels) an order line there; after a slide along it, nothing, unless
+    * the press landed on a line: then the line moves to where it is let go.
+    */
    void release(int x, int y) {
-      if (pressed != null && !slid && Math.abs(x - pressed.x) <= SLIDE && Math.abs(y - pressed.y) <= SLIDE && onPlot(pressed.x, pressed.y)) {
+      drag(x, y);
+      if (pressed != null && !slid && onPlot(pressed.x, pressed.y)) {
          startOverArmed = false;
          clickPlot(pressed.y);
+      } else if (moving != null && desk.orders.contains(moving) && onPlot(pressed.x, pressed.y)) {
+         // A line the market filled during the drag is gone, and stays gone.
+         startOverArmed = false;
+         moveOrder(moving, Math.max(plot.y, Math.min(plot.y + plot.height, y)));
       }
       pressed = null;
+      moving = null;
+   }
+
+   /** Puts {@code order}'s line at {@code y} instead, on whichever side of the price that is; too near the price, it stays. */
+   private void moveOrder(Desk.Order order, int y) {
+      Desk.Order moved = desk.setOrder(order.symbol, priceOfPlot(y));
+      if (moved == null) {
+         say("Too near the price: the line stays at " + Money.dollars(order.price) + ".", WARN);
+         return;
+      }
+      // On its own side, setOrder already put the new line in its place; across the price, the old one goes too.
+      desk.cancel(order);
+      say("Moved: " + describe(moved) + outcome(moved) + ".", moved.buy ? UP : DOWN);
    }
 
    private void key(KeyEvent event) {
@@ -1179,7 +1230,7 @@ final class DeskPanel extends JPanel {
          int heard = ear.minute();
          if (stock.symbol.equals(ear.hearing()) && heard <= now) {
             cursor(g, box, xOf.applyAsInt(heard), yOf.applyAsInt(stock.path[heard]), Market.clock(heard) + "  " + Money.dollars(stock.path[heard]), withAlpha(accent, 200));
-         } else if (box.contains(mouseX, mouseY)) {
+         } else if (box.contains(mouseX, mouseY) && !(moving != null && slid)) {
             // Under the pointer: that minute's time, price and change, or the headline when a pin is near.
             int pointed = (int) Math.round((double) (mouseX - box.x) * end / box.width);
             Market.Headline near = newsNear(stock.symbol, pointed);
@@ -1383,10 +1434,22 @@ final class DeskPanel extends JPanel {
     * pointer a preview of the line a click would put, or the hint that the chart takes clicks.
     */
    private void paintOrders(Graphics2D g, String symbol, Rectangle box) {
+      boolean dragging = moving != null && slid && desk.orders.contains(moving);
       for (Desk.Order order : desk.orders) {
          if (order.symbol.equals(symbol)) {
-            orderLine(g, box, yOfPlot(order.price), order.buy ? UP : DOWN, describe(order), 230, false);
+            // The line being dragged stays faintly where it was until it is let go.
+            orderLine(g, box, yOfPlot(order.price), withAlpha(order.buy ? UP : DOWN, dragging && order == moving ? 90 : 255),
+               describe(order) + outcome(order), dragging && order == moving ? 90 : 230, false);
          }
+      }
+      if (dragging) {
+         int y = Math.max(box.y, Math.min(box.y + box.height, mouseY));
+         double price = Math.round(priceOfPlot(y) * 100) / 100.0;
+         double now = desk.market.price(symbol);
+         Desk.Order there = new Desk.Order(symbol, moving.buy, price > now, price);
+         boolean near = Math.abs(price / now - 1) < 0.001;
+         orderLine(g, box, y, near ? WARN : moving.buy ? UP : DOWN, near ? "Too near the price" : "Let go: " + describe(there) + outcome(there), 255, false);
+         return;
       }
       if (!onPlot(mouseX, mouseY)) {
          if (desk.order(symbol, true) == null && desk.order(symbol, false) == null) {
@@ -1399,7 +1462,7 @@ final class DeskPanel extends JPanel {
       }
       Desk.Order under = orderAt(symbol, mouseY);
       if (under != null) {
-         orderLine(g, box, yOfPlot(under.price), WARN, (narrow || low ? "Tap to cancel: " : "Click to cancel: ") + describe(under), 255, false);
+         orderLine(g, box, yOfPlot(under.price), WARN, (narrow || low ? "Drag or tap: " : "Drag to move, click to cancel: ") + describe(under) + outcome(under), 255, false);
          return;
       }
       double price = Math.round(priceOfPlot(mouseY) * 100) / 100.0;
@@ -1409,7 +1472,7 @@ final class DeskPanel extends JPanel {
       }
       boolean buy = desk.portfolio.shares(symbol) <= 0;
       Desk.Order preview = new Desk.Order(symbol, buy, price > now, price);
-      orderLine(g, box, mouseY, withAlpha(buy ? UP : DOWN, 150), (narrow || low ? "Tap: " : "Click: ") + describe(preview), 150, true);
+      orderLine(g, box, mouseY, withAlpha(buy ? UP : DOWN, 150), (narrow || low ? "Tap: " : "Click: ") + describe(preview) + outcome(preview), 150, true);
    }
 
    /**
