@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * Self-check for the desk's layouts (wide, narrow for a phone held upright, low for a phone on its side, the last two
  * at several screen sizes): every button showing lies inside the desk and no two overlap, with the market open and at
- * the close, and the desk paints in each; and a slide along the chart reads it where a tap puts an order line. Run
+ * the close, and the desk paints in each, with Compare's lines kept on the chart; and a slide along the chart reads it where a tap puts an order line. Run
  * with java -ea. With a folder as its argument it also saves a picture of each desk there.
  */
 public class LayoutCheck {
@@ -44,7 +44,20 @@ public class LayoutCheck {
          check(width == size[0] && height == size[1], name + " desk size");
          desk.buy("CRM", 10);
          desk.market.minute = 200;
-         paintAndCheck(panel, name + ", open", width, height, 14);
+         paintAndCheck(panel, name + ", open", width, height, 15);
+         // Compare: every stock from the same open, all of them kept on the chart's scale.
+         panel.toggleCompare();
+         paintAndCheck(panel, name + ", compare", width, height, 15);
+         Market.Stock crm = desk.market.stock("CRM");
+         double[] range = panel.range(crm, true);
+         for (String symbol : desk.symbols()) {
+            for (int m = 0; m <= desk.market.minute; m++) {
+               double price = DeskPanel.onScaleOf(crm, desk.market.stock(symbol), m);
+               check(price >= range[0] && price <= range[0] + range[1], name + ": compared " + symbol + " stays on the chart at minute " + m);
+            }
+         }
+         check(Math.abs(DeskPanel.onScaleOf(crm, crm, 200) - crm.path[200]) < 1e-9, name + ": the picked stock is on its own scale");
+         panel.toggleCompare();
          // A trade flies to its row and lands, and the shown cash rolls to the real figure instead of jumping.
          panel.animate();
          double before = desk.portfolio.cash;
@@ -52,7 +65,7 @@ public class LayoutCheck {
          check(panel.flying() == 1, name + ": the trade flies");
          panel.animate();
          check(panel.shownCash() < before && panel.shownCash() > desk.portfolio.cash, name + ": the cash rolls, " + panel.shownCash());
-         paintAndCheck(panel, name + ", trade flying", width, height, 14);
+         paintAndCheck(panel, name + ", trade flying", width, height, 15);
          for (int i = 0; i < 60; i++) {
             panel.animate();
          }
@@ -66,12 +79,12 @@ public class LayoutCheck {
          panel.press(x, y);
          panel.release(x + 2, y - 1);
          check(desk.orders.size() == 1, name + ": a tap on the chart puts an order line");
-         paintAndCheck(panel, name + ", order line", width, height, 14);
+         paintAndCheck(panel, name + ", order line", width, height, 15);
          // Sold out and then sold short: the buttons turn into Short and Cover, the chart into a short's stake.
          panel.trade(Integer.MIN_VALUE);
          panel.trade(-10);
          check(desk.portfolio.shares("CRM") == -10, name + ": Short 10 shorts");
-         paintAndCheck(panel, name + ", short", width, height, 14);
+         paintAndCheck(panel, name + ", short", width, height, 15);
          // The Race tab, then the standings at the close, then back to the Chart tab for the results.
          int raceX = narrow ? width - 33 : size[1] < 440 ? width - 127 : 685;
          int tabY = narrow ? 93 : 71;
@@ -84,7 +97,7 @@ public class LayoutCheck {
          // Try again: the same day from the open, the last try's trades and net worth drawn as a ghost.
          check(desk.tryAgain() && desk.ghost != null, name + ": try again");
          desk.market.minute = 200;
-         paintAndCheck(panel, name + ", try again", width, height, 14);
+         paintAndCheck(panel, name + ", try again", width, height, 15);
          panel.press(raceX, tabY);
          paintAndCheck(panel, name + ", try again race", width, height, 12);
          desk.market.minute = Market.CLOSE;
