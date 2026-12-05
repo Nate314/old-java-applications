@@ -20,6 +20,8 @@ class Settings {
    /** 0 picks a size from the screen. */
    double tileSize = 0;
    final Tank tank = new Tank();
+   /** Mirror (K): every saver seen through a kaleidoscope. */
+   boolean mirror = false;
    /** The savers left out of the turns (set on the wall); cycling skips them. */
    final BitSet out = new BitSet();
 
@@ -50,6 +52,8 @@ class Settings {
                   this.cycle = parts[1].equals("on");
                } else if (parts[0].equals("speed")) {
                   this.speed = Math.max(Main.MIN_SPEED, Math.min(Main.MAX_SPEED, Double.parseDouble(parts[1])));
+               } else if (parts[0].equals("mirror")) {
+                  this.mirror = parts[1].equals("on");
                } else if (parts[0].equals("tiles")) {
                   this.tileSize = Math.max(0, Double.parseDouble(parts[1]));
                } else if (parts[0].equals("skip")) {
@@ -91,7 +95,7 @@ class Settings {
    void save() {
       try (Writer out = new FileWriter(this.file)) {
          out.write("saver " + this.saver + "\ncycle " + (this.cycle ? "on" : "off") + "\nspeed " + this.speed
-            + "\ntiles " + this.tileSize + "\n" + this.skipLines() + this.tank.lines());
+            + "\ntiles " + this.tileSize + "\nmirror " + (this.mirror ? "on" : "off") + "\n" + this.skipLines() + this.tank.lines());
       } catch (IOException e) {
          System.out.println("Could not save " + this.file + ": " + e.getMessage());
       }

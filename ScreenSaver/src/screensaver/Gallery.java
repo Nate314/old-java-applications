@@ -25,10 +25,12 @@ class Gallery {
    boolean woke;
    /** Whether the music is on, for its button's label. */
    boolean music;
+   /** Mirror (K): every little screen shows its saver as a kaleidoscope, as the whole screen will. */
+   boolean mirror;
    /** The savers left out of the turns (the settings' own set): their screens are dimmed and their In turn box empty. */
    BitSet out = new BitSet();
    /** The buttons along the bottom, so a mouse or a finger can do what the keys do. */
-   static final int TURNS = 0, MUSIC = 1, CLOSE = 2;
+   static final int TURNS = 0, MUSIC = 1, MIRROR = 2, CLOSE = 3;
    private Rectangle[] buttons = new Rectangle[0];
    private Rectangle[] cells = new Rectangle[0];
    private BufferedImage[] images;
@@ -89,14 +91,14 @@ class Gallery {
       return size * 2 + margin;
    }
 
-   /** The buttons (TURNS, MUSIC, CLOSE): one centered row along the bottom of a width x height window. */
+   /** The buttons (TURNS, MUSIC, MIRROR, CLOSE): one centered row along the bottom of a width x height window. */
    static Rectangle[] buttons(int width, int height) {
       int size = textSize(width, height);
       int margin = Math.max(8, Math.min(width, height) / 40);
-      int w = Math.min((width - margin * 4) / 3, size * 9);
-      int left = (width - w * 3 - margin * 2) / 2;
-      Rectangle[] r = new Rectangle[3];
-      for (int i = 0; i < 3; i++) {
+      int w = Math.min((width - margin * 5) / 4, size * 9);
+      int left = (width - w * 4 - margin * 3) / 2;
+      Rectangle[] r = new Rectangle[4];
+      for (int i = 0; i < 4; i++) {
          r[i] = new Rectangle(left + i * (w + margin), height - margin - size * 2, w, size * 2);
       }
       return r;
@@ -125,7 +127,7 @@ class Gallery {
       return -1;
    }
 
-   /** The button at (x, y) (TURNS, MUSIC or CLOSE), or -1. */
+   /** The button at (x, y) (TURNS, MUSIC, MIRROR or CLOSE), or -1. */
    int button(int x, int y) {
       for (int i = 0; i < this.buttons.length; i++) {
          if (this.buttons[i].contains(x, y)) {
@@ -204,7 +206,7 @@ class Gallery {
       g.drawString(title, margin, margin + size);
       g.setFont(plain);
       g.setColor(new Color(200, 200, 200));
-      String keys = "Click one to watch it, or its Play to play with it   Arrows, Enter, T: the same by keys   X: in turn or not   G: back   Esc: close";
+      String keys = "Click one to watch it, or its Play to play with it   Arrows, Enter, T: the same by keys   X: in turn or not   K: mirror   G: back   Esc: close";
       if (g.getFontMetrics().stringWidth(keys) > width - margin * 2) {
          keys = "Click one to watch it, or its Play to play with it";
       }
@@ -224,7 +226,16 @@ class Gallery {
          small.scale(c.width / (double)screenWidth, c.height / (double)screenHeight);
          this.savers.get(i).paint(small);
          small.dispose();
-         g.drawImage(this.images[i], c.x, c.y, null);
+         if (this.mirror) {
+            // create() then translate and clip: the site's shim has no create(x, y, w, h).
+            Graphics2D cell = (Graphics2D)g.create();
+            cell.translate(c.x, c.y);
+            cell.clipRect(0, 0, c.width, c.height);
+            Kaleidoscope.paint(cell, this.images[i], c.width, c.height);
+            cell.dispose();
+         } else {
+            g.drawImage(this.images[i], c.x, c.y, null);
+         }
          if (this.out.get(i)) {
             g.setColor(new Color(0, 0, 0, 170));
             g.fillRect(c.x, c.y, c.width, c.height);
@@ -246,9 +257,10 @@ class Gallery {
          paintTurnBox(g, turnBox(c, size), !this.out.get(i), plain);
       }
       int left = this.out.get(0, this.savers.size()).cardinality();
-      String[] labels = {left == 0 ? "Each in turn" : this.savers.size() - left + " in turn", this.music ? "Music: on" : "Music: off", "Close"};
+      String[] labels = {left == 0 ? "Each in turn" : this.savers.size() - left + " in turn", this.music ? "Music: on" : "Music: off",
+         this.mirror ? "Mirror: on" : "Mirror: off", "Close"};
       for (int i = 0; i < this.buttons.length; i++) {
-         paintButton(g, this.buttons[i], labels[i], i == MUSIC && this.music, bold);
+         paintButton(g, this.buttons[i], labels[i], i == MUSIC && this.music || i == MIRROR && this.mirror, bold);
       }
       g.setStroke(new BasicStroke(1));
    }
