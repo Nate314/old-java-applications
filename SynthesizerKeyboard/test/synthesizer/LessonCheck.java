@@ -16,6 +16,7 @@ public final class LessonCheck {
       checkSongs();
       checkFall();
       checkLesson();
+      checkTiming();
       checkRecords();
       checkTunes();
       checkChords();
@@ -45,15 +46,53 @@ public final class LessonCheck {
       assert bar.lessonChipAt(380, 60) == -1 : "free play has no lesson buttons";
       Lesson lesson = new Lesson(Song.ALL[0]);
       bar.show(lesson, -1, false);
-      // Narrow: three buttons of 54 px end 10 px from the right edge.
-      int left = 390 - 10 - 3 * 54;
-      assert bar.lessonChipAt(left + 5, 60) == 0 && bar.lessonChipAt(left + 60, 60) == 1 && bar.lessonChipAt(left + 150, 60) == 2 : "Listen, Restart, Songs";
+      // Narrow: four buttons of 50 px end 10 px from the right edge.
+      int left = 390 - 10 - 4 * 50;
+      assert bar.lessonChipAt(left + 5, 60) == 0 && bar.lessonChipAt(left + 60, 60) == 1 && bar.lessonChipAt(left + 110, 60) == 2
+         && bar.lessonChipAt(left + 195, 60) == 3 : "Listen, In time, Restart, Songs";
       assert bar.lessonChipAt(left - 3, 60) == -1 && bar.lessonChipAt(left + 5, 20) == -1 && bar.lessonChipAt(385, 60) == -1 : "off the buttons";
       assert bar.chipAt(left + 5, 60) == -1 : "the song chips are away during a lesson";
       // The notes coming up stop short of the buttons: the strip's background shows in the gap before them.
       assert (paint(bar).getRGB(left - 3, 60) & 0xffffff) == 0x20232e : "notes stop before the lesson's buttons";
       bar.setSize(900, LessonBar.HEIGHT);
-      assert bar.lessonChipAt(900 - 10 - 3 * 78 + 5, 60) == 0 && bar.lessonChipAt(900 - 12, 60) == 2 : "wide: three buttons of 78 px";
+      assert bar.lessonChipAt(900 - 10 - 4 * 78 + 5, 60) == 0 && bar.lessonChipAt(900 - 12, 60) == 3 : "wide: four buttons of 78 px";
+      // An In time result paints (its lines fit or are cut short) at every width, and keeps its four buttons.
+      Timing run = new Timing(Song.ALL[0], 420);
+      run.press(Song.ALL[0].key(0), 0);
+      for (int width : new int[]{390, 500, 900}) {
+         bar.setSize(width, LessonBar.HEIGHT);
+         bar.show(lesson, -1, false, run, Song.ALL[0].length());
+         paint(bar);
+         assert bar.lessonChipAt(width - 12, 60) == 3 : "Songs is the last button after a run";
+      }
+   }
+
+   /** In time: a press is judged by how far it is from its note's beat, takes the nearest unplayed note on its key, and scores stars. */
+   private static void checkTiming() {
+      Song mary = Song.ALL[0];   // E D C D E E E (2 beats) ...: one beat is 420 ms
+      Timing run = new Timing(mary, 420);
+      assert run.at(0) == 0 && run.at(1) == 420 && run.at(7) == 8 * 420 : "notes land on their beats";
+      assert run.press(mary.key(0), 60) == 0 && run.grade(0) == Timing.ON_TIME : "60 ms late is on time";
+      assert run.press(mary.key(1), 420 - 200) == 1 && run.grade(1) == Timing.CLOSE : "200 ms early is close";
+      assert run.press(mary.key(2), 840 + 300) == -1 && run.wrong() == 1 : "300 ms late is too late";
+      assert run.press(mary.key(1), 420) == -1 && run.wrong() == 2 : "a note counts once";
+      // E E E on beats 4, 5 and 6: each press takes the nearest of them not yet played.
+      assert run.press(mary.key(4), 5 * 420 + 30) == 5 && run.press(mary.key(4), 4 * 420 + 240) == 4 : "the nearest unplayed E";
+      assert run.press(mary.key(4), 5 * 420 + 220) == 6 && run.grade(6) == Timing.CLOSE : "the next E, early";
+      assert run.count(Timing.ON_TIME) == 2 && run.count(Timing.CLOSE) == 3 && run.count(Timing.MISSED) == mary.length() - 5;
+      assert run.stars() == 1 : "most notes missed is one star";
+
+      Timing perfect = new Timing(mary, 420);
+      assert perfect.stars() == 0 : "nothing played, no stars";
+      for (int note = 0; note < mary.length(); note++) {
+         perfect.press(mary.key(note), perfect.at(note) + (note % 2 == 0 ? 40 : -40));
+      }
+      assert perfect.stars() == 3 && perfect.count(Timing.ON_TIME) == mary.length() : "every note on time is three stars";
+      perfect.press(PianoPanel.KEYS - 1, 0);
+      perfect.press(PianoPanel.KEYS - 1, 0);
+      perfect.press(PianoPanel.KEYS - 1, 0);
+      perfect.press(PianoPanel.KEYS - 1, 0);
+      assert perfect.wrong() == 4 && perfect.stars() == 2 : "wrong presses cost stars, got " + perfect.stars();
    }
 
    /** The range strip: the arrows at its ends, a press on the small keys centres the octave frame there, clamped to the reach. */

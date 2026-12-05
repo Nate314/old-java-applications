@@ -22,6 +22,8 @@ final class CoachPanel extends JPanel {
    private final List<String> chipColors = new ArrayList<>();
    private final List<Boolean> chipClockwise = new ArrayList<>();
    private int chipNow = 0;
+   /** On a phone its words name no keys. */
+   boolean phone = false;
 
    CoachPanel() {
       this.setLayout(null);
@@ -32,8 +34,8 @@ final class CoachPanel extends JPanel {
    void show(int stage, String title, String text, String footer) {
       this.stage = stage;
       this.title = title;
-      this.text = text;
-      this.footer = footer;
+      this.text = this.phone ? CardPaint.forFingers(text) : text;
+      this.footer = this.phone ? CardPaint.forFingers(footer) : footer;
       this.chipColors.clear();
       this.chipClockwise.clear();
       this.repaint();

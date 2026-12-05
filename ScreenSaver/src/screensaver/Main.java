@@ -560,7 +560,7 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
       } else if (s instanceof Fireworks) {
          return "click to send a rocket there, hold for a volley";
       }
-      return "hold to hurry the walker";
+      return "point left, middle or right to lead the walker, hold to hurry";
    }
 
    /** Bottom left, fading out over its last second, scaled down until its widest line fits the screen. */
@@ -762,7 +762,7 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
    @Override
    public void mouseExited(MouseEvent e) {
       if (this.playing()) {
-         this.saver.touch(null, false);
+         this.saver.pointerLeft();
       } else if (this.swipe != null) {
          this.letGo();
       } else if (!this.inGrace() && this.gallery == null) {

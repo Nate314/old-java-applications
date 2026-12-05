@@ -31,6 +31,24 @@ abstract class Page {
 	}
 
 	/**
+	 * Narrow, the lab's height: the screen's shape at 480 px wide, so a phone taller than 3 by 5 (an installed lab on a
+	 * 390 x 800 phone) is filled to its foot instead of leaving a strip under the lab. At least 800, at most 1100.
+	 */
+	static final int NARROW_HEIGHT = narrowHeight();
+
+	private static int narrowHeight() {
+		try {
+			// -Dsimplealgorithms.height=955 shows a taller phone's lab on the desktop.
+			String asked = System.getProperty("simplealgorithms.height");
+			java.awt.Dimension screen = asked != null ? null : Toolkit.getDefaultToolkit().getScreenSize();
+			int height = asked != null ? Integer.parseInt(asked) : 480 * screen.height / Math.max(1, screen.width);
+			return Math.max(800, Math.min(1100, height));
+		} catch (RuntimeException headless) {
+			return 800;
+		}
+	}
+
+	/**
 	 * A phone on its side: a screen under 480 px tall and at least half again as wide. The tabs become a column on the
 	 * left and the buttons one on the right, so the lab fills the width and its page is drawn larger.
 	 */

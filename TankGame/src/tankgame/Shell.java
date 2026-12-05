@@ -30,6 +30,8 @@ public class Shell
     private double           bounceX;
     private double           bounceY;
     private boolean          burst;
+    /** The wall the last move struck (bounced off or burst on), or null. */
+    private Arena.Wall       struck;
     private final Tank       owner;
     /** The shells of one Triple shot share a volley, which can hit a tank only once; null for a single shell. */
     private Object           volley;
@@ -82,6 +84,7 @@ public class Shell
     public boolean move(int width, int height, Arena arena)
     {
         bounced = false;
+        struck = null;
         double fromX = lastX;
         double fromY = lastY;
         x += dx * SPEED;
@@ -93,6 +96,7 @@ public class Shell
             double t = Math.max(0, hit[0] - 0.01);
             x = fromX + (x - fromX) * t;
             y = fromY + (y - fromY) * t;
+            struck = arena.walls().get((int) hit[2]);
             if (bounces >= maxBounces || hit[1] < 0)
             {
                 burst = true;
@@ -147,6 +151,12 @@ public class Shell
     public double[] bouncePoint()
     {
         return new double[] { bounceX, bounceY };
+    }
+
+    /** The wall the last move bounced off or burst on, or null. */
+    public Arena.Wall struck()
+    {
+        return struck;
     }
 
     /** Whether the shell ended on a wall (rather than flying out). */

@@ -31,6 +31,14 @@ public final class DragCheck {
          }
       });
       view.setSize(550, 352);
+      // Only this check's ticks() move the view: its own 16 ms timer ticking on the event thread raced them, and on a
+      // busy machine finished the turn before "the turn goes on from where the drag left it" could see it.
+      Field timerField = CubeView3D.class.getDeclaredField("timer");
+      timerField.setAccessible(true);
+      javax.swing.Timer timer = (javax.swing.Timer) timerField.get(view);
+      for (java.awt.event.ActionListener l : timer.getActionListeners()) {
+         timer.removeActionListener(l);
+      }
       paint();
       // The top-left square of the side most toward the viewer.
       int best = 0;

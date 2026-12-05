@@ -622,9 +622,54 @@ public class SaverCheck {
          }
          check(maze.showingMap() && maze.atGoal(), "the walker reaches the orb in maze " + seed);
          check(maze.steps < Maze.SIZE * Maze.SIZE * 2, "and walks no block more than twice each way: " + maze.steps);
+         check(!maze.led && maze.steps == maze.leftSteps && maze.mapLine().equals("Through in " + maze.steps + " steps"),
+            "unled, it walks the left wall's " + maze.leftSteps + " steps: " + maze.steps);
          maze.tick(Maze.MAP_MILLIS);
          check(!maze.showingMap() && maze.bx == 1 && maze.by == 1 && maze.steps == 0, "then a new maze from the start");
       }
+      // Play (T): the pointer in the right third leads by the right wall, which arrives too, and the map compares.
+      int differed = 0;
+      for (int seed = 0; seed < 30; seed++) {
+         Maze led = new Maze();
+         led.reset(800, 600, new Random(seed));
+         led.touch(new Point(700, 300), false);
+         double walked = 0;
+         while (!led.showingMap() && walked < 4_000_000) {
+            led.tick(50);
+            walked += 50;
+         }
+         check(led.showingMap() && led.atGoal() && led.steps < Maze.SIZE * Maze.SIZE * 2, "led right, it reaches the orb in maze " + seed);
+         if (led.steps != led.leftSteps) {
+            differed++;
+            check(led.led && led.mapLine().equals("You led it through in " + led.steps + " steps, the left wall takes " + led.leftSteps),
+               "a led walk's map compares: " + led.mapLine());
+         }
+      }
+      check(differed > 5, "the right wall's way differs from the left's in most mazes: " + differed);
+      // In the middle third it goes straight on past a left turning the left wall would take.
+      Maze ahead = new Maze();
+      ahead.reset(800, 600, new Random(3));
+      ahead.touch(new Point(400, 300), false);
+      for (int i = 0; i < 4000 && !ahead.led; i++) {
+         ahead.tick(50);
+      }
+      check(ahead.led, "the middle third leads it straight on");
+      Maze bare = new Maze();
+      bare.reset(800, 600, new Random(3));
+      bare.touch(new Point(400, 300), false);
+      Maze kept = new Maze();
+      kept.reset(800, 600, new Random(3));
+      kept.touch(new Point(400, 300), true);
+      kept.pointerLeft();
+      for (int i = 0; i < 4000 && !kept.led; i++) {
+         kept.tick(50);
+      }
+      check(kept.led, "a finger lifted (the pointer left), it keeps going the way it was led");
+      bare.touch(null, false);
+      while (!bare.showingMap()) {
+         bare.tick(50);
+      }
+      check(!bare.led && bare.steps == bare.leftSteps, "out of play (the pointer gone) it keeps to the left wall");
    }
 
    /** The aquarium's tank: arrivals by day, growth, feeding, and the saved lines. */

@@ -4,6 +4,7 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Insets;
+import java.awt.Rectangle;
 import java.awt.KeyboardFocusManager;
 import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
@@ -75,6 +76,8 @@ public final class CubeFrame extends JFrame implements ActionListener {
    private final JButton timerButton = new JButton("Timer");
    private final TimerPanel timerPanel = new TimerPanel(this::timerClick);
    private final SolveTimer solveTimer = new SolveTimer();
+   /** Where the Timer card sits, until a phone's big pad takes the controls' room. */
+   private Rectangle timerCardBounds;
    /** Repaints the Timer card's time while it is held or running. */
    private final Timer timerTick = new Timer(40, event -> this.timerCard());
    /** The Timer card is up in place of the message and help, with this scramble on the cube. */
@@ -287,6 +290,12 @@ public final class CubeFrame extends JFrame implements ActionListener {
       this.panel.add(this.timerButton);
       this.timerPanel.setVisible(false);
       this.panel.add(this.timerPanel);
+      this.timerPanel.phone = this.phone;
+      this.coachPanel.phone = this.phone;
+      if (this.phone) {
+         // Over the level controls, which its big pad covers while a solve is timed.
+         this.panel.setComponentZOrder(this.timerPanel, 0);
+      }
       // Last, so it lies under every other control.
       this.panel.add(this.view);
       this.view.setMirrors(this.records.mirrors());
@@ -322,7 +331,8 @@ public final class CubeFrame extends JFrame implements ActionListener {
       this.coachPanel.setBounds(left, y - 4, leftWidth + 8, 294);
       this.patternPanel.setBounds(left, y - 4, leftWidth + 8, 294);
       this.paintPanel.setBounds(left, y - 4, leftWidth + 8, 294);
-      this.timerPanel.setBounds(left, y - 4, leftWidth + 8, 294);
+      this.timerCardBounds = new Rectangle(left, y - 4, leftWidth + 8, 294);
+      this.timerPanel.setBounds(this.timerCardBounds);
       for (JLabel label : new JLabel[]{this.levelLabel, this.goalLabel, this.movesLabel, this.bestLabel, this.totalLabel, this.messageLabel, this.helpLabel}) {
          this.panel.add(label);
       }
@@ -655,8 +665,26 @@ public final class CubeFrame extends JFrame implements ActionListener {
    /** Says how to make the hinted move, in the words of the view shown. */
    private void hintMessage() {
       String key = this.hinted[1].toUpperCase();
-      this.message(this.view.isVisible() ? "Hint: drag the ringed<br>square along the arrow<br>(or press " + key + ")."
-            : "Hint: press " + key + " on<br>the ringed square.");
+      if (this.view.isVisible()) {
+         this.message("Hint: drag the ringed<br>square along the arrow" + (this.phone ? "." : "<br>(or press " + key + ")."));
+      } else {
+         this.message(this.phone ? "Hint: tap the ringed<br>square, then " + this.hinted[1] + "."
+               : "Hint: press " + key + " on<br>the ringed square.");
+      }
+   }
+
+   /** How to make the ringed move, in the words of the view shown: on a phone a finger's, with no keys. */
+   private String how(String[] move) {
+      String key = move[1].toUpperCase();
+      if (this.view.isVisible()) {
+         return "Drag the ringed square along the arrow" + (this.phone ? "." : ", or press " + key + ".");
+      }
+      return this.phone ? "Tap the ringed square, then " + move[1] + "." : "Press " + key + " on the ringed square.";
+   }
+
+   /** Words as they are, or on a phone with the keys taken out. */
+   private String say(String text) {
+      return this.phone ? CardPaint.forFingers(text) : text;
    }
 
    /** Rings the square of a move on the cube, with its arrow in 3D, and lights its key in green. */
@@ -718,7 +746,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
    }
 
    private void message(String html) {
-      this.messageLabel.setText("<html>" + html + "</html>");
+      this.messageLabel.setText("<html>" + this.say(html) + "</html>");
    }
 
    private static String stars(int count) {
@@ -739,15 +767,15 @@ public final class CubeFrame extends JFrame implements ActionListener {
       if (this.painted) {
          this.levelLabel.setText("Your cube");
          this.goalLabel.setText("Painted: Teach me solves it");
-         this.bestLabel.setText("Retry (R) for level " + this.level);
+         this.bestLabel.setText(this.say("Retry (R) for level " + this.level));
       } else if (this.onCube != null) {
          this.levelLabel.setText("Pattern");
          this.goalLabel.setText(this.onCube.name + ": " + this.onCube.turns.size() + " turns");
-         this.bestLabel.setText("Retry (R) for level " + this.level);
+         this.bestLabel.setText(this.say("Retry (R) for level " + this.level));
       } else if (this.freePlay) {
          this.levelLabel.setText("Free play");
          this.goalLabel.setText("Mixed: solve it any way");
-         this.bestLabel.setText("Retry (R) for level " + this.level);
+         this.bestLabel.setText(this.say("Retry (R) for level " + this.level));
       } else {
          this.levelLabel.setText("Level " + this.level + " of " + LevelRecords.LEVELS);
          this.goalLabel.setText(this.playback != null && !this.complete ? "Mixing " + this.par + (this.par == 1 ? " move" : " moves")
@@ -899,9 +927,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
          colors.add(this.centerColor(Coach.faceOf(turn)));
          clockwise.add(Coach.clockwise(turn));
       }
-      String key = move[1].toUpperCase();
-      String how = this.view.isVisible() ? "Drag the ringed square along the arrow, or press " + key + "."
-            : "Press " + key + " on the ringed square.";
+      String how = this.how(move);
       this.coachPanel.step(step.stage, step.text, colors, clockwise, this.coachTurn, "Turn " + (this.coachTurn + 1)
             + " of " + step.turns.size() + ": " + this.centerColor(Coach.faceOf(id))
             + (Coach.clockwise(id) ? " clockwise" : " back (counterclockwise)") + ". " + how);
@@ -915,11 +941,9 @@ public final class CubeFrame extends JFrame implements ActionListener {
          this.usedHint = true;
       }
       this.pointAt(move);
-      String key = move[1].toUpperCase();
       this.coachPanel.show(-1, "Turn the mix back", "This cube is only " + back + (back == 1 ? " turn" : " turns")
             + " from solved, so the quickest way is to undo the mix, one turn at a time. To learn the whole method,"
-            + " Mix it (any number of moves) with Teach me on.", (this.view.isVisible()
-            ? "Drag the ringed square along the arrow, or press " + key + "." : "Press " + key + " on the ringed square."));
+            + " Mix it (any number of moves) with Teach me on.", this.how(move));
       this.updateStatus();
    }
 
@@ -1176,10 +1200,8 @@ public final class CubeFrame extends JFrame implements ActionListener {
       int id = off ? Patterns.inverse(this.offTurns.get(this.offTurns.size() - 1)) : this.pattern.turns.get(this.patternDone);
       String[] move = this.appMove(id);
       this.pointAt(move);
-      String key = move[1].toUpperCase();
-      String how = this.view.isVisible() ? "Drag the ringed square along the arrow, or press " + key + "."
-            : "Press " + key + " on the ringed square.";
-      this.patternStatus = off ? "That turn is not in the pattern: turn it back (or Undo, Z). " + how
+      String how = this.how(move);
+      this.patternStatus = off ? this.say("That turn is not in the pattern: turn it back (or Undo, Z). ") + how
             : "Turn " + (this.patternDone + 1) + " of " + this.pattern.turns.size() + ": " + this.turnWords(id) + ". " + how;
       this.patternCard();
    }
@@ -1469,9 +1491,16 @@ public final class CubeFrame extends JFrame implements ActionListener {
       }
    }
 
+   /** A phone's big timer pad: all of the controls' room, under the cube upright or beside it on its side. */
+   private Rectangle padBounds() {
+      return this.controlsLeft > 0 ? new Rectangle(this.controlsLeft, 0, this.frameWidth - this.controlsLeft, this.viewHeight)
+            : new Rectangle(0, this.controlsTop, this.frameWidth, CONTROLS_HEIGHT);
+   }
+
    /** Repaints the Timer card, ticking while the time is held or running. */
    private void timerCard() {
       this.timerPanel.show(this.scramble, this.solveTimer, this.records.times());
+      this.timerPanel.setBounds(this.timerPanel.big() ? this.padBounds() : this.timerCardBounds);
       if (this.timing && this.solveTimer.state() != SolveTimer.State.IDLE) {
          this.timerTick.start();
       } else {

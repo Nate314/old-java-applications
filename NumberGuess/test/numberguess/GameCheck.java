@@ -422,7 +422,12 @@ public class GameCheck {
 			for (int round = 0; round < 40; round++) {
 				warm = new Warmth(number);
 				while (!warm.isOver()) {
-					warm.guess(random.nextInt(Warmth.MAX) + 1);
+					int guess = random.nextInt(Warmth.MAX) + 1;
+					// The preview of a guess's split leaves exactly what its answer then leaves.
+					int[] split = warm.previous() == null || warm.previous() == guess ? null : warm.split(guess);
+					Warmth.Read read = warm.guess(guess);
+					int part = read == Warmth.Read.WARMER ? 0 : read == Warmth.Read.COLDER ? 1 : read == Warmth.Read.SAME ? 2 : -1;
+					check(part < 0 || split[part] == warm.left(), "hot and cold split of " + guess + " after " + warm.guesses());
 					check(warm.isPossible(number), "hot and cold keeps " + number + " after " + warm.guesses());
 				}
 				check(warm.isFound() == warm.guesses().contains(number), "found only by guessing it");

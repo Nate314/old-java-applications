@@ -10,7 +10,7 @@ import java.lang.reflect.Method;
 
 /**
  * Self-check for the phone layout. Run with java -ea -Djava.awt.headless=true -Dsimplealgorithms.narrow=true: the
- * lab is 480 x 800, every tab can be picked by a click in its row, and on every page, in several states, nothing is
+ * lab is 480 x 800 (or the height asked for), every tab can be picked by a click in its row, and on every page, in several states, nothing is
  * drawn outside the lab and the bar's buttons fit inside it without overlapping. Only the pages that take drags
  * (Hanoi, Square root, Pathfinding, Prints, Draw) listen for them, and the Sorting race's Code view opens from its part
  * of the switch and follows the sort whose row is pressed, so on the others a swipe over an embedded lab scrolls the page around it.
@@ -34,7 +34,9 @@ public class LayoutCheck {
 
 	private static void run() throws Exception {
 		check(Page.NARROW, "run with -Dsimplealgorithms.narrow=true");
-		check(LabPanel.WIDTH == 480 && LabPanel.HEIGHT == 800, "the narrow lab is 480 x 800");
+		// -Dsimplealgorithms.height=1000 (as the README runs it) checks a tall phone's lab, whose pages place their parts lower.
+		int height = Integer.getInteger("simplealgorithms.height", 800);
+		check(LabPanel.WIDTH == 480 && LabPanel.HEIGHT == height && LabPanel.TALLER == height - 800, "the narrow lab is 480 x " + height);
 		SortPage sort = new SortPage();
 		// Sound off before the panel's timer starts, so the race never opens a synthesizer.
 		Field sound = SortPage.class.getDeclaredField("sound");

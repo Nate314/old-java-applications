@@ -31,8 +31,10 @@ public class LabPanel extends JPanel {
 	private static final int TABS = Page.SIDEWAYS ? 0 : TAB_ROWS * TAB_ROW;
 	static final int BAR = Page.SIDEWAYS ? 0 : Page.NARROW ? 96 : 50;
 	private static final int BUTTON = Page.NARROW ? 34 : Page.SIDEWAYS ? 40 : 30;
-	static final int HEIGHT = Page.NARROW ? 800 : Page.SIDEWAYS ? 390 : 480;
+	static final int HEIGHT = Page.NARROW ? Page.NARROW_HEIGHT : Page.SIDEWAYS ? 390 : 480;
 	static final int PAGE_HEIGHT = HEIGHT - TABS - BAR;
+	/** Narrow, how much taller the lab is than 800 px (a tall phone's), for the pages that place their parts by hand. */
+	static final int TALLER = Page.NARROW ? HEIGHT - 800 : 0;
 
 	private final Page[] pages;
 	private int current;

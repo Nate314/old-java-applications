@@ -47,7 +47,7 @@ const PADS: Record<string, PadGroup[]> = {
     { piano: ['Z', 'S', 'X', 'D', 'C', 'V', 'G', 'B', 'H', 'N', 'J', 'M', ','], ownBelow: 940 },
     { buttons: [{ k: 'T', label: 'Song' }, { k: 'L', label: 'Listen' }, { k: 'R', label: 'Restart' },
                 { k: 'Space', label: 'Record' }, { k: 'Enter', label: 'Copy link' }, { k: 'I', label: 'Mic' },
-                { k: 'O', label: 'Looper' }, { k: 'P', label: 'Play loop' }] },
+                { k: 'O', label: 'Looper' }, { k: 'P', label: 'In time / Play loop' }] },
     { buttons: [{ k: 'ArrowLeft', label: 'Octave −' }, { k: 'ArrowRight', label: 'Octave +' },
                 { k: 'ArrowDown', label: 'Sound −' }, { k: 'ArrowUp', label: 'Sound +' }] }
   ],
