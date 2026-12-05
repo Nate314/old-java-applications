@@ -14,6 +14,8 @@ import java.util.List;
  */
 final class WarmthView {
 	private static final int LINE_Y = 168, LINE_HEIGHT = 36, CHIPS_Y = 248;
+	/** What fits, tinted by the answer a previewed guess would get: warmer, just as close, colder. */
+	private static final Color[] SPLIT = { Board.HIGH.darker(), Board.GOLD.darker(), Board.LOW.darker() };
 
 	private Rectangle line = new Rectangle();
 	/** The number under the pointer, or 0. */
@@ -90,13 +92,16 @@ final class WarmthView {
 		paintMeter(g, warm, area.x);
 		List<Integer> guesses = warm.guesses();
 		List<Warmth.Read> reads = warm.reads();
+		// The guess under the pointer or typed splits what fits before it is made: each cell tinted by the answer it would give.
+		boolean split = shown > 0 && !warm.isOver() && warm.previous() != null && warm.previous() != shown;
 		g.setColor(Board.CARD);
 		g.fillRoundRect(line.x - 2, line.y - 2, line.width + 4, line.height + 4, 8, 8);
 		for (int n = 1; n <= Warmth.MAX; n++) {
 			int index = guesses.lastIndexOf(n);
 			Color color = n == shown ? Board.GOLD
 					: warm.isOver() && n == warm.number() ? Board.RIGHT
-							: index >= 0 ? color(reads.get(index)) : warm.isPossible(n) ? Board.POSSIBLE_DARK : Board.RULED_OUT;
+							: index >= 0 ? color(reads.get(index))
+									: !warm.isPossible(n) ? Board.RULED_OUT : split ? SPLIT[warm.side(shown, n) + 1] : Board.POSSIBLE_DARK;
 			g.setColor(color);
 			int x0 = xOf(n), x1 = xOf(n + 1);
 			g.fillRect(x0 + (x1 - x0 > 3 ? 1 : 0), line.y + (index >= 0 ? 0 : 4), Math.max(1, x1 - x0 - 1), line.height - (index >= 0 ? 0 : 8));
@@ -108,9 +113,13 @@ final class WarmthView {
 		g.drawString("1", line.x, below);
 		g.drawString("100", line.x + line.width - small.stringWidth("100"), below);
 		String note = hover > 0 || warm.isOver() ? null : Board.typedNote(typed, "guesses", 1, Warmth.MAX, Warmth.MAX);
-		String middle = warm.isOver() ? "" : note != null ? note : "Click any number, even a ruled-out one";
-		g.setColor(note != null && shown == 0 ? Board.WARN : Board.SOFT);
-		g.drawString(middle, line.x + (line.width - small.stringWidth(middle)) / 2, below);
+		if (split) {
+			paintSplit(g, shown, warm.split(shown), below);
+		} else {
+			String middle = warm.isOver() ? "" : note != null ? note : "Click any number, even a ruled-out one";
+			g.setColor(note != null && shown == 0 ? Board.WARN : Board.SOFT);
+			g.drawString(middle, line.x + (line.width - small.stringWidth(middle)) / 2, below);
+		}
 		int count = guesses.size();
 		if (count >= 2 && !warm.isFound()) {
 			paintHalfway(g, guesses.get(count - 2), guesses.get(count - 1), reads.get(count - 1));
@@ -122,6 +131,23 @@ final class WarmthView {
 			Board.paintBubble(g, shown, (xOf(shown) + xOf(shown + 1)) / 2, line);
 		}
 		paintChips(g, guesses, reads, area);
+	}
+
+	/** "37: warmer leaves 12, colder 9" under the line, each answer in its colour, centred. */
+	private void paintSplit(Graphics2D g, int guess, int[] parts, int y) {
+		String[] words = { guess + ": ", "warmer leaves " + parts[0], ", ", "colder " + parts[1] };
+		Color[] colors = { Board.SOFT, Board.HIGH, Board.SOFT, Board.LOW };
+		FontMetrics metrics = g.getFontMetrics();
+		int width = 0;
+		for (String word : words) {
+			width += metrics.stringWidth(word);
+		}
+		int x = line.x + (line.width - width) / 2;
+		for (int i = 0; i < words.length; i++) {
+			g.setColor(colors[i]);
+			g.drawString(words[i], x, y);
+			x += metrics.stringWidth(words[i]);
+		}
 	}
 
 	/** Guess dots: grey up to par, orange for the spare ones, like the ranges. */
