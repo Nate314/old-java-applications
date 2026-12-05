@@ -52,13 +52,17 @@ final class TimerView implements Tab {
    public void paint(Graphics2D g, Rectangle area, long now) {
       Countdown countdown = this.countdown();
       int gap = Math.max(4, area.height / 50);
-      int buttonHeight = clamp(area.height / 9, 24, 44);
-      int presetHeight = clamp(area.height / 12, 20, 34);
-      int readoutHeight = clamp(area.height / 6, 30, 90);
-      Rectangle buttonRow = new Rectangle(area.x, area.y + area.height - buttonHeight, area.width, buttonHeight);
-      Rectangle presetRow = new Rectangle(area.x, buttonRow.y - gap - presetHeight, area.width, presetHeight);
-      Rectangle readout = new Rectangle(area.x, presetRow.y - gap - readoutHeight, area.width, readoutHeight);
-      Rectangle dialBox = new Rectangle(area.x, area.y, area.width, readout.y - gap - area.y);
+      Rectangle[] beside = Ui.beside(area, gap * 3);
+      int buttonHeight = beside != null ? clamp(area.height / 6, 24, 52) : clamp(area.height / 9, 24, 44);
+      int presetHeight = beside != null ? clamp(area.height / 8, 20, 40) : clamp(area.height / 12, 20, 34);
+      int readoutHeight = beside != null ? clamp(area.height / 3, 30, 120) : clamp(area.height / 6, 30, 90);
+      // Beside the dial the time and the buttons stand in the middle of the column, under the thumb.
+      int stack = readoutHeight + presetHeight + buttonHeight + 2 * gap;
+      Rectangle column = beside == null ? area : new Rectangle(beside[1].x, area.y + (area.height - stack) / 2, beside[1].width, stack);
+      Rectangle buttonRow = new Rectangle(column.x, column.y + column.height - buttonHeight, column.width, buttonHeight);
+      Rectangle presetRow = new Rectangle(column.x, buttonRow.y - gap - presetHeight, column.width, presetHeight);
+      Rectangle readout = new Rectangle(column.x, presetRow.y - gap - readoutHeight, column.width, readoutHeight);
+      Rectangle dialBox = beside != null ? beside[0] : new Rectangle(area.x, area.y, area.width, readout.y - gap - area.y);
 
       if (countdown.isDone() && (!this.clock.chime.isRinging() || (now / 500) % 2 == 0)) {
          g.setColor(Ui.ALARM);

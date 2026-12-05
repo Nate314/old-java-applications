@@ -206,6 +206,12 @@ public class TimerCheck {
       check(ClockFace.dialBox(square) == square, "the square window's dial has the whole area");
       check(ClockFace.dialBox(new java.awt.Rectangle(9, 9, 372, 700)).equals(new java.awt.Rectangle(9, 9, 372, 372)), "an upright phone's dial is the square at the top");
       check(ClockFace.dialBox(new java.awt.Rectangle(9, 60, 782, 300)).equals(new java.awt.Rectangle(9, 60, 300, 300)), "a phone on its side has it at the left");
+      // The timer, stopwatch and focus dials on a phone on its side: the whole height at the left, the controls beside.
+      java.awt.Rectangle[] beside = Ui.beside(new java.awt.Rectangle(9, 60, 782, 300), 18);
+      check(beside != null && beside[0].equals(new java.awt.Rectangle(9, 60, 300, 300)) && beside[1].equals(new java.awt.Rectangle(327, 60, 464, 300)),
+            "a phone on its side gives the dial the whole height and the controls the rest");
+      check(Ui.beside(square, 18) == null && Ui.beside(new java.awt.Rectangle(9, 9, 372, 700), 18) == null,
+            "the square window and an upright phone keep the dial over the controls");
 
       // The stopwatch dial: a 10 s best lap and 15 s into the next, which began at 10 s on the dial. The band is green
       // for the 10 s the best lap took, red for the 5 s lost since, and the rest of the rim is bare.
