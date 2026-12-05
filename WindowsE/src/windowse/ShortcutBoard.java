@@ -143,22 +143,29 @@ final class ShortcutBoard extends JPanel {
    private StepPill dragged;
    private java.awt.Point grab;
    private int dragTo;
+   /** What DO IT!!! would press now: the list, or the picked key that many times; a tap on the monitor adds to it. */
+   private List<Step> planned = new ArrayList<>();
+   /** A swipe held on the monitor, the arrow it would add; null when none is. */
+   private Shortcut swiping;
+   private final Consumer<Shortcut> onAct;
 
    /**
     * onPick runs when a key is clicked; onPress when one is double-clicked (pick it and press it). count: the field
     * for how many times, placed after the picked shortcut's keys so the head reads "Win + E x 10". onRemove: a step's
     * x was clicked, with its place on the list. onReady: a ready list was picked, its steps to list. onMove: a frame
-    * was dragged (or moved with Ctrl and an arrow) from one place on the list to another.
+    * was dragged (or moved with Ctrl and an arrow) from one place on the list to another. onAct: the little monitor was
+    * tapped or swiped, the shortcut that does that to go on the list.
     */
    ShortcutBoard(Consumer<Shortcut> onPick, Consumer<Shortcut> onPress, IntConsumer onRemove, Consumer<List<Step>> onReady,
-      BiConsumer<Integer, Integer> onMove, boolean pocket, JComponent count) {
-      this(onPick, onPress, onRemove, onReady, onMove, pocket, false, count);
+      BiConsumer<Integer, Integer> onMove, Consumer<Shortcut> onAct, boolean pocket, JComponent count) {
+      this(onPick, onPress, onRemove, onReady, onMove, onAct, pocket, false, count);
    }
 
    ShortcutBoard(Consumer<Shortcut> onPick, Consumer<Shortcut> onPress, IntConsumer onRemove, Consumer<List<Step>> onReady,
-      BiConsumer<Integer, Integer> onMove, boolean pocket, boolean lap, JComponent count) {
+      BiConsumer<Integer, Integer> onMove, Consumer<Shortcut> onAct, boolean pocket, boolean lap, JComponent count) {
       pocket |= lap;
       this.onMove = onMove;
+      this.onAct = onAct;
       this.pocket = pocket;
       this.lap = lap;
       this.onRemove = onRemove;
@@ -198,6 +205,9 @@ final class ShortcutBoard extends JPanel {
             tenths += slot.tenths;
          }
       }
+      ScreenTouch touch = new ScreenTouch(this);
+      touch.setBounds(this.monitorX + BEZEL, this.head + BEZEL, this.screenW, this.screenH);
+      this.add(touch);
    }
 
    /** A key's x, y, width and height, from its row and where it starts and how wide it is, in tenths of a key. */
@@ -352,9 +362,42 @@ final class ShortcutBoard extends JPanel {
 
    /** What DO IT!!! would press now; the little screen shows what that does. */
    void plan(List<Step> plan) {
+      this.planned = new ArrayList<>(plan);
+      this.swiping = null;
       this.after = Screen.after(plan);
       this.live = null;
       this.repaint();
+   }
+
+   /** The screen a tap on the monitor acts on: the one DO IT!!! would leave. */
+   Screen touched() {
+      return Screen.after(this.planned);
+   }
+
+   /** A swipe held on the monitor: it shows the screen with that arrow pressed after the plan (null: the plan again). */
+   void swipe(Shortcut arrow) {
+      if (this.running || arrow == this.swiping) {
+         return;
+      }
+      this.swiping = arrow;
+      this.peek = -1;
+      this.hint = null;
+      this.after = Screen.after(arrow == null ? this.planned : WindowsEWindow.recorded(this.planned, arrow));
+      this.live = null;
+      this.repaint();
+   }
+
+   /** The monitor tapped or swiped: its keys go down for a moment, and the shortcut goes on the list. */
+   void act(Shortcut shortcut) {
+      if (this.running) {
+         return;
+      }
+      this.swiping = null;
+      this.onAct.accept(shortcut);
+      this.letGo();
+      this.caps.get(Shortcut.START).setPushed(true);
+      this.caps.get(shortcut).setPushed(true);
+      this.release.restart();
    }
 
    /** The little screen's words for what the plan does (empty plan: the count is not a number). */
@@ -603,7 +646,8 @@ final class ShortcutBoard extends JPanel {
          }
       }
 
-      String label = this.dragged != null ? "IF DROPPED THERE" : this.peek >= 0 ? "AFTER STEP " + (this.peek + 1) + " OF " + this.shown.size()
+      String label = this.swiping != null ? "LET GO FOR " + this.swiping.combo().toUpperCase()
+         : this.dragged != null ? "IF DROPPED THERE" : this.peek >= 0 ? "AFTER STEP " + (this.peek + 1) + " OF " + this.shown.size()
          : hinted ? "READY LIST: " + this.hint.name.toUpperCase()
          : this.running ? (this.dry ? "PREVIEW, NO KEYS PRESSED" : "PRESSING")
          : this.live != null ? (this.dry ? "PREVIEW" : "WHAT IT DID") : "AFTER DO IT!!!";
@@ -611,6 +655,17 @@ final class ShortcutBoard extends JPanel {
       g.setFont(new Font("SansSerif", Font.BOLD, 11));
       int ty = y + sh + 2 * BEZEL + 30;
       g.drawString(label, x, ty);
+      if (label.equals("AFTER DO IT!!!")) {   // the screen takes taps and swipes: say so where it fits
+         int lw = g.getFontMetrics().stringWidth(label);
+         g.setFont(new Font("SansSerif", Font.PLAIN, 11));
+         String more = "tap or swipe";
+         int room = mw + MARGIN - 2;   // as wide as the words under it
+         int tw = g.getFontMetrics().stringWidth(more);
+         if (lw + 8 + tw <= room) {
+            g.setColor(KeyCap.ACCENT);
+            g.drawString(more, x + room - tw, ty);
+         }
+      }
       g.setColor(INK);
       g.setFont(new Font("SansSerif", Font.PLAIN, 11));
       FontMetrics fm = g.getFontMetrics();

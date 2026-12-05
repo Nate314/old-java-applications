@@ -62,6 +62,7 @@ public class WindowsECheck {
       readyChecks();
       pillChecks();
       moveChecks();
+      touchChecks();
       System.out.println("WindowsECheck: all checks passed");
       System.exit(0);
    }
@@ -89,12 +90,15 @@ public class WindowsECheck {
    static void boardChecks() {
       for (boolean pocket : new boolean[] {false, true}) {
          javax.swing.JTextField field = new javax.swing.JTextField();
-         ShortcutBoard board = new ShortcutBoard(s -> { }, s -> { }, i -> { }, l -> { }, (a, b) -> { }, pocket, field);
+         ShortcutBoard board = new ShortcutBoard(s -> { }, s -> { }, i -> { }, l -> { }, (a, b) -> { }, s -> { }, pocket, field);
          java.awt.Dimension size = board.getPreferredSize();
          java.util.Set<Shortcut> seen = java.util.EnumSet.noneOf(Shortcut.class);
          List<java.awt.Rectangle> placed = new ArrayList<>();
          for (java.awt.Component c : board.getComponents()) {
             if (c == field) {
+               continue;
+            }
+            if (c instanceof ScreenTouch) {   // over the little monitor: on the board, clear of the keys (checked after them)
                continue;
             }
             KeyCap cap = (KeyCap) c;
@@ -105,6 +109,13 @@ public class WindowsECheck {
                check(!r.intersects(o), cap.shortcut + " clears the other keys");
             }
             placed.add(r);
+         }
+         for (java.awt.Component c : board.getComponents()) {
+            if (c instanceof ScreenTouch) {
+               java.awt.Rectangle r = c.getBounds();
+               check(r.width > 100 && r.x + r.width <= size.width && r.y + r.height <= size.height && placed.stream().noneMatch(r::intersects),
+                  "the monitor's touch layer is on the board, clear of the keys (pocket " + pocket + "): " + r);
+            }
          }
          check(seen.size() == Shortcut.values().length, "every shortcut has a key (pocket " + pocket + ")");
          for (Shortcut s : Shortcut.values()) {   // the count field sits after the picked key's chips, above the keyboard
@@ -123,7 +134,7 @@ public class WindowsECheck {
       check(!WindowsEWindow.lap(390, 800) && !WindowsEWindow.lap(900, 600) && !WindowsEWindow.lap(1920, 1080) && !WindowsEWindow.lap(560, 300),
          "an upright phone, a desktop and a small frame do not");
       javax.swing.JTextField field = new javax.swing.JTextField();
-      ShortcutBoard board = new ShortcutBoard(s -> { }, s -> { }, i -> { }, l -> { }, (a, b) -> { }, false, true, field);
+      ShortcutBoard board = new ShortcutBoard(s -> { }, s -> { }, i -> { }, l -> { }, (a, b) -> { }, s -> { }, false, true, field);
       java.awt.Dimension size = board.getPreferredSize();
       check(size.width <= 790 && size.height <= 270, "the lap board is " + size.width + " x " + size.height);
       java.awt.Rectangle keys = null;
@@ -347,6 +358,91 @@ public class WindowsECheck {
          check(copied.equals(Arrays.asList("Left-E-Ex3-Right", "Left-Ex3-E-Right", "Left-Ex3-E-Right")),
             "dragged to third, Ctrl+Left back one, a wiggle keeps the list" + where + ": " + copied);
          check(keys.log.isEmpty(), "moving steps presses nothing" + where);
+      }
+   }
+
+   /**
+    * The little monitor takes taps and swipes: a swipe is the arrow that way, a tap Win+E, the Start button Win and the
+    * taskbar's far right Win+D; with a display, on all three keyboards, they go on the list after what the monitor
+    * showed, a swipe taken back under 6 px adds nothing, and none of it presses a key.
+    */
+   static void touchChecks() throws Exception {
+      Screen clear = new Screen();
+      check(ScreenTouch.gesture(clear, 192, 120, 100, 50, 60, 55) == Shortcut.LEFT, "a swipe left is Win+Left");
+      check(ScreenTouch.gesture(clear, 192, 120, 100, 50, 140, 40) == Shortcut.RIGHT, "a swipe right is Win+Right");
+      check(ScreenTouch.gesture(clear, 192, 120, 100, 80, 95, 20) == Shortcut.UP, "a swipe up is Win+Up");
+      check(ScreenTouch.gesture(clear, 192, 120, 100, 20, 104, 90) == Shortcut.DOWN, "a swipe down is Win+Down");
+      check(ScreenTouch.gesture(clear, 192, 120, 100, 50, 104, 53) == Shortcut.EXPLORER, "a tap (under 6 px) is Win+E");
+      java.awt.Rectangle start = MiniScreen.startButton(clear, 192, 120);
+      check(ScreenTouch.gesture(clear, 192, 120, start.x + 2, 114, start.x + 2, 114) == Shortcut.START, "the Start button is Win");
+      check(ScreenTouch.gesture(clear, 192, 120, 188, 115, 188, 115) == Shortcut.DESKTOP, "the taskbar's far right is Win+D");
+      check(ScreenTouch.gesture(clear, 192, 120, 188, 40, 188, 40) == Shortcut.EXPLORER, "the far right above the taskbar is Win+E");
+      Screen many = Screen.after(Step.parse("Ex6"));
+      java.awt.Rectangle moved = MiniScreen.startButton(many, 192, 120);
+      check(moved.x < start.x && ScreenTouch.gesture(many, 192, 120, moved.x + 2, 114, moved.x + 2, 114) == Shortcut.START,
+         "the Start button is found where folders have pushed it");
+      if (java.awt.GraphicsEnvironment.isHeadless()) {
+         return;
+      }
+      for (int pad = 0; pad < 3; pad++) {
+         boolean pocket = pad > 0, lap = pad == 2;
+         Recorder keys = new Recorder();
+         List<String> copied = new ArrayList<>();
+         SwingUtilities.invokeAndWait(() -> {
+            WindowsEWindow w = new WindowsEWindow(keys, copied::add, null, null, pocket, lap);
+            ScreenTouch touch = touch(w);
+            int cx = touch.getWidth() / 2, cy = touch.getHeight() / 3;
+            touchAt(touch, cx, cy, cx - 30, cy);   // swipe left over Win+E x10
+            button(w, "Send").doClick();
+            touchAt(touch, cx, cy, cx, cy);   // tap
+            touchAt(touch, cx, cy, cx, cy);   // tap again: counted twice
+            button(w, "Send").doClick();
+            touchAt(touch, cx, cy, cx, cy + 30, cx + 2, cy + 2);   // down, then back: called off
+            java.awt.Rectangle st = MiniScreen.startButton(Screen.after(Step.parse("Ex10-Left-Ex2")), touch.getWidth(), touch.getHeight());
+            touchAt(touch, st.x + st.width / 2, touch.getHeight() - 3, st.x + st.width / 2, touch.getHeight() - 3);
+            button(w, "Send").doClick();
+            w.dispose();
+         });
+         String where = " (pocket " + pocket + ", lap " + lap + ")";
+         check(copied.equals(Arrays.asList("Ex10-Left", "Ex10-Left-Ex2", "Ex10-Left-Ex2-Win")),
+            "a swipe, two taps and the Start button list Win+E x10, Win+Left, Win+E x2, Win" + where + ": " + copied);
+         check(keys.log.isEmpty(), "the monitor's taps press nothing" + where);
+      }
+   }
+
+   private static ScreenTouch touch(java.awt.Container in) {
+      for (java.awt.Component c : in.getComponents()) {
+         ScreenTouch t = c instanceof ScreenTouch ? (ScreenTouch) c : c instanceof java.awt.Container ? touch((java.awt.Container) c) : null;
+         if (t != null) {
+            return t;
+         }
+      }
+      return null;
+   }
+
+   /** Pressed at the first point, dragged through the rest, let go at the last: straight to the layer's listeners. */
+   private static void touchAt(ScreenTouch touch, int... xy) {
+      fire(touch, java.awt.event.MouseEvent.MOUSE_PRESSED, xy[0], xy[1]);
+      for (int i = 2; i < xy.length; i += 2) {
+         fire(touch, java.awt.event.MouseEvent.MOUSE_DRAGGED, xy[i], xy[i + 1]);
+      }
+      fire(touch, java.awt.event.MouseEvent.MOUSE_RELEASED, xy[xy.length - 2], xy[xy.length - 1]);
+   }
+
+   private static void fire(java.awt.Component c, int id, int x, int y) {
+      java.awt.event.MouseEvent e = new java.awt.event.MouseEvent(c, id, 0, id == java.awt.event.MouseEvent.MOUSE_DRAGGED
+         ? java.awt.event.InputEvent.BUTTON1_DOWN_MASK : 0, x, y, 1, false, java.awt.event.MouseEvent.BUTTON1);
+      for (java.awt.event.MouseListener l : c.getMouseListeners()) {
+         if (id == java.awt.event.MouseEvent.MOUSE_PRESSED) {
+            l.mousePressed(e);
+         } else if (id == java.awt.event.MouseEvent.MOUSE_RELEASED) {
+            l.mouseReleased(e);
+         }
+      }
+      for (java.awt.event.MouseMotionListener l : c.getMouseMotionListeners()) {
+         if (id == java.awt.event.MouseEvent.MOUSE_DRAGGED) {
+            l.mouseDragged(e);
+         }
       }
    }
 
