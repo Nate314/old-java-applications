@@ -295,7 +295,7 @@ public final class LessonBar extends JPanel {
             (java.util.Arrays.asList(this.menu).indexOf(this.found) + 1) + " or click it to " + (this.carryOn ? "play on with the notes lit" : "learn it"));
          this.paintMenu(g);
       } else if (this.lesson == null) {
-         this.header(g, "Free play", TEXT, "Pick a song: click it, or T or 1-" + this.menu.length + "   Space record   O looper   Q chords");
+         this.header(g, "Free play", TEXT, "Pick a song: click it, or T or 1-" + this.menu.length + "   Space record   O looper   W duet");
          this.paintMenu(g);
       } else if (this.timingOver()) {
          this.header(g, this.lesson.song().title() + ": in time", TEXT, "P again in time   R learn it   0 free play");

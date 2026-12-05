@@ -524,7 +524,30 @@ public class WindowsKeyCheck {
             click(docked, r.x + r.width / 2, r.y + r.height / 2, r.x + r.width / 2, r.y + r.height / 2);
             check(sent.equals(List.of("+" + win, "+" + ShortcutShelf.code(i), "-" + ShortcutShelf.code(i), "-" + win)), "a tap on the dock's key " + i + " makes Win+it: " + sent);
          }
-         check(docked.rect(ShortcutShelf.HOVER_ROW).isEmpty() && docked.at(width / 2, Test.DOCK_HEIGHT - Test.DOCK_STRIP - 2) < ShortcutShelf.HOVER_ROW, "the dock has no hover to press switch");
+         check(docked.rect(ShortcutShelf.HOVER_ROW).isEmpty(), "the dock has no hover to press switch");
+         // Practice and Scan to press: keys a finger wide too, side by side under the arrows, clear of the others.
+         for (int row : new int[] {ShortcutShelf.PRACTICE_ROW, ShortcutShelf.SCAN_ROW}) {
+            java.awt.Rectangle r = docked.rect(row);
+            check(r.width >= 44 && r.height >= 44 && new java.awt.Rectangle(docked.getSize()).contains(r) && r.y > docked.rect(ShortcutShelf.count() - 1).y,
+               "the dock's row " + row + " is a finger wide, on the dock, under the arrows: " + r);
+            for (int j = 0; j < row; j++) {
+               check(!r.intersects(docked.rect(j)), "the dock's rows " + j + " and " + row + " do not overlap");
+            }
+            check(docked.at(r.x + r.width / 2, r.y + r.height / 2) == row, "the dock's row " + row + " is found where it is drawn");
+         }
+         java.awt.Rectangle p = docked.rect(ShortcutShelf.PRACTICE_ROW);
+         sent.clear();
+         click(docked, p.x + 5, p.y + 5, p.x + 5, p.y + 5);
+         check(docked.practicing() && docked.asked() >= 0 && sent.isEmpty(), "a tap on the dock's Practice asks for a shortcut and presses nothing");
+         paint(docked);
+         click(docked, p.x + 5, p.y + 5, p.x + 5, p.y + 5);
+         check(!docked.practicing(), "a second tap stops practice");
+         java.awt.Rectangle s = docked.rect(ShortcutShelf.SCAN_ROW);
+         click(docked, s.x + 5, s.y + 5, s.x + 5, s.y + 5);
+         check(docked.scanning() && docked.scanned() == ShortcutShelf.SCAN_KEY, "a tap on the dock's Scan to press turns it on, ringing the key first");
+         paint(docked);
+         click(docked, s.x + 5, s.y + 5, s.x + 5, s.y + 5);
+         check(!docked.scanning(), "a tap on it again turns it off");
          paint(docked);
       }
       // Let go partly off a side, the key tucks into it; wholly on the screen, it does not.

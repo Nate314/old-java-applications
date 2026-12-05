@@ -40,7 +40,8 @@ public class Test {
    static final int DOCK_WIDTH = 420;
    static final int DOCK_KEY = 144;
    static final int DOCK_STRIP = 32;
-   static final int DOCK_HEIGHT = 196;
+   /** Four rows of keys at least 44 px tall: E and D, R and Tab, the arrows, Practice and Scan to press. */
+   static final int DOCK_HEIGHT = 240;
    /** The room the dock leaves under it, for the taskbar. */
    static final int DOCK_TASKBAR = 48;
 
@@ -136,8 +137,7 @@ public class Test {
          place.save(file);
       }, key);
       shelf.setDock(dock);
-      // The dock has no scan row, so it does not scan either.
-      shelf.setScanning(place.scan && !dock);
+      shelf.setScanning(place.scan);
       shelf.scanChanged = () -> {
          place.scan = shelf.scanning();
          place.save(file);

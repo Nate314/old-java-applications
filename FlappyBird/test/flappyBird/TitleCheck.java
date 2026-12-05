@@ -29,12 +29,16 @@ public final class TitleCheck {
          int u = Math.max(8, Math.min(height / 24, width / 17));
          int boardW = Math.min(width * 23 / 25, u * 15);
          int boardX = (width - boardW) / 2;
-         for (boolean rewind : new boolean[]{true, false}) {
-            int[][] row = GamePanel.overButtons(boardX, 100, boardW, u, rewind);
+         for (int kind = 0; kind < 4; kind++) {
+            boolean rewind = kind % 2 == 0;
+            boolean dare = kind >= 2;
+            int[][] row = GamePanel.overButtons(boardX, 100, boardW, u, rewind, dare);
             int[] title = row[GamePanel.TITLE_BUTTON];
             int[] again = row[GamePanel.AGAIN_BUTTON];
+            int[] end = dare ? row[GamePanel.DARE_BUTTON] : again;
             assert (row[GamePanel.REWIND_BUTTON] != null) == rewind : at + "rewind only with a tape";
-            assert title[0] == boardX && again[0] + again[2] == boardX + boardW : at + "the row spans the scoreboard";
+            assert (row[GamePanel.DARE_BUTTON] != null) == dare : at + "dare only when offered";
+            assert title[0] == boardX && end[0] + end[2] == boardX + boardW : at + "the row spans the scoreboard";
             int right = title[0] + title[2];
             for (int[] b : row) {
                if (b != null && b != title) {

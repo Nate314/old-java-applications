@@ -65,6 +65,7 @@ public class WindowsECheck {
       touchChecks();
       showChecks();
       matchChecks();
+      dareChecks();
       tidyChecks();
       System.out.println("WindowsECheck: all checks passed");
       System.exit(0);
@@ -621,6 +622,59 @@ public class WindowsECheck {
          check("0 cards".equals(got[3]), "End match puts the goal away" + where + ": " + got[3]);
          check(("" + ReadyList.RECIPES.length + " cards").equals(got[4]), "the ready lists come back after Match" + where + ": " + got[4]);
          check(keys.log.isEmpty(), "Match presses nothing" + where);
+      }
+   }
+
+   /**
+    * Dare: with Match on, Send reads Dare and copies the plan's screen as a dare (dare- before its code), saying how few
+    * presses make it; a clear desktop is no dare. A friend's dare opens Match on their screen, its keys kept back, the
+    * fewest presses as its par; making it matches, a click goes on to the eight goals, and none of it presses a key.
+    */
+   static void dareChecks() throws Exception {
+      check(Step.parse("dare-E-Left") == null, "a dare is no list, so a build without dares ignores it");
+      if (java.awt.GraphicsEnvironment.isHeadless()) {
+         return;
+      }
+      for (int pad = 0; pad < 3; pad++) {
+         boolean pocket = pad > 0, lap = pad == 2;
+         Recorder keys = new Recorder();
+         List<String> copied = new ArrayList<>();
+         String[] got = new String[7];
+         SwingUtilities.invokeAndWait(() -> {
+            WindowsEWindow w = new WindowsEWindow(keys, copied::add, "https://example.test/WindowsE/", Step.parse("E-Left-Right-Left"), pocket, lap);
+            button(w, "Match").doClick();
+            button(w, "Dare").doClick();
+            got[0] = w.getTitle();
+            w.dispose();
+            WindowsEWindow none = new WindowsEWindow(keys, copied::add, null, Step.parse("Win-Win"), pocket, lap);
+            button(none, "Match").doClick();
+            button(none, "Dare").doClick();
+            got[1] = none.getTitle();
+            none.dispose();
+            WindowsEWindow friend = new WindowsEWindow(keys, copied::add, null, null, pocket, lap);
+            friend.dared(Step.parse("E-Left-Right-Left"));
+            got[2] = friend.getTitle();
+            got[3] = cards(friend).size() + ", " + cards(friend).get(0).getAccessibleContext().getAccessibleName();
+            button(friend, "Record").doClick();
+            cap(friend, Shortcut.EXPLORER).doClick();
+            cap(friend, Shortcut.LEFT).doClick();
+            got[4] = cards(friend).get(0).getAccessibleContext().getAccessibleName();
+            cards(friend).get(0).doClick();
+            got[5] = cards(friend).get(0).getAccessibleContext().getAccessibleName();
+            button(friend, "End match").doClick();
+            got[6] = button(friend, "Send").getText();
+            friend.dispose();
+         });
+         String where = " (pad " + pad + ")";
+         check(copied.equals(Collections.singletonList("https://example.test/WindowsE/?keys=dare-E-Left-Right-Left")), "Dare copies a dare link" + where + ": " + copied);
+         check(got[0].endsWith("dare copied: the fewest is 2 presses"), "Dare says how few presses make it" + where + ": " + got[0]);
+         check(got[1].contains("nothing to dare"), "a clear desktop is no dare" + where + ": " + got[1]);
+         check(got[2].contains("dares you"), "a friend's dare is announced" + where + ": " + got[2]);
+         check(got[3].startsWith("1, Friend's dare") && got[3].contains("Make it in 2 presses") && !got[3].contains("Right"), "the dare is Match's first goal, keys kept back" + where + ": " + got[3]);
+         check(got[4].contains("Matched in 2: the fewest!"), "E, Left makes the friend's screen" + where + ": " + got[4]);
+         check(got[5].startsWith("Goal 1 of 8, Lean left"), "after the dare come the eight goals" + where + ": " + got[5]);
+         check("Send".equals(got[6]), "End match turns Dare back to Send" + where + ": " + got[6]);
+         check(keys.log.isEmpty(), "a dare presses nothing" + where);
       }
    }
 

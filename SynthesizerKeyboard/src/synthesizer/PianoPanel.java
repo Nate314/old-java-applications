@@ -106,6 +106,11 @@ public final class PianoPanel extends JPanel {
    private final List<long[]> trail = new ArrayList<>();
    /** Whether the notes played are the start of a song the keyboard knows (they rise in gold). */
    private boolean found;
+   /** Duet's state, as in setDuet. */
+   private int duet = -1;
+   /** Duet: the keyboard's answer rises in lilac, apart from your blue. */
+   private static final Color PARTNER = new Color(200, 170, 255);
+   private static final Color PARTNER_BLACK = new Color(150, 112, 230);
 
    public PianoPanel() {
       this.setFocusable(false);
@@ -113,6 +118,15 @@ public final class PianoPanel extends JPanel {
    }
 
    public void setPressed(int key, boolean down) {
+      this.press(key, down, 0);
+   }
+
+   /** Duet: the keyboard's answer presses key {@code key}; its note rises in lilac. */
+   public void setPartner(int key, boolean down) {
+      this.press(key, down, 1);
+   }
+
+   private void press(int key, boolean down, int partner) {
       this.pressed[key] = down;
       if (this.song == null && this.rising) {
          long now = System.currentTimeMillis();
@@ -122,7 +136,7 @@ public final class PianoPanel extends JPanel {
             }
          }
          if (down) {
-            this.trail.add(new long[]{key, now, 0});
+            this.trail.add(new long[]{key, now, 0, partner});
          }
          this.frames.start();
       }
@@ -190,8 +204,32 @@ public final class PianoPanel extends JPanel {
       this.repaint();
    }
 
-   /** The backing pill's text, sized to the panel. */
+   /** Duet's pill over the rising notes: -1 hidden (a lesson, recording, the looper), 0 off, 1 your turn, 2 the keyboard answering. */
+   public void setDuet(int state) {
+      if (this.duet != state) {
+         this.duet = state;
+         this.repaint();
+      }
+   }
+
+   /** Whether a point is on Duet's pill, shown over the rising notes in free play. */
+   public boolean duetAt(int x, int y) {
+      return this.song == null && this.rising && this.duet >= 0 && this.onPill(x, y);
+   }
+
+   private boolean onPill(int x, int y) {
+      if (this.keysTop() < PILL_HEIGHT + 12) {
+         return false;
+      }
+      int[] span = this.pillSpan();
+      return y >= 6 && y < 6 + PILL_HEIGHT && x >= span[0] && x < span[0] + span[1];
+   }
+
+   /** The pill's text (the backing's in a lesson, Duet's outside one), sized to the panel. */
    private String pillText() {
+      if (this.song == null) {
+         return (this.getWidth() < 420 ? "" : "W  ") + (this.duet == 2 ? "Duet: my turn" : this.duet == 1 ? "Duet: your turn" : "Duet");
+      }
       String state = !this.backing ? "off" : this.resting ? "rests (mic)" : this.backingChord < 0 ? "on" : Chord.name(this.backingChord);
       return (this.getWidth() < 420 ? "" : "A  ") + "Backing " + state;
    }
@@ -204,11 +242,7 @@ public final class PianoPanel extends JPanel {
 
    /** Whether a point is on the backing pill, shown over the falling notes during a lesson. */
    public boolean backingAt(int x, int y) {
-      if (this.song == null || this.keysTop() < PILL_HEIGHT + 12) {
-         return false;
-      }
-      int[] span = this.pillSpan();
-      return y >= 6 && y < 6 + PILL_HEIGHT && x >= span[0] && x < span[0] + span[1];
+      return this.song != null && this.onPill(x, y);
    }
 
    /** Moves the song down until note {@code note} sits on the keys (past the end for its length), over {@code millis}. */
@@ -547,9 +581,9 @@ public final class PianoPanel extends JPanel {
       FontMetrics metrics = g.getFontMetrics();
       if (this.trail.isEmpty()) {
          // The longest invite that fits: sliding across the keys plays each one (a glissando).
-         String invite = "Play a key, or slide across them: your notes rise here";
+         String invite = this.duet > 0 ? "Play a few notes, then stop: the keyboard answers" : "Play a key, or slide across them: your notes rise here";
          if (metrics.stringWidth(invite) > width - 12) {
-            invite = "Play or slide across the keys";
+            invite = this.duet > 0 ? "Play, then stop: it answers" : "Play or slide across the keys";
          }
          g.setColor(RISE_TEXT);
          g.drawString(invite, (width - metrics.stringWidth(invite)) / 2, (top + metrics.getAscent()) / 2);
@@ -567,7 +601,8 @@ public final class PianoPanel extends JPanel {
          if (bottom <= 0) {
             continue;
          }
-         g.setColor(this.found ? (black ? HINT_BLACK : HINT) : black ? COMING_BLACK : COMING);
+         boolean partner = note.length > 3 && note[3] == 1;
+         g.setColor(partner ? (black ? PARTNER_BLACK : PARTNER) : this.found ? (black ? HINT_BLACK : HINT) : black ? COMING_BLACK : COMING);
          g.fillRoundRect(span[0] + inset, barTop, span[1] - 2 * inset, bottom - barTop, 10, 10);
          String name = Song.noteName(key);
          if (bottom - barTop >= metrics.getAscent() + 6 && metrics.stringWidth(name) <= span[1] - 2 * inset) {
@@ -575,6 +610,20 @@ public final class PianoPanel extends JPanel {
             g.drawString(name, span[0] + (span[1] - metrics.stringWidth(name)) / 2, barTop + metrics.getAscent() + 3);
          }
       }
+      if (this.duet >= 0 && top >= PILL_HEIGHT + 12) {
+         g.setFont(CHORD_FONT);
+         this.paintPill(g, this.duet > 0, this.duet > 0 ? PARTNER : LABEL_SOFT);
+      }
+   }
+
+   /** The pill at the top right (the backing's or Duet's), lit or dim, its outline and text in {@code ink}. */
+   private void paintPill(Graphics2D g, boolean lit, Color ink) {
+      int[] span = this.pillSpan();
+      g.setColor(lit ? PILL : PILL_OFF);
+      g.fillRoundRect(span[0], 6, span[1], PILL_HEIGHT, PILL_HEIGHT, PILL_HEIGHT);
+      g.setColor(ink);
+      g.drawRoundRect(span[0], 6, span[1] - 1, PILL_HEIGHT - 1, PILL_HEIGHT, PILL_HEIGHT);
+      g.drawString(this.pillText(), span[0] + 10, 6 + (PILL_HEIGHT + g.getFontMetrics().getAscent()) / 2 - 2);
    }
 
    /** The backing's chord names, each on a faint line where its chord starts, and the backing pill on top. */
@@ -597,12 +646,7 @@ public final class PianoPanel extends JPanel {
       if (top < PILL_HEIGHT + 12) {
          return;
       }
-      int[] span = this.pillSpan();
-      g.setColor(this.backing ? PILL : PILL_OFF);
-      g.fillRoundRect(span[0], 6, span[1], PILL_HEIGHT, PILL_HEIGHT, PILL_HEIGHT);
-      g.setColor(this.backing && !this.resting ? CHORD_TEXT : LABEL_SOFT);
-      g.drawRoundRect(span[0], 6, span[1] - 1, PILL_HEIGHT - 1, PILL_HEIGHT, PILL_HEIGHT);
-      g.drawString(this.pillText(), span[0] + 10, 6 + (PILL_HEIGHT + metrics.getAscent()) / 2 - 2);
+      this.paintPill(g, this.backing, this.backing && !this.resting ? CHORD_TEXT : LABEL_SOFT);
    }
 
    /**

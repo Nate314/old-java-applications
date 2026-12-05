@@ -164,6 +164,8 @@ final class ShortcutBoard extends JPanel {
    private int goal = -1;
    private ReadyList goalCard;
    private boolean matched;
+   /** Match's goals: a friend's dare first when a link brought one (see {@link #dare}), then the eight. */
+   private ReadyList.Recipe[] goals = ReadyList.GOALS;
    /**
     * Tidy: when fewer presses leave the same screen as the plan, an offer on the storyboard's line puts that shorter list
     * in its place; after it, the line says what it saved until the plan changes again.
@@ -314,7 +316,7 @@ final class ShortcutBoard extends JPanel {
       this.hint = null;
       this.goalCard = null;
       if (this.goal >= 0 && this.shown.size() <= WindowsEWindow.MAX_STEPS - 2) {   // a 7th or 8th step covers it
-         this.goalCard = new ReadyList(ReadyList.GOALS[this.goal], this::hint, recipe -> this.nextGoal());
+         this.goalCard = new ReadyList(this.goals[this.goal], this::hint, recipe -> this.nextGoal());
          this.goalCard.setBounds(this.frame(WindowsEWindow.MAX_STEPS - 2).union(this.frame(WindowsEWindow.MAX_STEPS - 1)));
          this.add(this.goalCard);
          this.readies.add(this.goalCard);
@@ -342,7 +344,7 @@ final class ShortcutBoard extends JPanel {
    /** The goal card clicked: on to the next goal (after the last, the first), the keyboard staying on its card. */
    private void nextGoal() {
       boolean focused = this.goalCard != null && this.goalCard.isFocusOwner();
-      this.goal = (this.goal + 1) % ReadyList.GOALS.length;
+      this.goal = (this.goal + 1) % this.goals.length;
       this.steps(this.shown);
       if (focused && this.goalCard != null) {
          this.goalCard.requestFocusInWindow();
@@ -351,16 +353,40 @@ final class ShortcutBoard extends JPanel {
 
    /** Whether the plan leaves the goal's screen now; the goal's card says so, or how many presses can make it. */
    private void judge() {
-      ReadyList.Recipe target = ReadyList.GOALS[Math.max(0, this.goal)];
+      ReadyList.Recipe target = this.goals[Math.max(0, this.goal)];
       int par = presses(target.steps);
       int used = presses(this.planned);
       this.matched = this.goal >= 0 && this.after.look().equals(target.after.look());
       if (this.goalCard != null) {
-         this.goalCard.note("Goal " + (this.goal + 1) + " of " + ReadyList.GOALS.length,
-            !this.matched ? "Make it in " + par + " presses" : used <= par ? "Matched in " + used + ": the fewest!"
+         this.goalCard.note(this.dared() ? "Friend's dare" : "Goal " + (this.goal + 1 - (this.goals.length - ReadyList.GOALS.length)) + " of " + ReadyList.GOALS.length,
+            !this.matched ? "Make it in " + par + (par == 1 ? " press" : " presses") : used <= par ? "Matched in " + used + ": the fewest!"
             : "Matched in " + used + "; " + par + " can do it",
             this.matched);
       }
+   }
+
+   /**
+    * A friend's dare (their list, which the card keeps to itself): its screen becomes Match's first goal, to make in
+    * the fewest presses Tidy's search finds (or the friend's own, when it finds none fewer).
+    */
+   void dare(List<Step> steps) {
+      List<Step> fewest = Screen.fewest(steps, TIDY_BUDGET);
+      String words = Screen.after(steps).summary();
+      ReadyList.Recipe dare = new ReadyList.Recipe("A friend's screen", fewest != null ? fewest : steps,
+         Character.toLowerCase(words.charAt(0)) + words.substring(1, words.length() - 1));
+      this.goals = new ReadyList.Recipe[ReadyList.GOALS.length + 1];
+      this.goals[0] = dare;
+      System.arraycopy(ReadyList.GOALS, 0, this.goals, 1, ReadyList.GOALS.length);
+   }
+
+   /** Match is on a friend's dare. */
+   private boolean dared() {
+      return this.goal == 0 && this.goals != ReadyList.GOALS;
+   }
+
+   /** Match is on: Send dares a friend with the plan's screen instead of sending its keys. */
+   boolean matching() {
+      return this.goal >= 0;
    }
 
    static int presses(List<Step> steps) {
@@ -829,6 +855,7 @@ final class ShortcutBoard extends JPanel {
       int n = this.shown.size();
       String says = this.showing && this.friend ? (this.pocket ? "A friend sent this list: watch the little monitor" : "A friend sent you this list: watch it play on the little monitor, then Preview it or DO IT!!!")
          : this.recording ? (this.pocket ? "Recording: tap keys, Done when done" : "Recording: each key you tap goes on the list (tap it again to count it twice). Done stops.")
+         : this.dared() && !this.matched ? (this.pocket ? "A friend dares you: make their screen" : "A friend dares you to make their screen in " + presses(this.goals[0].steps) + (presses(this.goals[0].steps) == 1 ? " press" : " presses") + ": point at the dare to see it big.")
          : this.goal >= 0 ? (this.matched ? (this.pocket ? "Matched! Tap the goal for the next" : "Matched: the little monitor shows the goal's screen. Click the goal for the next one.")
             : this.pocket ? "Match: make the goal's screen" : "Match: list keys until the little monitor shows the goal's screen (point at the goal to see it big).")
          : this.tidyButton.isVisible() ? ""
