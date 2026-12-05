@@ -86,7 +86,8 @@ public class GamePanel extends JPanel
                     }
                 // Paused: a tap anywhere goes on. Counting down: the field takes no orders yet.
                 if (battle.paused()) battle.resume();
-                if (battle.held())
+                // The loser's pick takes a tap on a card (above) and nothing else.
+                if (battle.held() || battle.phase() == Battle.Phase.PICK)
                 {
                     repaint();
                     return;
@@ -512,7 +513,8 @@ public class GamePanel extends JPanel
     private boolean inMatch()
     {
         Battle.Phase p = battle.phase();
-        return p == Battle.Phase.ROUND_START || p == Battle.Phase.FIGHT || p == Battle.Phase.ROUND_OVER;
+        return p == Battle.Phase.ROUND_START || p == Battle.Phase.FIGHT || p == Battle.Phase.ROUND_OVER
+                        || p == Battle.Phase.PICK;
     }
 
     private static final Font COUNT = new Font(Font.SANS_SERIF, Font.BOLD, 80);
@@ -694,6 +696,9 @@ public class GamePanel extends JPanel
                                 new Line(winner == null ? "No point: play the round again"
                                                 : battle.redWins() + " - " + battle.greenWins(), SMALL, DIM) });
                 break;
+            case PICK:
+                pickCard(g);
+                break;
             case MATCH_OVER:
                 String score = Math.max(battle.redWins(), battle.greenWins()) + " - "
                                 + Math.min(battle.redWins(), battle.greenWins());
@@ -705,6 +710,52 @@ public class GamePanel extends JPanel
             default:
                 break;
         }
+    }
+
+    /**
+     * The loser's pick: a box in the middle with two power cards, the chosen one lit, how to choose, and a bar running
+     * down the time until the chosen card is taken for the player. A tap on a card takes it.
+     */
+    private void pickCard(Graphics2D g)
+    {
+        Tank loser = battle.loser();
+        boolean computer = loser.controls() instanceof ComputerControls;
+        String how = computer ? "The computer is choosing"
+                        : (loser == battle.red() ? "A or D, then Q" : "Left or Right, then M")
+                                        + (getWidth() >= 440 ? ", or click one" : ", or tap one");
+        int extra = 104;
+        Rectangle box = panel(g, new Line[] { new Line(loser.name() + "'s pick", MEDIUM, light(loser)),
+                        new Line("A power to start the next round with", SMALL, DIM) }, -1, 330, extra);
+        int gap = 10;
+        int cw = (box.width - gap * 3) / 2;
+        int top = box.y + box.height - extra;
+        Supply.Power[] offer = battle.offer();
+        for (int i = 0; i < offer.length; i++)
+        {
+            Supply.Power power = offer[i];
+            boolean chosen = battle.choice() == i;
+            Rectangle card = new Rectangle(box.x + gap + i * (cw + gap), top, cw, 66);
+            Color c = power.color;
+            g.setColor(new Color(c.getRed(), c.getGreen(), c.getBlue(), chosen ? 120 : 45));
+            g.fillRoundRect(card.x, card.y, card.width, card.height, 12, 12);
+            g.setStroke(new BasicStroke(chosen ? 3 : 1.5f));
+            g.setColor(chosen ? TEXT : c);
+            g.drawRoundRect(card.x, card.y, card.width, card.height, 12, 12);
+            g.setStroke(new BasicStroke(1));
+            // The crate's sign, as on the crates that fall in a round.
+            g.setColor(c);
+            g.fillRoundRect(card.x + card.width / 2 - 12, card.y + 6, 24, 22, 6, 6);
+            centered(g, power.mark, MEDIUM, new Color(25, 20, 15), new Rectangle(card.x, 0, card.width, 0), card.y + 24);
+            centered(g, power.label, MEDIUM, TEXT, card, card.y + 46);
+            centered(g, power.what, CHIP, TEXT, card, card.y + 60);
+            int which = i;
+            taps.put(card, () -> battle.choose(which));
+        }
+        centered(g, how, SMALL, DIM, box, top + 66 + 20);
+        if (computer) return;
+        int left = Math.max(0, Battle.PICK_TICKS - battle.phaseTicks());
+        g.setColor(light(loser));
+        g.fillRect(box.x + 12, box.y + box.height - 8, (box.width - 24) * left / Battle.PICK_TICKS, 3);
     }
 
     /** Watch: a line along the bottom of the field saying who drives and how to take over. */
