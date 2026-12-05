@@ -181,6 +181,15 @@ public final class CubeFrame extends JFrame implements ActionListener {
    private boolean[] replayLoops = new boolean[0];
    /** A Replay turn's arrow when the turn went round a loop (later turned back): amber, apart from white for every eye. */
    private static final Color LOOP = new Color(255, 160, 20);
+   /** The page's address in the browser (null on the desktop, where Send has no link to make). */
+   private String page = null;
+   /** The friend's dare being played (Retry mixes it again), or null on a level of one's own. */
+   private Challenge friend = null;
+   /** The level's mixing moves as played, so Send can give a friend the very same cube. */
+   private final List<String[]> mixMoves = new ArrayList<>();
+   /** Where Send's words go: the clipboard (the browser's, in the browser). Self-checks catch them instead. */
+   java.util.function.Consumer<String> copy = text -> Toolkit.getDefaultToolkit().getSystemClipboard()
+         .setContents(new java.awt.datatransfer.StringSelection(text), null);
 
    public CubeFrame() {
       this(Toolkit.getDefaultToolkit().getScreenSize());
@@ -556,6 +565,16 @@ public final class CubeFrame extends JFrame implements ActionListener {
          return;
       }
       int stars = LevelRecords.starsFor(this.par, moves, this.usedHint);
+      if (this.friend != null) {
+         // A friend's cube: their count to beat, nothing saved (it is not a level reached here).
+         int theirs = this.friend.moves;
+         this.view.cheer(stars, moves < theirs ? "You beat them!" : moves == theirs ? "A tie!" : "Solved!", still);
+         this.message((moves < theirs ? "You beat your friend:<br>" + count(moves) + " to their " + theirs + "!"
+               : moves == theirs ? "A tie: " + count(theirs) + " each."
+               : "Your friend took " + theirs + ",<br>you " + moves + ". Retry (R)<br>for the same cube.")
+               + (this.page != null ? "<br>Send (F) dares them<br>back." : ""));
+         return;
+      }
       this.view.cheer(stars, "Level " + this.level + " solved!", still);
       int before = this.records.stars(this.level);
       this.records.record(this.level, stars, moves);
@@ -570,7 +589,9 @@ public final class CubeFrame extends JFrame implements ActionListener {
       } else {
          text += "<br>That was the last level!";
       }
-      if (this.view.isVisible()) {
+      if (this.page != null) {
+         text += "<br>Send (F) dares a friend.";
+      } else if (this.view.isVisible()) {
          text += "<br>Replay (E) to watch it.";
       }
       this.message(text);
@@ -627,6 +648,39 @@ public final class CubeFrame extends JFrame implements ActionListener {
       this.updateStatus();
    }
 
+   /**
+    * Send (F, or the green button on the strip): copies a dare with a link that gives a friend this level's very
+    * mix and the moves to beat. Only in the browser, once the player has turned the level back.
+    */
+   final void send() {
+      if (this.page == null || this.freePlay || this.solvedMillis == 0L || this.userMoves.isEmpty() || this.mixed == null || this.busy()) {
+         return;
+      }
+      Challenge dare = new Challenge(this.level, this.userMoves.size(), new ArrayList<>(this.mixMoves));
+      try {
+         this.copy.accept(dare.message(this.page));
+         this.message("Link copied: paste it<br>to a friend. They get<br>this very cube and<br>your " + count(dare.moves) + " to beat.");
+      } catch (RuntimeException e) {
+         this.message("Could not copy the<br>link.");   // the clipboard is busy
+      }
+   }
+
+   /** In the browser: the page's address, and a friend's dare when it carries one (?cube=). */
+   final void open(String address) {
+      this.page = address;
+      this.view.onSend = address == null ? null : this::send;
+      Challenge dare = Challenge.from(address);
+      if (dare != null) {
+         this.startFriend(dare);
+      }
+   }
+
+   /** A friend's dare: their level's mix played move for move, then their count to beat. */
+   final void startFriend(Challenge dare) {
+      this.friend = dare;
+      this.mixLevel(dare.level, dare.mix);
+   }
+
    /** Puts these 54 colors on the cube (face by face, as {@link #paintColors} reads them) and shows it at once. */
    private void setColors(String[] colors) {
       Face[] faces = this.cube.faces();
@@ -639,26 +693,38 @@ public final class CubeFrame extends JFrame implements ActionListener {
 
    /** Starts level n: a solved cube mixed with n moves, shown one at a time. */
    final void startLevel(int n) {
+      this.friend = null;
+      this.mixLevel(n, null);
+   }
+
+   /** Level n mixed with random moves, or with {@code given} (a friend's mix) when it is not null. */
+   private void mixLevel(int n, List<String[]> given) {
       this.stopAll();
       this.level = Math.max(1, Math.min(LevelRecords.LEVELS, n));
       this.freePlay = false;
       this.par = this.level;
-      this.records.setLastLevel(this.level);
+      if (given == null) {
+         this.records.setLastLevel(this.level);
+      }
       this.closeTimer();
       this.endPatternRun();
       this.resetRun();
       this.cube.reset();
       this.history.restart();
-      this.message("Watch the mix...");
+      this.message(given == null ? "Watch the mix..." : "Watch your friend's<br>mix...");
       this.coachAgain();
+      this.mixMoves.clear();
+      this.mixed = null;
       int interval = Math.max(60, Math.min(350, 2800 / this.par));
       String[][] previous = {null};
       int[] ticks = {0};
       this.playback = new Timer(interval, event -> {
-         if (this.history.depth() < this.par || this.cube.isSolved()) {
-            String[] move = Scrambler.randomMoveAfter(previous[0], this.random);
+         String[] move = given != null ? (ticks[0] < given.size() ? given.get(ticks[0]) : null)
+               : this.history.depth() < this.par || this.cube.isSolved() ? Scrambler.randomMoveAfter(previous[0], this.random) : null;
+         if (move != null) {
             Scrambler.apply(this.history, move);
             previous[0] = move;
+            this.mixMoves.add(move);
             this.markSquare(move[0], Integer.parseInt(move[2]));
             this.cube.refresh();
             this.showStrip();
@@ -667,10 +733,15 @@ public final class CubeFrame extends JFrame implements ActionListener {
             }
          }
          this.stopPlayback();
+         if (given != null && this.cube.isSolved()) {
+            this.startLevel(this.level);   // a link whose mix comes back to solved: a level of one's own instead
+            return;
+         }
          this.par = this.history.depth();
          this.mixed = this.paintColors();
          this.markSquare(null, 0);
-         this.message("Your turn:<br>turn it back.");
+         this.message(this.friend != null ? "Your friend's cube:<br>beat their " + count(this.friend.moves) + "."
+               : "Your turn:<br>turn it back.");
          this.updateStatus();
          this.coachAgain();
          this.showMeHow();
@@ -851,6 +922,11 @@ public final class CubeFrame extends JFrame implements ActionListener {
       this.messageLabel.setText("<html>" + this.say(html) + "</html>");
    }
 
+   /** "1 move", "5 moves". */
+   private static String count(int moves) {
+      return moves + (moves == 1 ? " move" : " moves");
+   }
+
    private static String stars(int count) {
       StringBuilder text = new StringBuilder();
       for (int index = 0; index < 3; index++) {
@@ -879,7 +955,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
          this.goalLabel.setText("Mixed: solve it any way");
          this.bestLabel.setText(this.say("Retry (R) for level " + this.level));
       } else {
-         this.levelLabel.setText("Level " + this.level + " of " + LevelRecords.LEVELS);
+         this.levelLabel.setText(this.friend != null ? "Friend's level " + this.level : "Level " + this.level + " of " + LevelRecords.LEVELS);
          this.goalLabel.setText(this.playback != null && !this.complete ? "Mixing " + this.par + (this.par == 1 ? " move" : " moves")
                : "Par: " + this.par + (this.par == 1 ? " move" : " moves"));
          int best = this.records.stars(this.level);
@@ -922,7 +998,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
          boolean next = this.level < LevelRecords.LEVELS && this.level < this.records.unlocked();
          this.view.strip(next ? "Next: level " + (this.level + 1) : "Solved", this.par, moves, stars, next, this.replayable());
       } else {
-         this.view.strip("Your turn", this.par, moves, stars, false, false);
+         this.view.strip(this.friend != null ? "Beat " + this.friend.moves : "Your turn", this.par, moves, stars, false, false);
       }
    }
 
@@ -1617,12 +1693,15 @@ public final class CubeFrame extends JFrame implements ActionListener {
          case 'n': if (this.nextButton.isEnabled()) { this.startLevel(this.level + 1); } break;
          case 'p': if (this.prevButton.isEnabled()) { this.startLevel(this.level - 1); } break;
          case 'e': this.replay(); break;
+         case 'f': this.send(); break;
          default: break;
       }
    }
 
    private void retry() {
-      if (this.scrambler == null) {
+      if (this.scrambler == null && this.friend != null && !this.freePlay) {
+         this.startFriend(this.friend);
+      } else if (this.scrambler == null) {
          this.startLevel(this.level);
       }
    }
