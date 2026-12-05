@@ -130,8 +130,14 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
    /** The strip and its Next button as last drawn {x, y, w, h}, or null. */
    private int[] stripBox = null;
    private int[] stripButton = null;
+   /** The strip's round Replay button at its right end (a solved level), as last drawn {x, y, w, h}, or null. */
+   private boolean stripReplay = false;
+   private int[] replayButton = null;
    /** Next pressed on the strip. */
    Runnable onNext = () -> { };
+   Runnable onReplay = () -> { };
+   /** The turn arrow's ink, white unless Replay marks a turn that went round a loop. */
+   private Color arcInk = ARROW;
    private static final Color INK = new Color(30, 40, 70);
    private static final Color OVER = new Color(196, 110, 0);
    private static final Color FAR_OVER = new Color(190, 40, 40);
@@ -211,7 +217,13 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
       this.turnAngle = 0.0;
       this.cheerStart = 0L;
       this.arcTurn = null;
+      this.arcInk = ARROW;
       this.repaint();
+   }
+
+   /** The ink of the turn arrows from now on; null for the usual white. */
+   void arcInk(Color ink) {
+      this.arcInk = ink == null ? ARROW : ink;
    }
 
    private String[] cubeColors() {
@@ -298,19 +310,20 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
 
    /**
     * Sets the round strip: {@code label} (null hides it), the level's par, the moves done (mixed, or made by the
-    * player), the stars still in reach (-1 to show none) and whether it is a Next button.
+    * player), the stars still in reach (-1 to show none), whether it is a Next button and whether it has Replay.
     */
-   void strip(String label, int par, int done, int stars, boolean next) {
+   void strip(String label, int par, int done, int stars, boolean next, boolean replay) {
       if (done != this.stripDone || !java.util.Objects.equals(label, this.stripLabel)) {
          this.stripChanged = System.currentTimeMillis();
       }
       boolean same = java.util.Objects.equals(label, this.stripLabel) && par == this.stripPar && done == this.stripDone
-            && stars == this.stripStars && next == this.stripNext;
+            && stars == this.stripStars && next == this.stripNext && replay == this.stripReplay;
       this.stripLabel = label;
       this.stripPar = par;
       this.stripDone = done;
       this.stripStars = stars;
       this.stripNext = next;
+      this.stripReplay = replay;
       if (!same) {
          this.wake();
       }
@@ -326,6 +339,10 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
 
    int[] stripBox() {
       return this.stripBox;
+   }
+
+   int[] replayButton() {
+      return this.replayButton;
    }
 
    /** Shows or hides the mirrors of the hidden sides. */
@@ -544,10 +561,10 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
          this.wake();
       } else if (this.pressSticker >= 0 && !this.dragged) {
          this.onSelect.accept(CubeGeometry.FACE_COLORS[this.pressSticker / 9], this.pressSticker % 9 + 1);
-      } else if (!this.dragged && this.stripNext && this.stripButton != null && this.pressX >= this.stripButton[0]
-            && this.pressX < this.stripButton[0] + this.stripButton[2] && this.pressY >= this.stripButton[1]
-            && this.pressY < this.stripButton[1] + this.stripButton[3]) {
+      } else if (!this.dragged && this.stripNext && within(this.stripButton, this.pressX, this.pressY)) {
          this.onNext.run();
+      } else if (!this.dragged && this.stripReplay && within(this.replayButton, this.pressX, this.pressY)) {
+         this.onReplay.run();
       } else if (!this.dragged) {
          // A click on a mirror turns its side round to the front.
          for (int[] mirror : this.mirrorHits) {
@@ -593,6 +610,11 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
          }
       }
       return -1;
+   }
+
+   /** Whether (x, y) is in the box {x, y, w, h} (none for null). */
+   private static boolean within(int[] box, int x, int y) {
+      return box != null && x >= box[0] && x < box[0] + box[2] && y >= box[1] && y < box[1] + box[3];
    }
 
    private static boolean inside(int[] poly, int x, int y) {
@@ -759,6 +781,7 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
    private void drawStrip(Graphics2D g) {
       this.stripButton = null;
       this.stripBox = null;
+      this.replayButton = null;
       if (this.stripLabel == null) {
          return;
       }
@@ -770,10 +793,12 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
       String extra = over > 0 ? "+" + over : "";
       int extraW = over > 0 ? metrics.stringWidth(extra) + 6 : 0;
       int starsW = this.stripStars >= 0 ? 52 : 0;
+      int replayW = this.stripReplay ? h - 4 : 0;
       int par = Math.max(1, this.stripPar);
-      int room = this.getWidth() - 24 - 24 - labelW - 10 - extraW - starsW;
-      int pip = Math.max(5, Math.min(14, room / par));
-      int w = 12 + labelW + 10 + pip * par + extraW + starsW + 12;
+      int room = this.getWidth() - 24 - 24 - labelW - 10 - extraW - starsW - replayW;
+      // Pips as small as 3 px apart, so a long par still fits a phone beside Next and Replay.
+      int pip = Math.max(3, Math.min(14, room / par));
+      int w = 12 + labelW + 10 + pip * par + extraW + starsW + replayW + 12;
       int x = (this.getWidth() - w) / 2;
       int y = this.getHeight() - h - 4;
       this.stripBox = new int[]{x, y, w, h};
@@ -827,6 +852,30 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
          g.fillPolygon(star[0], star[1], 10);
          g.setColor(i < this.stripStars ? GOLD_EDGE : withAlpha(ARROW_EDGE, 90));
          g.drawPolygon(star[0], star[1], 10);
+      }
+      if (this.stripReplay) {
+         // Replay: a round button at the strip's right end, a white arrow going back round in it (drawn, not a glyph).
+         int d = h - 6;
+         int bx = x + w - 3 - d;
+         this.replayButton = new int[]{bx, y + 3, d, d};
+         g.setColor(NEXT);
+         g.fillOval(bx, y + 3, d, d);
+         g.setColor(Color.WHITE);
+         int r = d / 2 - 5;
+         int cx = bx + d / 2;
+         g.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+         g.drawArc(cx - r, cy - r, 2 * r, 2 * r, 40, 280);
+         g.setStroke(new BasicStroke(1f));
+         // The head where the arc ends (at 320 degrees), pointing on round the way the arc runs.
+         double a = Math.toRadians(320);
+         double px = cx + r * Math.cos(a);
+         double py = cy - r * Math.sin(a);
+         double tx = -Math.sin(a);
+         double ty = -Math.cos(a);
+         double nx = Math.cos(a);
+         double ny = -Math.sin(a);
+         g.fillPolygon(new int[]{(int) Math.round(px + tx * 4), (int) Math.round(px - tx * 2 + nx * 4), (int) Math.round(px - tx * 2 - nx * 4)},
+               new int[]{(int) Math.round(py + ty * 4), (int) Math.round(py - ty * 2 + ny * 4), (int) Math.round(py - ty * 2 - ny * 4)}, 3);
       }
    }
 
@@ -1171,7 +1220,7 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
       }
       double[] tail = this.screen(this.surface(this.hinted, -0.5, along));
       double[] tip = this.screen(this.surface(this.hinted, 0.95, along));
-      drawArrow(g, new double[][]{tail, tip}, 255);
+      drawArrow(g, new double[][]{tail, tip}, 255, ARROW);
    }
 
    /**
@@ -1184,11 +1233,11 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
       }
       if (!this.pending.isEmpty()) {
          if (!this.quick) {
-            drawArrow(g, this.arc(this.pending.get(0), this.turnAngle / (Math.PI / 2)), 255);
+            drawArrow(g, this.arc(this.pending.get(0), this.turnAngle / (Math.PI / 2)), 255, this.arcInk);
          }
       } else if (this.arcTurn != null && !this.quick) {
          double left = 1 - (System.currentTimeMillis() - this.arcEnd) / (double) ARC_FADE;
-         drawArrow(g, this.arc(this.arcTurn, 1), (int) (255 * Math.max(0, Math.min(1, left))));
+         drawArrow(g, this.arc(this.arcTurn, 1), (int) (255 * Math.max(0, Math.min(1, left))), this.arcInk);
       }
    }
 
@@ -1222,8 +1271,8 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
       return points;
    }
 
-   /** A white arrow with a dark rim along the points (tail to tip), {@code alpha} of 255 opaque. */
-   private static void drawArrow(Graphics2D g, double[][] points, int alpha) {
+   /** An arrow of that ink (white, or Replay's amber) with a dark rim along the points (tail to tip), {@code alpha} of 255 opaque. */
+   private static void drawArrow(Graphics2D g, double[][] points, int alpha, Color ink) {
       double[] tip = points[points.length - 1];
       double[] before = points[points.length - 2];
       double dx = tip[0] - before[0];
@@ -1253,7 +1302,7 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
       g.setStroke(new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
       g.drawPolygon(xs, ys, 3);
       g.fillPolygon(xs, ys, 3);
-      g.setColor(withAlpha(ARROW, alpha));
+      g.setColor(withAlpha(ink, alpha));
       g.setStroke(new BasicStroke(4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
       g.draw(shaft);
       g.setStroke(new BasicStroke(1f));

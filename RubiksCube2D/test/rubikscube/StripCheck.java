@@ -69,26 +69,121 @@ public class StripCheck {
       waitFor(() -> "Your turn".equals(view.stripLabel()), "level 2's mix ends");
 
       // A turn and its turn back, three times: the cube as the mix left it, 6 moves on par 2 (two stars up to 2 x 2 + 2).
+      // The turn is one that does not solve the cube: two mixing turns can be one turn and a whole-cube turn from solved,
+      // and a solve there left the strip on Next, so Solve had nothing to take away (the round 98 failure).
+      String[] idle = notSolving();
       for (int i = 0; i < 3; i++) {
          SwingUtilities.invokeAndWait(() -> {
-            frame.select("red", 1);
-            frame.applyUserMove("w");
-            frame.applyUserMove(MoveHistory.inverse("w"));
+            frame.select(idle[0], Integer.parseInt(idle[2]));
+            frame.applyUserMove(idle[1]);
+            frame.applyUserMove(MoveHistory.inverse(idle[1]));
          });
       }
       check((int) get(view, "stripDone") == 6 && (int) get(view, "stripStars") == 2, "6 moves on par 2: two stars in reach");
       SwingUtilities.invokeAndWait(() -> {
-         frame.select("red", 1);
-         frame.applyUserMove("w");
+         frame.select(idle[0], Integer.parseInt(idle[2]));
+         frame.applyUserMove(idle[1]);
       });
       check((int) get(view, "stripStars") == 1, "7 moves on par 2: one star");
       paint(view);
 
+      // Replay: Undo the 7th, solve by the hints (8 moves, 6 of them three loops), and watch it back.
+      SwingUtilities.invokeAndWait(() -> frame.undo());
+      solve();
+      int moves = ((List<?>) get(frame, "userMoves")).size();
+      check(moves == 8, "solved level 2 in 8 moves: " + moves);
+      int[] replay = paintReplay(view);
+      check(replay != null && within(replay, paint(view)), "a solve puts a Replay button on the strip");
+      SwingUtilities.invokeAndWait(() -> click(view, replay[0] + replay[2] / 2, replay[1] + replay[3] / 2));
+      check("Replay".equals(view.stripLabel()) && (int) get(view, "stripDone") == 0, "Replay starts from the mix: " + view.stripLabel());
+      check(!cube().isSolved(), "Replay puts the mix back on the cube");
+      waitFor(() -> "Loop".equals(view.stripLabel()), "Replay marks a turn that went round a loop");
+      waitFor(() -> view.stripLabel() != null && view.stripLabel().startsWith("Next"), "Replay ends on Next again");
+      check(cube().isSolved() && ((List<?>) get(frame, "userMoves")).size() == 8 && (int) get(frame, "level") == 2,
+            "after Replay the cube is solved again, 8 moves, still level 2");
+      String said = ((javax.swing.JLabel) get(frame, "messageLabel")).getText();
+      check(said.contains("6 of 8 turns"), "Replay counts the turns that went round a loop: " + said);
+
+      SwingUtilities.invokeAndWait(() -> frame.startLevel(2));
+      waitFor(() -> "Your turn".equals(view.stripLabel()), "level 2 again");
       SwingUtilities.invokeAndWait(() -> invoke(frame, "solveForPlayer"));
       check(view.stripLabel() == null, "Solve takes the strip away (the level is not counted)");
       frame.dispose();
+
+      // A phone held upright, the last level solved 2 over its par of 20: Solved, the pips, +2, stars and Replay all fit.
+      SwingUtilities.invokeAndWait(() -> frame = new CubeFrame(new Dimension(360, 640)));
+      CubeView3D phone = viewOf();
+      SwingUtilities.invokeAndWait(() -> frame.startLevel(20));
+      waitFor(() -> "Your turn".equals(phone.stripLabel()), "level 20's mix ends");
+      String[] away = notSolving();
+      SwingUtilities.invokeAndWait(() -> {
+         frame.select(away[0], Integer.parseInt(away[2]));
+         frame.applyUserMove(away[1]);
+      });
+      solve();
+      check("Solved".equals(phone.stripLabel()), "level 20 solved: " + phone.stripLabel());
+      int[] strip = paint(phone);
+      int[] last = phone.replayButton();
+      check(strip[0] >= 0 && strip[0] + strip[2] <= phone.getWidth(), "360 px: the strip is inside the view");
+      check(last != null && within(last, strip), "360 px: Replay is on the strip");
+      frame.dispose();
+
+      // Loops on their own: a turn and its turn back, four of one turn, and a longer way that never comes back.
+      int[] solved = Patterns.solved();
+      int t = 0;
+      int u = 7;
+      check(java.util.Arrays.equals(MoveHistory.loops(solved, java.util.Arrays.asList(u, t, Patterns.inverse(t), u)),
+            new boolean[]{false, true, true, false}), "a turn and its turn back are a loop, the rest are not");
+      check(java.util.Arrays.equals(MoveHistory.loops(solved, java.util.Arrays.asList(t, t, t, t, u)),
+            new boolean[]{true, true, true, true, false}), "four of one turn are a loop");
+      check(!MoveHistory.loops(solved, java.util.Arrays.asList(t, u, u, u))[0], "three turns of a layer one way are not a loop");
       System.out.println("StripCheck passed.");
       System.exit(0);
+   }
+
+   private static Cube cube() {
+      return (Cube) get(frame, "cube");
+   }
+
+   /** A square and key on the red side whose turn does not leave the cube solved (up to a whole-cube turn). */
+   private static String[] notSolving() throws Exception {
+      String[][] found = {null};
+      SwingUtilities.invokeAndWait(() -> {
+         Face[] faces = cube().faces();
+         int[] state = new int[54];
+         for (int s = 0; s < 54; s++) {
+            state[s] = CubeGeometry.faceIndex(faces[s / 9].stickers[s % 9]);
+         }
+         for (int cubie = 1; cubie <= 9 && found[0] == null; cubie++) {
+            for (String key : CubeGeometry.KEYS) {
+               CubeGeometry.Turn turn = CubeGeometry.turnOf("red", key, cubie);
+               if (found[0] == null && turn != null && !solid(Patterns.apply(state, java.util.Collections.singletonList(turn.id())))) {
+                  found[0] = new String[]{"red", key, String.valueOf(cubie)};
+               }
+            }
+         }
+      });
+      check(found[0] != null, "a turn that does not solve the cube");
+      return found[0];
+   }
+
+   private static boolean solid(int[] state) {
+      for (int s = 0; s < 54; s++) {
+         if (state[s] != state[s / 9 * 9]) {
+            return false;
+         }
+      }
+      return true;
+   }
+
+   private static boolean within(int[] inner, int[] outer) {
+      return inner[0] >= outer[0] && inner[1] >= outer[1] && inner[0] + inner[2] <= outer[0] + outer[2]
+            && inner[1] + inner[3] <= outer[1] + outer[3];
+   }
+
+   private static int[] paintReplay(CubeView3D view) throws Exception {
+      paint(view);
+      return view.replayButton();
    }
 
    /** Makes the hinted moves back to solved, the way a player would. */
