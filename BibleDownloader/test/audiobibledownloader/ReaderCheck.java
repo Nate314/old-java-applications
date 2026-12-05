@@ -278,6 +278,38 @@ public class ReaderCheck {
       Shelf damaged = Shelf.load(file);
       check(damaged.book == Books.find("LUK") && damaged.isRead(Books.find("JHN"), 1) && damaged.readCount() == 1 && damaged.markCount() == 0,
          "damaged lines skipped");
+
+      // Three ribbons: each keeps its own place, the open one the reading place, across a reload.
+      Shelf ribbons = Shelf.load(new File(file.getPath() + ".missing"));
+      check(ribbons.ribbon == 0 && ribbons.ribbonPlace(1)[0] == Books.find("PSA") && ribbons.ribbonPlace(2)[0] == Books.find("GEN"),
+         "ribbons start at the reading place, Psalms 1 and Genesis 1");
+      ribbons.book = Books.find("JHN");
+      ribbons.chapter = 3;
+      ribbons.verse = 16;
+      ribbons.takeRibbon(1);
+      check(ribbons.ribbon == 1 && ribbons.book == Books.find("PSA") && ribbons.chapter == 1 && ribbons.verse == 1, "taking the gold ribbon opens Psalms 1");
+      ribbons.chapter = 23;
+      ribbons.verse = 4;
+      check(java.util.Arrays.equals(ribbons.ribbonPlace(0), new int[]{Books.find("JHN"), 3, 16})
+         && java.util.Arrays.equals(ribbons.ribbonPlace(1), new int[]{Books.find("PSA"), 23, 4}), "the red ribbon keeps John 3:16, the gold one follows the reading");
+      ribbons = Shelf.load(file);
+      ribbons.book = Books.find("PSA");
+      ribbons.chapter = 23;
+      ribbons.verse = 4;
+      ribbons.takeRibbon(2);
+      ribbons.chapter = 3;
+      ribbons.verse = 5;
+      ribbons.save();
+      Shelf ribbonsAgain = Shelf.load(file);
+      check(ribbonsAgain.ribbon == 2 && ribbonsAgain.book == Books.find("GEN") && ribbonsAgain.chapter == 3 && ribbonsAgain.verse == 5
+         && java.util.Arrays.equals(ribbonsAgain.ribbonPlace(1), new int[]{Books.find("PSA"), 1, 1}), "ribbons kept across a reload");
+      ribbonsAgain.takeRibbon(0);
+      check(ribbonsAgain.book == Books.find("PSA") && ribbonsAgain.chapter == 23 && ribbonsAgain.verse == 4
+         && java.util.Arrays.equals(ribbonsAgain.ribbonPlace(2), new int[]{Books.find("GEN"), 3, 5}), "the ribbon left keeps its place");
+      java.nio.file.Files.write(file.toPath(), "ribbon=9\nribbons=ZZZ.1.1,REV.99.2\n".getBytes("UTF-8"));
+      Shelf badRibbons = Shelf.load(file);
+      check(badRibbons.ribbon == 2 && badRibbons.ribbonPlace(0)[0] == Books.find("LUK") && badRibbons.ribbonPlace(1)[1] == 22,
+         "damaged ribbons: a book that is no book skipped, a chapter past the last kept to it");
       file.delete();
 
       // Reading plans: every chapter falls on exactly one day, in order, and the days cover the plan.

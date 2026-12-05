@@ -739,6 +739,11 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
          case 'd':
             this.toggleNight();
             break;
+         case '1':
+         case '2':
+         case '3':
+            this.takeRibbon(c - '1');
+            break;
          case 'g':
          case '/':
             this.openGoTo();
@@ -1391,6 +1396,7 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
             break;
          default:
             this.paintRead(g, sheets, text);
+            this.paintRibbons(g, sheets);
       }
       if (withTurn) {
          this.pageTurn.paint(g, sheets);
@@ -1608,7 +1614,6 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
             }
          }
       }
-      this.ribbon(g, sheets[per - 1]);
    }
 
    /** The highlight or hover tint behind a word, and its click area. */
@@ -1730,14 +1735,80 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
       g.drawString(label, r.x + (r.width - fm.stringWidth(label)) / 2, r.y + (r.height + fm.getAscent() - fm.getDescent()) / 2);
    }
 
-   /** The red ribbon bookmark hanging over the top of the page. */
-   private void ribbon(Graphics2D g, Rectangle sheet) {
-      int x = sheet.x + sheet.width / 2 - 7;
-      int y = sheet.y - 4;
-      g.setColor(new Color(0x7d1d22));
-      g.fillPolygon(new int[]{x, x + 14, x + 14, x + 7, x}, new int[]{y, y, y + 36, y + 30, y + 36}, 5);
-      g.setColor(new Color(0xa8323a));
-      g.fillRect(x + 2, y, 4, 32);
+   /** Each ribbon's colour and its sheen, in {@link Shelf#RIBBONS} order. */
+   private static final Color[][] RIBBON_COLORS = {
+      {new Color(0x7d1d22), new Color(0xa8323a)}, {new Color(0x9a7424), new Color(0xcda24c)}, {new Color(0x24533f), new Color(0x3f7f60)}};
+
+   /**
+    * The ribbons: the open one hangs over the top of the page; the others' ends hang out of the page block at the
+    * foot, on the left for a place before this one and on the right for one after. Tapping an end opens its place.
+    */
+   private void paintRibbons(Graphics2D g, Rectangle[] sheets) {
+      Rectangle first = sheets[0];
+      Rectangle last = sheets[sheets.length - 1];
+      int open = this.shelf.ribbon;
+      int top = last.x + last.width / 2 - 7;
+      this.ribbonStrip(g, open, top, last.y - 4, 36);
+      this.hits.add(new Hit(new Rectangle(top - 8, last.y - 4, 30, 44),
+         () -> this.say(Shelf.RIBBONS[open] + " ribbon: your place. Tap another ribbon's end to read there", 3600), 0));
+      long here = Books.ordinal(this.shelf.book, this.shelf.chapter) * 1000L + this.shelf.verse;
+      int foot = first.y + first.height;
+      int lefts = 0;
+      int rights = 0;
+      Rectangle flagAt = null;
+      String flag = null;
+      for (int r = 0; r < Shelf.RIBBONS.length; r++) {
+         if (r == open) {
+            continue;
+         }
+         int[] at = this.shelf.ribbonPlace(r);
+         boolean before = Books.ordinal(at[0], at[1]) * 1000L + at[2] < here;
+         int x = before ? first.x + 14 + 22 * lefts++ : last.x + last.width - 28 - 22 * rights++;
+         // A shadow on the page under the end, as it lies over the foot.
+         g.setColor(new Color(0, 0, 0, 40));
+         g.fillRect(x + 2, foot - 24, 14, 34);
+         this.ribbonStrip(g, r, x, foot - 26, 38);
+         Rectangle area = new Rectangle(x - 8, foot - 34, 30, 48);
+         int ribbon = r;
+         this.hits.add(new Hit(area, () -> this.takeRibbon(ribbon), 0));
+         if (this.over(area)) {
+            flagAt = area;
+            flag = Shelf.RIBBONS[r] + " ribbon: " + new Passage(at[0], at[1], at[2]).name() + " ›";
+         }
+      }
+      if (flag != null) {
+         g.setFont(UI);
+         int w = g.getFontMetrics().stringWidth(flag) + 24;
+         int x = Math.max(first.x + 4, Math.min(last.x + last.width - 4 - w, flagAt.x + flagAt.width / 2 - w / 2));
+         this.pill(g, new Rectangle(x, flagAt.y - 32, w, 30), flag, BUTTON, BUTTON_TEXT);
+      }
+   }
+
+   /** A ribbon of length len hanging down from (x, y), its end cut in a fork. */
+   private void ribbonStrip(Graphics2D g, int r, int x, int y, int len) {
+      g.setColor(RIBBON_COLORS[r][0]);
+      g.fillPolygon(new int[]{x, x + 14, x + 14, x + 7, x}, new int[]{y, y, y + len, y + len - 6, y + len}, 5);
+      g.setColor(RIBBON_COLORS[r][1]);
+      g.fillRect(x + 2, y, 4, len - 4);
+   }
+
+   /** Leaves the open ribbon here and opens another's place, turning toward it when its chapter is already fetched. */
+   private void takeRibbon(int r) {
+      if (r == this.shelf.ribbon) {
+         return;
+      }
+      String left = Shelf.RIBBONS[this.shelf.ribbon].toLowerCase();
+      String place = new Passage(this.shelf.book, this.shelf.chapter, this.shelf.verse).name();
+      int[] at = this.shelf.ribbonPlace(r);
+      boolean forward = Books.ordinal(at[0], at[1]) * 1000L + at[2] > Books.ordinal(this.shelf.book, this.shelf.chapter) * 1000L + this.shelf.verse;
+      this.closeGoTo();
+      this.turn(forward, () -> {
+         this.shelf.takeRibbon(r);
+         this.open(this.shelf.book, this.shelf.chapter, false);
+         this.spread = -1;
+         this.shelf.save();
+      });
+      this.say(Shelf.RIBBONS[r] + " ribbon: " + new Passage(at[0], at[1], at[2]).name() + " (" + left + " keeps " + place + ")", 3600);
    }
 
    private void paintBooks(Graphics2D g, Rectangle[] sheets, Rectangle[] text) {
