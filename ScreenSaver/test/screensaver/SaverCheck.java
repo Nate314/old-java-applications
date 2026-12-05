@@ -115,19 +115,26 @@ public class SaverCheck {
       settings.cycle = false;
       settings.speed = 2.5;
       settings.tileSize = 64;
+      settings.light = 0.35;
       settings.save();
       Settings loaded = new Settings(file);
       loaded.load();
-      check(loaded.saver == 5 && !loaded.cycle && loaded.speed == 2.5 && loaded.tileSize == 64, "settings round-trip");
+      check(loaded.saver == 5 && !loaded.cycle && loaded.speed == 2.5 && loaded.tileSize == 64 && loaded.light == 0.35, "settings round-trip");
       try (java.io.FileWriter out = new java.io.FileWriter(file)) {
-         out.write("saver x\nspeed 99999\ngarbage\ncycle off\n");
+         out.write("saver x\nspeed 99999\ngarbage\ncycle off\nlight NaN\n");
       }
       Settings damaged = new Settings(file);
       damaged.load();
-      check(damaged.saver == 0 && damaged.speed == Main.MAX_SPEED && !damaged.cycle, "damaged lines keep defaults");
+      check(damaged.saver == 0 && damaged.speed == Main.MAX_SPEED && !damaged.cycle && damaged.light == 1, "damaged lines keep defaults");
+      try (java.io.FileWriter out = new java.io.FileWriter(file)) {
+         out.write("light -3\n");
+      }
+      Settings dark = new Settings(file);
+      dark.load();
+      check(dark.light == Swipe.MIN_LIGHT, "a light below the dimmest is read as the dimmest, never black");
       Settings missing = new Settings(new File(file.getPath() + ".missing"));
       missing.load();
-      check(missing.cycle && missing.speed == 1.0, "no file: defaults");
+      check(missing.cycle && missing.speed == 1.0 && missing.light == 1, "no file: defaults");
 
       // Turns: savers left out are skipped by the cycling, the last one in stays in, and the choice is kept.
       Settings turns = new Settings(file);
@@ -878,15 +885,34 @@ public class SaverCheck {
    /** A finger across the saver: a tap stays a tap, a sideways drag follows the finger and goes on across or springs back. */
    private static void checkSwipe() {
       Swipe tap = new Swipe(200, 400);
-      tap.dragTo(206, 404);
-      check(tap.tap() && tap.dx == 0, "a finger that barely moves is a tap");
-      tap.dragTo(210, 480);
-      check(tap.tap(), "a drag up or down is no swipe");
+      tap.dragTo(206, 404, 800);
+      check(tap.tap() && tap.dx == 0 && !tap.slide(), "a finger that barely moves is a tap");
+      tap.dragTo(210, 240, 800);
+      check(!tap.tap() && tap.slide() && tap.dx == 0 && tap.direction() == 0 && tap.rise == 0.2, "a drag up is a slide, not a swipe: " + tap.rise);
+      tap.dragTo(390, 240, 800);
+      check(tap.slide() && tap.dx == 0 && tap.direction() == 0, "and stays a slide when it wanders sideways");
+      check(tap.onLeft(500) && !tap.onLeft(390), "pressed on the left half it sets the light, on the right the speed");
+      check(Swipe.light(1, 0.2) == 1 && Swipe.light(0.5, -2) == Swipe.MIN_LIGHT, "the light stays between the dimmest and full");
+      check(Math.abs(Swipe.light(1, -0.5) - 0.325) < 1e-9 && Swipe.light(Swipe.MIN_LIGHT, 2 / 3.0) > 0.999, "two thirds of the screen goes from dimmest to full");
+      check(Math.abs(Swipe.speed(1, 1 / 6.0) - 2) < 1e-9 && Math.abs(Swipe.speed(1, -1 / 3.0) - 0.25) < 1e-9, "a sixth of the screen up doubles the speed, down halves it");
+      check(Swipe.speed(100, 1) == Main.MAX_SPEED && Swipe.speed(1, -1) == Main.MIN_SPEED, "the speed stays between its slowest and fastest");
+      for (int[] size : new int[][] {{1920, 1080}, {900, 600}, {390, 800}, {800, 390}, {400, 700}}) {
+         int text = Gallery.textSize(size[0], size[1]);
+         java.awt.Rectangle light = Main.slideBar(size[0], size[1], true, text);
+         java.awt.Rectangle speed = Main.slideBar(size[0], size[1], false, text);
+         String at = " at " + size[0] + "x" + size[1];
+         check(light.x > 0 && light.x + light.width < size[0] / 2 && speed.x > size[0] / 2 && speed.x + speed.width < size[0], "the light's bar on the left half, the speed's on the right" + at);
+         check(light.y - text * 2 >= 0 && light.y + light.height < size[1] && light.height >= size[1] / 3, "a tall bar with room over it for its name" + at);
+      }
+      Swipe sideways = new Swipe(300, 400);
+      sideways.dragTo(280, 400, 800);
+      sideways.dragTo(280, 200, 800);
+      check(!sideways.slide() && sideways.dx == -20, "a swipe that wanders up stays a swipe");
       Swipe next = new Swipe(300, 400);
-      next.dragTo(180, 410);
+      next.dragTo(180, 410, 800);
       check(!next.tap() && next.dx == -120 && next.direction() == 1, "dragged left, the next saver follows the finger in");
       next.release(390);
-      next.dragTo(0, 0);
+      next.dragTo(0, 0, 800);
       check(next.dx == -120, "let go, the finger no longer moves it");
       int steps = 0;
       double last = next.dx;
@@ -896,14 +922,14 @@ public class SaverCheck {
       }
       check(next.dx == -390 && next.result() == 1 && steps < 40, "and the next saver has the screen in well under a second: " + steps + " frames");
       Swipe back = new Swipe(100, 400);
-      back.dragTo(160, 400);
+      back.dragTo(160, 400, 800);
       check(back.direction() == -1, "dragged right, the previous saver comes in");
       back.release(390);
       check(!back.settle(16, false), "let go short of a fifth across, it takes a moment to spring back");
       check(back.settle(16, true) && back.dx == 0 && back.result() == 0, "and with less motion asked for it is back at once");
       Swipe turned = new Swipe(100, 400);
-      turned.dragTo(160, 400);
-      turned.dragTo(100, 400);
+      turned.dragTo(160, 400, 800);
+      turned.dragTo(100, 400, 800);
       check(!turned.tap() && turned.direction() == 0, "dragged back to where it started, it is still a swipe, with nothing beside");
       check(Main.phone(390, 800) && Main.phone(800, 390) && !Main.phone(900, 600) && !Main.phone(1920, 1080), "a phone's screen, upright or sideways");
       for (boolean play : new boolean[] {false, true}) {

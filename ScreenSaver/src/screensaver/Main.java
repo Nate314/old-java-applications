@@ -97,6 +97,11 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
    private BufferedImage mirrorBuffer;
    /** When the away note (A) was set, or this run started with one: its owner has been away since then. */
    private long noteSince = this.startMillis;
+   /** A slide up or down: the light or speed it began from, which of the two it sets, and how long its bar still shows. */
+   private double slideFrom;
+   private boolean slideLight;
+   private double slideLeft;
+   static final double SLIDE_MILLIS = 1_200;
 
    public Main() {
       this.savers = Arrays.asList(new Tiles(Tiles.GREEN_CIRCLES), new Tiles(Tiles.GREEN_SQUARES), new Tiles(Tiles.BRIGHT_CIRCLES),
@@ -171,6 +176,7 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
          return;
       }
       this.zoomLeft = Math.max(0, this.zoomLeft - millis);
+      this.slideLeft = Math.max(0, this.slideLeft - millis);
       this.saver.tick(millis * this.speedFor(this.saver));
       this.tickSwipe(millis);
       this.fadeLeft = Math.max(0, this.fadeLeft - millis);
@@ -205,7 +211,17 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
 
    /** The finger moved: the saver on the side it uncovers starts over there, the next one on the right, the previous on the left. */
    private void follow(int x, int y) {
-      this.swipe.dragTo(x, y);
+      this.swipe.dragTo(x, y, this.screen.getHeight());
+      if (this.swipe.slide()) {
+         this.slideLight = this.swipe.onLeft(this.screen.getWidth());
+         if (this.slideLight) {
+            this.settings.light = Swipe.light(this.slideFrom, this.swipe.rise);
+         } else {
+            this.settings.speed = Swipe.speed(this.slideFrom, this.swipe.rise);
+         }
+         this.slideLeft = SLIDE_MILLIS;
+         return;
+      }
       int dir = this.swipe.direction();
       if (dir == this.besideDir) {
          return;
@@ -236,6 +252,12 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
       if (this.swipe.tap()) {
          this.swipe = null;
          this.wake(false);
+      } else if (this.swipe.slide()) {
+         // The light or speed stays where the finger left it, kept for the site's idle screen saver too.
+         this.swipe = null;
+         this.settings.save();
+         this.pickedMillis = System.currentTimeMillis();
+         this.firstMouse = null;
       } else {
          this.swipe.release(this.screen.getWidth());
          // A finger lifted also leaves the window: that must not wake it.
@@ -504,6 +526,50 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
          Font font = new Font(Font.SANS_SERIF, Font.BOLD, Gallery.textSize(width, height));
          Gallery.paintButton(g, this.done(width, height), "Done", false, font);
       }
+      this.paintSlide(g, width, height);
+   }
+
+   /** While sliding up or down, and a moment after: a bar on that side, filled to the light or the speed, named over it. */
+   private void paintSlide(Graphics2D g, int width, int height) {
+      double alpha = this.swipe != null && this.swipe.slide() ? 1 : Math.min(1, this.slideLeft / 600);
+      if (alpha <= 0) {
+         return;
+      }
+      double speed = this.settings.speed;
+      double level = this.slideLight ? (this.settings.light - Swipe.MIN_LIGHT) / (1 - Swipe.MIN_LIGHT)
+         : Math.log(speed / MIN_SPEED) / Math.log(MAX_SPEED / MIN_SPEED);
+      double runs = this.speedFor(this.saver);
+      String label = this.slideLight ? "Light " + Math.round(this.settings.light * 100) + "%"
+         : "Speed " + Math.round(speed * 10) / 10.0 + "x" + (runs < speed ? " (" + Math.round(runs * 100) / 100.0 + "x here)" : "");
+      int size = Gallery.textSize(width, height);
+      Rectangle bar = slideBar(width, height, this.slideLight, size);
+      g.setColor(new Color(0, 0, 0, (int)(170 * alpha)));
+      g.fillRoundRect(bar.x - 4, bar.y - 4, bar.width + 8, bar.height + 8, bar.width + 8, bar.width + 8);
+      // An outline, so the empty part of the bar shows on a black saver too.
+      g.setColor(new Color(200, 200, 200, (int)(140 * alpha)));
+      g.setStroke(new BasicStroke(2));
+      g.drawRoundRect(bar.x - 4, bar.y - 4, bar.width + 8, bar.height + 8, bar.width + 8, bar.width + 8);
+      g.setStroke(new BasicStroke(1));
+      int fill = (int)Math.round(bar.height * level);
+      g.setColor(new Color(Gallery.GREEN.getRed(), Gallery.GREEN.getGreen(), Gallery.GREEN.getBlue(), (int)(255 * alpha)));
+      g.fillRoundRect(bar.x, bar.y + bar.height - fill, bar.width, fill, bar.width, bar.width);
+      g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, size));
+      FontMetrics m = g.getFontMetrics();
+      int w = m.stringWidth(label);
+      // Centered over the bar, but never off the screen's edge.
+      int x = Math.max(size / 2, Math.min(width - size / 2 - w, bar.x + bar.width / 2 - w / 2));
+      int y = bar.y - size;
+      g.setColor(new Color(0, 0, 0, (int)(170 * alpha)));
+      g.fillRoundRect(x - size / 2, y - m.getAscent() - size / 4, w + size, m.getHeight() + size / 2, size, size);
+      g.setColor(new Color(Gallery.GREEN.getRed(), Gallery.GREEN.getGreen(), Gallery.GREEN.getBlue(), (int)(255 * alpha)));
+      g.drawString(label, x, y);
+   }
+
+   /** The slide's bar: a little in from the left edge for the light, from the right for the speed, upright in the middle. */
+   static Rectangle slideBar(int width, int height, boolean light, int size) {
+      int barHeight = (int)(height * 0.4);
+      int margin = Math.max(size * 2, width / 12);
+      return new Rectangle(light ? margin : width - margin - size, (height - barHeight) / 2 + size, size, barHeight);
    }
 
    /** Paints saver s t of the way (eased) from its little screen cell to the whole width x height one. */
@@ -521,10 +587,19 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
 
    /** Paints saver s at screen size, as it is or, with Mirror on (K), as a kaleidoscope of it. */
    private void paintSaver(Graphics2D g, Saver s) {
-      if (!this.settings.mirror) {
+      if (this.settings.mirror) {
+         this.paintMirrored(g, s);
+      } else {
          s.paint(g);
-         return;
       }
+      // The light (a slide on the left half): dimmed under a veil, for a bedside screen at night.
+      if (this.settings.light < 1) {
+         g.setColor(new Color(0, 0, 0, (int)Math.round(255 * (1 - this.settings.light))));
+         g.fillRect(0, 0, this.SCREEN_WIDTH, this.SCREEN_HEIGHT);
+      }
+   }
+
+   private void paintMirrored(Graphics2D g, Saver s) {
       if (this.mirrorBuffer == null || this.mirrorBuffer.getWidth() != this.SCREEN_WIDTH || this.mirrorBuffer.getHeight() != this.SCREEN_HEIGHT) {
          this.mirrorBuffer = new BufferedImage(this.SCREEN_WIDTH, this.SCREEN_HEIGHT, BufferedImage.TYPE_INT_RGB);
       }
@@ -577,7 +652,7 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
 
    /** The caption on a phone: what a finger does, in lines short enough to stay large. */
    static String[] phoneCaption(String head, Saver s, boolean play) {
-      String first = play ? "Playing: " + playHint(s).replace("the mouse", "a finger").replace("click", "tap") : "Swipe: next, previous";
+      String first = play ? "Playing: " + playHint(s).replace("the mouse", "a finger").replace("click", "tap") : "Swipe: next, previous   Slide up, down: light, speed";
       String second = play ? "Done: back to all twelve" : "Tap: all twelve, play, music, mirror, note, close";
       return s instanceof Aquarium ? new String[] {head, ((Aquarium)s).status(), first, second} : new String[] {head, first, second};
    }
@@ -599,7 +674,7 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
    /** The last caption line: how to close, or in play what the mouse does to this saver. */
    private String closeLine() {
       if (!this.play) {
-         return "Move the mouse to see all twelve   Esc: close   T: play with it";
+         return "Move the mouse to see all twelve   Drag up, down: light, speed   Esc: close   T: play with it";
       }
       return "Playing: " + playHint(this.saver) + "   Done or T: back to watching   Esc: close";
    }
@@ -806,6 +881,7 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
       } else if (!release) {
          // Not awake yet: a press let go where it is wakes it, one dragged sideways swipes to the saver beside.
          this.swipe = new Swipe(e.getX(), e.getY());
+         this.slideFrom = this.swipe.onLeft(this.screen.getWidth()) ? this.settings.light : this.settings.speed;
       }
    }
 
