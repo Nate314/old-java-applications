@@ -38,6 +38,26 @@ public class PointsCheck {
       check(points.standing(3).equals("All groups are level on 1 point."), points.standing(3));
       check(points.standing(1).equals("Group 1 leads with 1 point."), points.standing(1));
 
+      // The results' order, places and line: tied groups share a place, and the next place is skipped.
+      TeamPoints quiz = new TeamPoints();
+      check(quiz.winners(3) == null, "no winners before a point");
+      for (int group : new int[] {2, 2, 0, 0, 3, 3, 3}) {
+         quiz.add(group);
+      }
+      check(quiz.ranking(5).equals(Arrays.asList(3, 0, 2, 1, 4)), "most points first, a tie in group order: " + quiz.ranking(5));
+      check(quiz.place(3, 5) == 1 && quiz.place(0, 5) == 2 && quiz.place(2, 5) == 2 && quiz.place(1, 5) == 4, "tied groups share 2nd");
+      check(quiz.winners(5).equals("Group 4 wins with 3 points!"), quiz.winners(5));
+      quiz.add(0);
+      check(quiz.winners(5).equals("Groups 1 and 4 share first place with 3 points!"), quiz.winners(5));
+      check(quiz.winners(1).equals("Group 1 wins with 3 points!"), "one group alone wins: " + quiz.winners(1));
+      quiz.add(1);
+      quiz.add(1);
+      quiz.add(1);
+      check(quiz.winners(2).equals("A draw: every group finishes on 3 points!"), quiz.winners(2));
+      check(TeamPoints.ordinal(1).equals("1st") && TeamPoints.ordinal(2).equals("2nd") && TeamPoints.ordinal(3).equals("3rd")
+         && TeamPoints.ordinal(4).equals("4th") && TeamPoints.ordinal(11).equals("11th") && TeamPoints.ordinal(12).equals("12th")
+         && TeamPoints.ordinal(13).equals("13th") && TeamPoints.ordinal(21).equals("21st") && TeamPoints.ordinal(112).equals("112th"), "ordinals");
+
       // The class file keeps the newest round's points, and skips bad ones.
       File file = File.createTempFile("groupcreator", ".txt");
       file.deleteOnExit();
@@ -63,6 +83,9 @@ public class PointsCheck {
       board.showRound(NAMES, false);
       paint(board);
       check(board.pointButton(0, false).isEmpty() && !board.pointButton(0, true).isEmpty(), "a + only at first");
+      check(!board.resultsOffered(), "no results before a point");
+      typed(board, 'q');
+      check(!board.showingResults(), "Q does nothing before a point");
       click(board, board.pointButton(1, true));
       check(board.points.of(1) == 1 && saves == 1, "a click on + gives Group 2 a point and saves");
       typed(board, '3');
@@ -75,6 +98,27 @@ public class PointsCheck {
       check(board.points.of(2) == 1, "Backspace takes Group 3's last point back");
       click(board, board.pointButton(2, false));
       check(board.points.text().equals("0,1,0"), "- takes one away: " + board.points.text());
+      // Results: Q (or the header's button) shows the podium, where the cards' buttons and digits do nothing.
+      check(board.resultsOffered(), "results once a group has a point");
+      typed(board, 'q');
+      check(board.showingResults() && !board.resultsOffered(), "Q shows the results");
+      paint(board);
+      check(board.pointButton(1, true).isEmpty(), "no + on the podium");
+      typed(board, '2');
+      check(board.points.text().equals("0,1,0"), "2 gives no point on the podium");
+      for (int[] size : new int[][] {{376, 640}, {800, 390}, {340, 560}}) {
+         board.setSize(size[0], size[1]);
+         paint(board);   // the podium fits a phone either way up without failing
+      }
+      board.setSize(760, 440);
+      pressed(board, KeyEvent.VK_ESCAPE, (char) 27);
+      check(!board.showingResults(), "Esc goes back to the groups");
+      typed(board, 'q');
+      typed(board, 'q');
+      check(!board.showingResults(), "Q again goes back too");
+      typed(board, 'q');
+      board.showRound(NAMES, false);
+      check(!board.showingResults(), "a new round leaves the results");
       // A narrow phone's cards still get their buttons, inside the card.
       board.setSize(376, 640);
       paint(board);
