@@ -126,6 +126,19 @@ final class Ui {
       g.setColor(INK);
    }
 
+   /**
+    * On an area lying on its side (a phone on its side) the dial takes the whole height as a square at the left and
+    * the controls a column beside it: {dial, column}, or null when the area is not that wide.
+    */
+   static Rectangle[] beside(Rectangle area, int gap) {
+      Rectangle dial = ClockFace.dialBox(area);
+      if (dial.height != area.height || dial.width >= area.width) {
+         return null;
+      }
+      int left = dial.x + dial.width + gap;
+      return new Rectangle[]{dial, new Rectangle(left, area.y, area.x + area.width - left, area.height)};
+   }
+
    /** Splits {@code box} across into {@code count} equal parts with {@code gap} pixels between them. */
    static Rectangle[] row(Rectangle box, int count, int gap) {
       Rectangle[] parts = new Rectangle[count];

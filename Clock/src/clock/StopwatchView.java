@@ -42,11 +42,23 @@ final class StopwatchView implements Tab {
    public void paint(Graphics2D g, Rectangle area, long now) {
       Stopwatch watch = this.stopwatch();
       int gap = Math.max(4, area.height / 50);
-      int buttonHeight = Math.max(24, Math.min(44, area.height / 9));
-      Rectangle buttonRow = new Rectangle(area.x, area.y + area.height - buttonHeight, area.width, buttonHeight);
-      int ringSize = Math.min(area.width, (area.height - buttonHeight - gap) * 7 / 10);
-      Rectangle ring = new Rectangle(area.x + (area.width - ringSize) / 2, area.y, ringSize, ringSize);
-      Rectangle list = new Rectangle(area.x, ring.y + ring.height + gap, area.width, buttonRow.y - gap - ring.y - ring.height - gap);
+      Rectangle[] beside = Ui.beside(area, gap * 3);
+      int buttonHeight = Math.max(24, Math.min(beside != null ? 52 : 44, area.height / (beside != null ? 6 : 9)));
+      Rectangle buttonRow;
+      Rectangle ring;
+      Rectangle list;
+      if (beside != null) {
+         // On its side: the dial the whole height at the left, the laps over the buttons beside it.
+         Rectangle column = beside[1];
+         buttonRow = new Rectangle(column.x, column.y + column.height - buttonHeight, column.width, buttonHeight);
+         ring = beside[0];
+         list = new Rectangle(column.x, column.y, column.width, buttonRow.y - gap - column.y);
+      } else {
+         buttonRow = new Rectangle(area.x, area.y + area.height - buttonHeight, area.width, buttonHeight);
+         int ringSize = Math.min(area.width, (area.height - buttonHeight - gap) * 7 / 10);
+         ring = new Rectangle(area.x + (area.width - ringSize) / 2, area.y, ringSize, ringSize);
+         list = new Rectangle(area.x, ring.y + ring.height + gap, area.width, buttonRow.y - gap - ring.y - ring.height - gap);
+      }
 
       paintRing(g, ring, watch, now);
 
