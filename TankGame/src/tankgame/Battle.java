@@ -63,6 +63,17 @@ public class Battle
     public static final int  REPLAY_FRAMES      = 90;
     public static final int  REPLAY_SLOW        = 30;
     public static final int  REPLAY_HOLD        = 30;
+    /**
+     * The barrage: 30 s into a round, shells start falling along the edges of the field and close in at BARRAGE_SPEED
+     * px a tick, from the sides and from the top and bottom alike, until BARRAGE_ROOM px round the middle are left (the
+     * square the tanks' centers can still use). A tank half in it is hit every BARRAGE_HIT_TICKS it stays, so a round
+     * cannot stall behind cover. BARRAGE_WARN ticks before, the field says it is coming.
+     */
+    public static final int  BARRAGE_TICKS      = 1800;
+    public static final int  BARRAGE_WARN       = 300;
+    public static final double BARRAGE_SPEED    = 0.3;
+    public static final int  BARRAGE_ROOM       = 110;
+    public static final int  BARRAGE_HIT_TICKS  = 60;
 
     /** One tick of a round as it looked: copies of both tanks and of the shells in the air. */
     public static final class Frame
@@ -141,6 +152,8 @@ public class Battle
     /** Where two shells last shot each other down this round (null for none), and ticks since, for its word. */
     private double[]         clash;
     private int              clashTicks;
+    /** Ticks red (0) and green (1) have stood in the barrage since its last hit on them. */
+    private final int[]      burning            = new int[2];
     /** The loser's pick: the two powers offered, which one is chosen, and the one taken, for the next round. */
     private final Supply.Power[] offer          = new Supply.Power[2];
     private int              choice;
@@ -186,6 +199,7 @@ public class Battle
         nextDrop = FIRST_DROP_TICKS;
         noticePower = null;
         clash = null;
+        burning[0] = burning[1] = 0;
         frames.clear();
         replay = null;
         fatal = null;
@@ -410,12 +424,14 @@ public class Battle
                         || strike(shell, green, width, height) || shootCrate(shell));
         clashes();
         supplies(width, height);
+        barrage(width, height);
         remember();
         if (red.isAlive() && green.isAlive()) return;
         explodeIfDead(red);
         explodeIfDead(green);
         winner = red.isAlive() ? red : green.isAlive() ? green : null;
-        replay = winner == null ? null : new ArrayList<>(frames);
+        // A round the barrage ended has no winning shot to replay.
+        replay = winner == null || fatal == null ? null : new ArrayList<>(frames);
         if (winner == red) redWins++;
         if (winner == green) greenWins++;
         enter(Phase.ROUND_OVER);
@@ -500,7 +516,7 @@ public class Battle
         {
             double x = margin + dropRandom.nextDouble() * Math.max(1, width - 2 * margin);
             double y = DROP_TOP + dropRandom.nextDouble() * Math.max(1, height - DROP_TOP - margin);
-            if (arena.blocks(x, y, Supply.HALF + 6)) continue;
+            if (arena.blocks(x, y, Supply.HALF + 6) || arena.inFire(x, y, Supply.HALF)) continue;
             if (Math.hypot(red.x() - x, red.y() - y) < Tank.SIZE + 60) continue;
             if (Math.hypot(green.x() - x, green.y() - y) < Tank.SIZE + 60) continue;
             return new Supply(power, x, y);
@@ -580,21 +596,67 @@ public class Battle
         if (!shell.hits(tank)) return false;
         boolean shielded = tank.shielded();
         boolean damaged = tank.hit(shell, width, height, arena);
-        boolean popped = shielded && !tank.shielded();
-        Spark.burst(sparks, shell.x(), shell.y(), popped ? 22 : 12, 4,
-                        damaged ? tank.color() : popped ? Supply.Power.SHIELD.color : CHIPS);
-        if (damaged) Spark.blast(sparks, shell.x(), shell.y(), 34);
         if (damaged && !tank.isAlive())
         {
             fatal = shell;
             fatalAt = new double[] { shell.x(), shell.y() };
         }
+        hurt(tank, shell.x(), shell.y(), damaged, shielded && !tank.shielded());
+        return true;
+    }
+
+    /** The sparks, sound and shake of a hit at (x, y): damage, a shield popping, or a glancing blow. */
+    private void hurt(Tank tank, double x, double y, boolean damaged, boolean popped)
+    {
+        Spark.burst(sparks, x, y, popped ? 22 : 12, 4, damaged ? tank.color() : popped ? Supply.Power.SHIELD.color : CHIPS);
+        if (damaged) Spark.blast(sparks, x, y, 34);
         // The last hit's sound is the destroyed tank's boom (explodeIfDead).
         if (damaged && tank.isAlive()) sounds.hit();
         else if (popped) sounds.shieldPop();
         else if (!damaged) sounds.ricochet();
         shake(damaged ? 7 : 3);
-        return true;
+    }
+
+    /**
+     * The barrage (see {@link #BARRAGE_TICKS}): closes in from the edges, throws up blasts where its shells land, and
+     * hits a tank that stands half in it once every BARRAGE_HIT_TICKS.
+     */
+    private void barrage(int width, int height)
+    {
+        double closed = (phaseTicks - BARRAGE_TICKS) * BARRAGE_SPEED;
+        if (closed <= 0) return;
+        double x = Math.max(0, Math.min(closed, width / 2.0 - Tank.SIZE / 2.0 - BARRAGE_ROOM));
+        double y = Math.max(0, Math.min(closed, height / 2.0 - Tank.SIZE / 2.0 - BARRAGE_ROOM));
+        arena.barrage(x, y, width - x, height - y);
+        if (phaseTicks % 5 == 0)
+        {
+            // A shell of the barrage lands somewhere in the band along one edge (only seen: it hits nothing).
+            boolean side = Math.random() < 0.5;
+            double depth = Math.random() * (side ? x : y);
+            double along = Math.random() * (side ? height : width);
+            boolean far = Math.random() < 0.5;
+            double bx = side ? (far ? width - depth : depth) : along;
+            double by = side ? along : (far ? height - depth : depth);
+            Spark.burst(sparks, bx, by, 6, 2.5, new Color(255, 150, 60));
+            Spark.blast(sparks, bx, by, 26);
+            scorches.add(new double[] { bx, by, 10 });
+            if (phaseTicks % 30 == 0) sounds.burst();
+        }
+        Tank[] tanks = { red, green };
+        for (int i = 0; i < 2; i++)
+        {
+            Tank tank = tanks[i];
+            if (!tank.isAlive() || !arena.inFire(tank.x(), tank.y(), Tank.SIZE / 2.0))
+            {
+                burning[i] = 0;
+                continue;
+            }
+            if (++burning[i] < BARRAGE_HIT_TICKS) continue;
+            burning[i] = 0;
+            boolean shielded = tank.shielded();
+            boolean damaged = tank.shelled();
+            hurt(tank, tank.x(), tank.y(), damaged, shielded && !damaged);
+        }
     }
 
     private void explodeIfDead(Tank tank)

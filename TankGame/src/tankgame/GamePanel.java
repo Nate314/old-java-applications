@@ -489,6 +489,7 @@ public class GamePanel extends JPanel
             {
                 notice(g);
                 clashWord(g);
+                barrageWord(g);
             }
         }
         // A pause card or countdown takes the round banner's place in the middle.
@@ -506,6 +507,7 @@ public class GamePanel extends JPanel
     private void live(Graphics2D g)
     {
         for (Spark kick : kicks) kick.paint(g);
+        barrageBand(g);
         // A landed crate lies under the tanks; a falling one is above everything on the ground.
         Supply supply = battle.supply();
         if (supply != null && supply.landed()) supply.paint(g, ticks);
@@ -521,6 +523,57 @@ public class GamePanel extends JPanel
         if (supply != null && !supply.landed()) supply.paint(g, ticks);
         for (Shell shell : battle.shells()) shell.paint(g);
         for (Spark spark : battle.sparks()) spark.paint(g);
+    }
+
+    /**
+     * The barrage along the edges: a smoky red band over the ground it has reached, and a flickering line of fire
+     * along its inner edge with hazard ticks pointing in, so the safe middle reads at a glance.
+     */
+    private void barrageBand(Graphics2D g)
+    {
+        double[] safe = battle.arena().safe();
+        Battle.Phase phase = battle.phase();
+        if (safe == null || phase != Battle.Phase.FIGHT && phase != Battle.Phase.ROUND_OVER) return;
+        int w = getWidth();
+        int h = getHeight();
+        int l = (int) safe[0];
+        int t = (int) safe[1];
+        int r = (int) Math.ceil(safe[2]);
+        int b = (int) Math.ceil(safe[3]);
+        g.setColor(new Color(110, 26, 8, 95));
+        g.fillRect(0, 0, w, t);
+        g.fillRect(0, b, w, h - b);
+        g.fillRect(0, t, l, b - t);
+        g.fillRect(r, t, w - r, b - t);
+        int flicker = 150 + (ticks * 37 % 7) * 15;
+        g.setStroke(new BasicStroke(3));
+        g.setColor(new Color(255, 120, 30, flicker));
+        g.drawRect(l, t, r - l, b - t);
+        g.setStroke(new BasicStroke(2));
+        g.setColor(new Color(255, 214, 90, flicker));
+        // Ticks every 24 px along the edge, sliding inward with time, like the barrage walking in.
+        int shift = ticks / 2 % 24;
+        for (int x = l + shift; x < r; x += 24)
+        {
+            if (t > 0) g.drawLine(x, t, x + 6, t + 6);
+            if (b < h) g.drawLine(x, b, x + 6, b - 6);
+        }
+        for (int y = t + shift; y < b; y += 24)
+        {
+            if (l > 0) g.drawLine(l, y, l + 6, y + 6);
+            if (r < w) g.drawLine(r, y, r - 6, y + 6);
+        }
+        g.setStroke(new BasicStroke(1));
+    }
+
+    /** The barrage's warning: a countdown for its last five seconds, then for two seconds, where to go. */
+    private void barrageWord(Graphics2D g)
+    {
+        if (battle.phase() != Battle.Phase.FIGHT) return;
+        int left = Battle.BARRAGE_TICKS - battle.phaseTicks();
+        if (left > Battle.BARRAGE_WARN || left < -120) return;
+        String text = left > 0 ? "BARRAGE IN " + (left + 59) / 60 : "BARRAGE! Keep to the middle";
+        outlined(g, text, MEDIUM, new Color(255, 160, 70), getWidth() / 2.0, upright() ? getHeight() / 2 - 40 : 92, 255);
     }
 
     /**
