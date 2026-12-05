@@ -233,7 +233,7 @@ public class WindowsKeyCheck {
             l.keyPressed(new KeyEvent(shelf, KeyEvent.KEY_PRESSED, 0, 0, KeyEvent.VK_UP, KeyEvent.CHAR_UNDEFINED));
             l.keyPressed(new KeyEvent(shelf, KeyEvent.KEY_PRESSED, 0, 0, KeyEvent.VK_UP, KeyEvent.CHAR_UNDEFINED));
          }
-         check(shelf.picked() == ShortcutShelf.PRACTICE_ROW, "Up from the first wraps round to the last, practice");
+         check(shelf.picked() == ShortcutShelf.SCAN_ROW, "Up from the first wraps round to the last, scan to press");
          log.clear();
          // Practice: the shelf asks for each shortcut by name and presses nothing while it does.
          java.awt.Rectangle practiceRow = shelf.rect(ShortcutShelf.PRACTICE_ROW);
@@ -274,6 +274,70 @@ public class WindowsKeyCheck {
          click(shelf, practiceRow.x + 5, practiceRow.y + 5, practiceRow.x + 5, practiceRow.y + 5);
          click(shelf, practiceRow.x + 5, practiceRow.y + 5, practiceRow.x + 5, practiceRow.y + 5);
          check(!shelf.practicing() && log.isEmpty(), "a second click on the row stops it");
+
+         // Scan to press: the key and each shortcut light in turn, and a click anywhere presses the one lit.
+         java.awt.Rectangle scanRow = shelf.rect(ShortcutShelf.SCAN_ROW);
+         check(scanRow.y > practiceRow.y && scanRow.y + scanRow.height <= ShortcutShelf.HEIGHT
+            && shelf.at(scanRow.x + 5, scanRow.y + 5) == ShortcutShelf.SCAN_ROW, "the scan row is below practice, inside the shelf");
+         WindowsKey scanKey = new WindowsKey(keys);
+         scanKey.setSize(Test.WIDTH, Test.HEIGHT - 24);
+         ShortcutShelf scanShelf = new ShortcutShelf(keys, () -> false, () -> { }, scanKey);
+         scanShelf.setSize(Test.WIDTH, ShortcutShelf.HEIGHT);
+         int[] kept = {0};
+         scanShelf.scanChanged = () -> kept[0]++;
+         check(scanShelf.scanned() == ShortcutShelf.SCAN_NONE, "scan to press starts off");
+         log.clear();
+         click(scanShelf, scanRow.x + 5, scanRow.y + 5, scanRow.x + 5, scanRow.y + 5);
+         check(scanShelf.scanning() && kept[0] == 1 && log.isEmpty() && scanShelf.scanned() == ShortcutShelf.SCAN_KEY,
+            "a click on its row turns it on, kept, pressing nothing, and the key is lit first");
+         paint(scanKey);
+         mouse(scanKey, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1);
+         check(log.isEmpty() && !scanKey.isDown(), "a press on the key is the switch, not the key going down");
+         mouse(scanKey, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1);
+         check(log.equals(List.of("+" + win, "-" + win)), "the switch with the key lit taps it, for Start: " + log);
+         log.clear();
+         for (int i = 0; i < ShortcutShelf.count(); i++) {
+            scanShelf.scanNext();
+            check(scanShelf.scanned() == i, "the scan lights shortcut " + i + " in turn: " + scanShelf.scanned());
+         }
+         scanShelf.scanNext();
+         check(scanShelf.scanned() == ShortcutShelf.SCAN_ROW, "then its own row");
+         scanShelf.scanNext();
+         check(scanShelf.scanned() == ShortcutShelf.SCAN_KEY, "then round again to the key");
+         scanShelf.scanNext();
+         scanShelf.scanNext();
+         scanShelf.scanNext();
+         check(scanShelf.scanned() == 2, "the third shortcut, R, is lit");
+         java.awt.Rectangle elsewhere = scanShelf.rect(6);
+         click(scanShelf, elsewhere.x + 3, elsewhere.y + 3, elsewhere.x + 3, elsewhere.y + 3);
+         check(log.equals(List.of("+" + win, "+" + KeyEvent.VK_R, "-" + KeyEvent.VK_R, "-" + win)) && scanShelf.scanned() == ShortcutShelf.SCAN_KEY,
+            "a click anywhere on the shelf presses the one lit, Win+R, and the turn starts again at the key: " + log);
+         if (System.getProperty("scanshot") != null) {
+            scanShelf.scanNext();
+            try {
+               BufferedImage image = new BufferedImage(Test.WIDTH, ShortcutShelf.HEIGHT, BufferedImage.TYPE_INT_ARGB);
+               scanShelf.paint(image.getGraphics());
+               javax.imageio.ImageIO.write(image, "png", new File(System.getProperty("scanshot")));
+            } catch (java.io.IOException ex) {
+               throw new RuntimeException(ex);
+            }
+         }
+         log.clear();
+         scanShelf.setVisible(false);
+         check(scanShelf.scanned() == ShortcutShelf.SCAN_NONE, "with the shelf folded away, nothing is lit");
+         mouse(scanKey, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1);
+         check(scanKey.isDown(), "and the key goes down as ever");
+         mouse(scanKey, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1);
+         scanShelf.setVisible(true);
+         log.clear();
+         click(scanShelf, scanRow.x + 5, scanRow.y + 5, scanRow.x + 5, scanRow.y + 5);
+         check(!scanShelf.scanning() && kept[0] == 2 && log.isEmpty(), "a click on its own row turns it off, whatever is lit: " + log);
+         scanShelf.setScanning(true);
+         for (int i = 0; i <= ShortcutShelf.count(); i++) {
+            scanShelf.scanNext();
+         }
+         scanShelf.scanPress();
+         check(!scanShelf.scanning() && kept[0] == 3 && log.isEmpty(), "the switch with its own row lit turns it off too");
 
          java.awt.Rectangle hoverRow = shelf.rect(ShortcutShelf.HOVER_ROW);
          check(hoverRow.y > shelf.rect(ShortcutShelf.count() - 1).y && hoverRow.y + hoverRow.height <= ShortcutShelf.HEIGHT
@@ -424,11 +488,12 @@ public class WindowsKeyCheck {
       left.shelf = true;
       left.hover = true;
       left.slid = true;
+      left.scan = true;
       left.save(file);
       Placement back = Placement.load(file);
-      check(back.x == 300 && back.bottom == 500 && back.size == 2 && back.shelf && back.hover && back.slid && back.scale() == 2, "a place comes back as it was saved");
+      check(back.x == 300 && back.bottom == 500 && back.size == 2 && back.shelf && back.hover && back.slid && back.scan && back.scale() == 2, "a place comes back as it was saved");
       check(!fresh.slid, "the slide lesson shows until the key has been slid");
-      check(!fresh.hover, "hover to press starts off");
+      check(!fresh.hover && !fresh.scan, "hover to press and scan to press start off");
       java.nio.file.Files.write(file.toPath(), "x=12\nbottom=oops\nsize=9\nshelf=on\njunk\n".getBytes("utf-8"));
       back = Placement.load(file);
       check(back.x == -1 && back.bottom == -1 && back.size == 0 && back.shelf, "damaged lines are skipped, half a place is none");

@@ -88,6 +88,12 @@ final class WindowsKey extends JButton {
    private boolean locked;
    private long lockUntil;
    private final Timer lockTick = new Timer(100, e -> this.lockFrame());
+   /** Scan to press (the shelf's): whether a click on the key presses what the scan has lit, whether that is the key, and the press. */
+   BooleanSupplier scanning = () -> false;
+   BooleanSupplier scanLit = () -> false;
+   Runnable scanPress = () -> { };
+   /** This press is the scan's switch, not the key going down. */
+   private boolean scanClick;
 
    WindowsKey(Keys keys) {
       this(keys, () -> false);
@@ -106,7 +112,9 @@ final class WindowsKey extends JButton {
       MouseAdapter mouse = new MouseAdapter() {
          @Override
          public void mousePressed(MouseEvent e) {
-            if (e.getButton() == MouseEvent.BUTTON1) {
+            if (e.getButton() == MouseEvent.BUTTON1 && WindowsKey.this.scanning.getAsBoolean()) {
+               WindowsKey.this.scanClick = true;
+            } else if (e.getButton() == MouseEvent.BUTTON1) {
                WindowsKey.this.pressX = e.getX();
                WindowsKey.this.pressY = e.getY();
                WindowsKey.this.slide = 0;
@@ -118,7 +126,10 @@ final class WindowsKey extends JButton {
 
          @Override
          public void mouseReleased(MouseEvent e) {
-            if (e.getButton() == MouseEvent.BUTTON1) {
+            if (e.getButton() == MouseEvent.BUTTON1 && WindowsKey.this.scanClick) {
+               WindowsKey.this.scanClick = false;
+               WindowsKey.this.scanPress.run();
+            } else if (e.getButton() == MouseEvent.BUTTON1) {
                WindowsKey.this.slideTo(e.getX(), e.getY());
                int arrow = WindowsKey.this.slide;
                if (arrow != 0 && WindowsKey.this.down) {
@@ -452,6 +463,12 @@ final class WindowsKey extends JButton {
          g.setColor(TEXT);
          g.setStroke(new BasicStroke(1f));
          g.drawRoundRect(6, sink + 6, w - 13, h - 19, 10, 10);
+      }
+      if (this.scanLit.getAsBoolean()) {
+         // Scan to press has lit the key: a click now taps it.
+         g.setColor(Color.WHITE);
+         g.setStroke(new BasicStroke(3f));
+         g.drawRoundRect(2, sink + 2, w - 5, h - 9, 14, 14);
       }
       int size = Math.min(w, h) / 3;
       int x = (w - size) / 2;

@@ -12,7 +12,7 @@ import java.io.Writer;
 /**
  * Where the user left the key, in ~/.windows-key.txt: its left edge and bottom edge on the screen ("x=1780",
  * "bottom=1016"; the bottom, since the shelf grows the window upward), its size ("size=2" for the biggest of
- * {@link #SCALES}), whether the shelf was open ("shelf=on"), whether hover to press was on ("hover=on"), whether the key has been slid to snap a window ("slid=on") and the edge it is tucked into, if any ("tuck=left" or "tuck=right"). A missing file or a damaged line leaves the defaults:
+ * {@link #SCALES}), whether the shelf was open ("shelf=on"), whether hover to press was on ("hover=on"), whether the key has been slid to snap a window ("slid=on"), whether scan to press was on ("scan=on") and the edge it is tucked into, if any ("tuck=left" or "tuck=right"). A missing file or a damaged line leaves the defaults:
  * the lower right of the screen, the smallest key, the shelf open.
  */
 final class Placement {
@@ -31,6 +31,8 @@ final class Placement {
    boolean slid;
    /** The edge of the screen the key is tucked into: -1 the left, 1 the right, 0 none. */
    int tuck;
+   /** Whether scan to press was on ("scan=on"). */
+   boolean scan;
 
    double scale() {
       return SCALES[this.size];
@@ -57,6 +59,8 @@ final class Placement {
                   p.shelf = value.equals("on");
                } else if (name.equals("hover")) {
                   p.hover = value.equals("on");
+               } else if (name.equals("scan")) {
+                  p.scan = value.equals("on");
                } else if (name.equals("slid")) {
                   p.slid = value.equals("on");
                } else if (name.equals("tuck")) {
@@ -84,7 +88,7 @@ final class Placement {
          }
          writer.write("size=" + this.size + "\nshelf=" + (this.shelf ? "on" : "off") + "\nhover="
             + (this.hover ? "on" : "off") + "\nslid=" + (this.slid ? "on" : "off")
-            + "\ntuck=" + (this.tuck < 0 ? "left" : this.tuck > 0 ? "right" : "off") + "\n");
+            + "\ntuck=" + (this.tuck < 0 ? "left" : this.tuck > 0 ? "right" : "off") + "\nscan=" + (this.scan ? "on" : "off") + "\n");
       } catch (IOException | RuntimeException exception) {
          System.err.println("Could not save " + file + ": " + exception);
       }
