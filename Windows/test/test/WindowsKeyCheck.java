@@ -78,6 +78,29 @@ public class WindowsKeyCheck {
          mouse(key, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1);
          check(log.equals(List.of("+" + win, "-" + win)), "sliding back onto the key before letting go is a plain click: " + log);
          log.clear();
+         // The corners: up-left E, up-right R, down-left D, down-right Tab; mostly one way is still that arrow.
+         int[][] corners = {{-40, -35, KeyEvent.VK_E}, {40, -30, KeyEvent.VK_R}, {-35, 40, KeyEvent.VK_D}, {40, 40, KeyEvent.VK_TAB},
+            {40, -19, right}, {-19, 40, KeyEvent.VK_DOWN}};
+         for (int[] c : corners) {
+            mouse(key, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1);
+            drag(key, 50 + c[0], 50 + c[1]);
+            check(key.slide() == c[2], "a slide by " + c[0] + "," + c[1] + " picks " + KeyEvent.getKeyText(c[2]) + ": " + key.slide());
+            paint(key);
+            if (c[2] == KeyEvent.VK_E && System.getProperty("cornershot") != null) {
+               try {
+                  BufferedImage held = new BufferedImage(key.getWidth(), key.getHeight(), BufferedImage.TYPE_INT_ARGB);
+                  key.paint(held.getGraphics());
+                  javax.imageio.ImageIO.write(held, "png", new File(System.getProperty("cornershot")));
+               } catch (java.io.IOException e) {
+                  throw new RuntimeException(e);
+               }
+            }
+            key.dispatchEvent(new MouseEvent(key, MouseEvent.MOUSE_RELEASED, 0, 0, 50 + c[0], 50 + c[1], 1, false, MouseEvent.BUTTON1));
+            check(log.equals(List.of("+" + win, "+" + c[2], "-" + c[2], "-" + win)), "letting go there makes Win+that key: " + log);
+            log.clear();
+         }
+         check(WindowsKey.slideName(KeyEvent.VK_TAB).equals("Task view") && WindowsKey.slideName(KeyEvent.VK_LEFT).equals("Snap left"),
+            "a slide names what it does");
          // The slide lesson: a fingertip drawn holding the key and sliding it right, then left; it presses nothing.
          int loop = WindowsKey.LESSON_LOOP;
          check(WindowsKey.lesson(-1) == null && WindowsKey.lesson(2L * loop) == null, "no lesson before it starts or after it ends");

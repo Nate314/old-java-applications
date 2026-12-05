@@ -92,7 +92,7 @@ public final class WindowsEWindow extends JFrame {
       this.keys = keys;
       this.copy = copy;
       this.page = page;
-      this.board = new ShortcutBoard(this::tap, this::pickAndPress, this::removeStep, this::setSteps, pocketPad, lap, this.countField);
+      this.board = new ShortcutBoard(this::tap, this::pickAndPress, this::removeStep, this::setSteps, this::moveStep, pocketPad, lap, this.countField);
       this.setTitle(TITLE);
       this.setDefaultCloseOperation(3);
       this.setResizable(false);
@@ -310,6 +310,23 @@ public final class WindowsEWindow extends JFrame {
       if (!this.board.focusStep(Math.min(index, fewer.size() - 1))) {
          this.countField.requestFocusInWindow();
       }
+   }
+
+   /** A frame dragged (or moved with Ctrl and an arrow) to another place: the list in that order, the keyboard on it. */
+   void moveStep(int from, int to) {
+      int n = this.steps.size();
+      if (this.presser != null || from < 0 || from >= n || to < 0 || to >= n) {
+         return;
+      }
+      this.setSteps(moved(this.steps, from, to));
+      this.board.focusStep(to);
+   }
+
+   /** The list with the item at from taken out and put back in at to. */
+   static <T> List<T> moved(List<T> list, int from, int to) {
+      List<T> order = new ArrayList<>(list);
+      order.add(to, order.remove(from));
+      return order;
    }
 
    private void setSteps(List<Step> steps) {

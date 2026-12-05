@@ -122,7 +122,9 @@ public class Main extends JFrame {
 
 	private boolean dispatch(KeyEvent event) {
 		Component tab = tpane.getSelectedComponent();
-		if (event.getID() == KeyEvent.KEY_RELEASED && tab == finder) {
+		if (event.getID() == KeyEvent.KEY_RELEASED && tab == trainer) {
+			trainer.keyReleased(event);
+		} else if (event.getID() == KeyEvent.KEY_RELEASED && tab == finder) {
 			finder.keyReleased(event);
 		} else if (event.getID() == KeyEvent.KEY_RELEASED && tab == songwriter) {
 			songwriter.keyReleased(event);

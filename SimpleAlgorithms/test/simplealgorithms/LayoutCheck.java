@@ -12,12 +12,13 @@ import java.lang.reflect.Method;
  * Self-check for the phone layout. Run with java -ea -Djava.awt.headless=true -Dsimplealgorithms.narrow=true: the
  * lab is 480 x 800, every tab can be picked by a click in its row, and on every page, in several states, nothing is
  * drawn outside the lab and the bar's buttons fit inside it without overlapping. Only the pages that take drags
- * (Hanoi, Square root, Pathfinding, Prints, Draw) listen for them, so on the others a swipe over an embedded lab scrolls the page around it.
+ * (Hanoi, Square root, Pathfinding, Prints, Draw) listen for them, and the Sorting race's Code view opens from its part
+ * of the switch and follows the sort whose row is pressed, so on the others a swipe over an embedded lab scrolls the page around it.
  */
 public class LayoutCheck {
 	private static final int SENTINEL = new Color(255, 0, 255).getRGB();
 	/** Keys each page takes, a few presses each, checked after every press. */
-	static final String[] KEYS = { "svsvbbbnoooodbbbbno dv", "s-------++++++++ssbr", "nnnnnsss", "c++++++cp", "mamaaaaxs", "csssssssssscnnnnn", "?   w++++    ", "h" };
+	static final String[] KEYS = { "svsvbbbnoooodbbbbno dvcssbbcvcdc", "s-------++++++++ssbr", "nnnnnsss", "c++++++cp", "mamaaaaxs", "csssssssssscnnnnn", "?   w++++    ", "h" };
 
 	public static void main(String[] args) throws Exception {
 		// The lab's timer keeps the JVM alive, so it exits either way.
@@ -87,6 +88,24 @@ public class LayoutCheck {
 		key(lab, ' ');
 		check(!sort.drags() && lab.getMouseMotionListeners().length == 1, "Sorting race: Race leaves Draw");
 		fits(lab, "Sorting race, racing drawn numbers");
+		// Sorting race, Code: a press on its part of the switch opens it without the drag listener, it fits while
+		// stepping, and each sort's row in its list is where a press follows that sort.
+		press.invoke(lab, 328, 72 + 27);
+		Field code = SortPage.class.getDeclaredField("code");
+		code.setAccessible(true);
+		check((boolean) code.get(sort) && !sort.drags() && lab.getMouseMotionListeners().length == 1, "Sorting race: a press on Code opens it");
+		for (char key : "sssss".toCharArray()) {
+			key(lab, key);
+			fits(lab, "Sorting race, Code after " + key);
+		}
+		Method laneAt = SortPage.class.getDeclaredMethod("laneAt", int.class, int.class);
+		laneAt.setAccessible(true);
+		Method chip = SortPage.class.getDeclaredMethod("chip", int.class, int.class);
+		chip.setAccessible(true);
+		for (int i = 0; i < Sorts.NAMES.length; i++) {
+			Rectangle row = (Rectangle) chip.invoke(null, i, LabPanel.PAGE_HEIGHT);
+			check((int) laneAt.invoke(sort, (int) row.getCenterX(), (int) row.getCenterY()) == i, "Sorting race, Code: the row of " + Sorts.NAMES[i]);
+		}
 		// Sine & cosine: a new term pulls the red curve over in a few ticks, fitting all the way, then the page rests.
 		show(lab, 3);
 		TaylorPage taylor = (TaylorPage) pages[3];

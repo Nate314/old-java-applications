@@ -79,6 +79,10 @@ final class Desk {
    final List<Portfolio.Trade> fills = new ArrayList<>();
    Market market;
    int speed = NORMAL;
+   /** Your net worth at the close of each earlier try of today (Try again), first try first. */
+   final List<Double> tries = new ArrayList<>();
+   /** Your last try of today as it closed (its holdings and trades): the ghost to beat on the chart and the Race tab, or null. */
+   Portfolio ghost;
 
    private Desk(File file, Map<String, Double> firstPrices) {
       this.file = file;
@@ -137,6 +141,17 @@ final class Desk {
                   case "order":
                      desk.orders.add(new Order(parts[0], parts[1].equals("buy"), parts[2].equals("above"), Double.parseDouble(parts[3])));
                      break;
+                  case "ocash": opening(desk.portfolio).cash = Double.parseDouble(value); break;
+                  case "ohold": opening(desk.portfolio).holdings.put(parts[0], holding(parts[1], parts[2])); break;
+                  case "rocash": opening(desk.rival(parts[0])).cash = Double.parseDouble(parts[1]); break;
+                  case "rohold": opening(desk.rival(parts[0])).holdings.put(parts[1], holding(parts[2], parts[3])); break;
+                  case "try": desk.tries.add(Double.parseDouble(value)); break;
+                  case "gcash": desk.ghost().cash = Double.parseDouble(value); break;
+                  case "ghold": desk.ghost().holdings.put(parts[0], holding(parts[1], parts[2])); break;
+                  case "gtrade":
+                     desk.ghost().trades.add(new Portfolio.Trade(Integer.parseInt(parts[0]), parts[1],
+                        Integer.parseInt(parts[2]), Double.parseDouble(parts[3])));
+                     break;
                   case "bar":
                      desk.days.computeIfAbsent(parts[0], k -> new ArrayList<>()).add(new double[] {Integer.parseInt(parts[1]),
                         Double.parseDouble(parts[2]), Double.parseDouble(parts[3]), Double.parseDouble(parts[4]), Double.parseDouble(parts[5])});
@@ -152,6 +167,12 @@ final class Desk {
          day = 1;
          minute = 0;
       }
+      // A desk saved before the open was kept knows it only while nothing has been traded today.
+      for (Portfolio portfolio : desk.portfolios()) {
+         if (portfolio.atOpen == null && portfolio.trades.isEmpty()) {
+            portfolio.markOpen();
+         }
+      }
       desk.watch = clean(watch);
       desk.market = new Market(day, desk.marketSymbols(), desk.bases, firstPrices);
       desk.market.minute = minute;
@@ -166,6 +187,37 @@ final class Desk {
          }
       }
       return new Portfolio();
+   }
+
+   private static Portfolio opening(Portfolio portfolio) {
+      if (portfolio.atOpen == null) {
+         portfolio.atOpen = new Portfolio();
+      }
+      return portfolio.atOpen;
+   }
+
+   private static Portfolio.Holding holding(String shares, String cost) {
+      Portfolio.Holding holding = new Portfolio.Holding();
+      holding.shares = Integer.parseInt(shares);
+      holding.cost = Double.parseDouble(cost);
+      return holding;
+   }
+
+   private Portfolio ghost() {
+      if (ghost == null) {
+         ghost = new Portfolio();
+      }
+      return ghost;
+   }
+
+   /** Yours, then the rivals'. */
+   private List<Portfolio> portfolios() {
+      List<Portfolio> all = new ArrayList<>();
+      all.add(portfolio);
+      for (Rival rival : rivals) {
+         all.add(rival.portfolio);
+      }
+      return all;
    }
 
    /** Upper case, no blanks or repeats, at most {@code MAX_SYMBOLS}. */
@@ -340,7 +392,34 @@ final class Desk {
          }
       }
       market = new Market(market.day + 1, marketSymbols(), bases, firstPrices);
+      tries.clear();
+      ghost = null;
       save();
+   }
+
+   /** Whether Try again can play today again: after the close, with everyone's open kept. */
+   boolean canTryAgain() {
+      return market.closed() && portfolios().stream().allMatch(p -> p.atOpen != null);
+   }
+
+   /**
+    * After the close: plays the same day again from 9:30, everyone back to what they held at the open (the market
+    * replays the same, and so do the rivals). This try's close is kept in {@link #tries} and the try itself as the
+    * {@link #ghost}.
+    */
+   boolean tryAgain() {
+      if (!canTryAgain()) {
+         return false;
+      }
+      tries.add(Math.round(portfolio.worth(market) * 100) / 100.0);
+      ghost = portfolio.copy();
+      for (Portfolio each : portfolios()) {
+         each.rewind();
+      }
+      orders.clear();
+      market = new Market(market.day, marketSymbols(), bases, firstPrices);
+      save();
+      return true;
    }
 
    /** Back to day 1 with the starting cash and nothing held. */
@@ -352,6 +431,8 @@ final class Desk {
       }
       bases.clear();
       days.clear();
+      tries.clear();
+      ghost = null;
       market = new Market(1, symbols(), bases, firstPrices);
       save();
    }
@@ -424,7 +505,14 @@ final class Desk {
       for (Map.Entry<String, Double> base : bases.entrySet()) {
          out.append("base=").append(base.getKey()).append(':').append(base.getValue()).append('\n');
       }
-      write(out, "", portfolio);
+      write(out, "", "", portfolio);
+      for (Double done : tries) {
+         out.append("try=").append(done).append('\n');
+      }
+      if (ghost != null) {
+         out.append("gcash=").append(ghost.cash).append('\n');
+         write(out, "g", "", ghost);
+      }
       for (Map.Entry<String, List<double[]>> bars : days.entrySet()) {
          for (double[] bar : bars.getValue()) {
             out.append("bar=").append(bars.getKey()).append(':').append((int) bar[0]).append(':').append(bar[1]).append(':')
@@ -437,7 +525,7 @@ final class Desk {
       }
       for (Rival rival : rivals) {
          out.append("rival=").append(rival.name).append(':').append(rival.portfolio.cash).append('\n');
-         write(out, rival.name, rival.portfolio);
+         write(out, "r", rival.name + ":", rival.portfolio);
       }
       try (Writer writer = new FileWriter(file)) {
          writer.write(out.toString());
@@ -446,13 +534,15 @@ final class Desk {
       }
    }
 
-   /** Holdings, today's trades and closes: yours as hold=, trade=, close=, a rival's as rhold=Name:..., and so on. */
-   private static void write(StringBuilder out, String name, Portfolio portfolio) {
-      String r = name.isEmpty() ? "" : "r";
-      String who = name.isEmpty() ? "" : name + ":";
-      for (Map.Entry<String, Portfolio.Holding> hold : portfolio.holdings.entrySet()) {
-         out.append(r).append("hold=").append(who).append(hold.getKey()).append(':').append(hold.getValue().shares)
-            .append(':').append(hold.getValue().cost).append('\n');
+   /**
+    * Holdings, today's trades, closes and the open: yours as hold=, trade=, close=, ocash=, ohold=; a rival's ({@code r}
+    * "r") as rhold=Name:..., and so on; the ghost's ("g") as ghold= and gtrade=.
+    */
+   private static void write(StringBuilder out, String r, String who, Portfolio portfolio) {
+      holds(out, r + "hold=", who, portfolio.holdings);
+      if (portfolio.atOpen != null) {
+         out.append(r).append("ocash=").append(who).append(portfolio.atOpen.cash).append('\n');
+         holds(out, r + "ohold=", who, portfolio.atOpen.holdings);
       }
       for (Portfolio.Trade trade : portfolio.trades) {
          out.append(r).append("trade=").append(who).append(trade.minute).append(':').append(trade.symbol).append(':')
@@ -460,6 +550,13 @@ final class Desk {
       }
       for (Double close : portfolio.closes) {
          out.append(r).append("close=").append(who).append(close).append('\n');
+      }
+   }
+
+   private static void holds(StringBuilder out, String key, String who, Map<String, Portfolio.Holding> holdings) {
+      for (Map.Entry<String, Portfolio.Holding> hold : holdings.entrySet()) {
+         out.append(key).append(who).append(hold.getKey()).append(':').append(hold.getValue().shares)
+            .append(':').append(hold.getValue().cost).append('\n');
       }
    }
 }

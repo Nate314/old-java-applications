@@ -19,7 +19,7 @@ import javax.swing.Timer;
  * A Windows key on the screen that works like the one on a keyboard: it goes down when the mouse button does and
  * comes up when it does, so a click opens Start and holding it while pressing a key on the keyboard (E, D, R, an
  * arrow) makes Win+that key. Sliding off it while held, left, right, up or down, makes Win+that arrow when it is let go, so a
- * window can be snapped with one finger and no keyboard. Space or Enter, when it has the keyboard focus, taps it.
+ * window can be snapped with one finger and no keyboard; a slide to a corner makes Win+E, R, D or Tab. Space or Enter, when it has the keyboard focus, taps it.
  */
 final class WindowsKey extends JButton {
    /** Where the presses go: java.awt.Robot in the app, a list in the self-check. */
@@ -43,6 +43,10 @@ final class WindowsKey extends JButton {
    static final int SLIDE = 28;
    /** What letting go after a slide left, up, right or down does, shown on the key while it is held there. */
    static final String[] SLIDE_NAMES = {"Snap left", "Fill screen", "Snap right", "Shrink"};
+   /** A slide up-left, up-right, down-left or down-right makes Win+E, R, D or Tab, so every shortcut is one slide away. */
+   static final int[] CORNER_KEYS = {KeyEvent.VK_E, KeyEvent.VK_R, KeyEvent.VK_D, KeyEvent.VK_TAB};
+   static final String[] CORNER_CAPS = {"E", "R", "D", "Tab"};
+   static final String[] CORNER_NAMES = {"File Explorer", "Run", "Desktop", "Task view"};
 
    private final Keys keys;
    /** Hover to press, when it is on: resting on the key taps it. */
@@ -89,8 +93,8 @@ final class WindowsKey extends JButton {
       this.setFocusPainted(false);
       this.setBorderPainted(false);
       this.setContentAreaFilled(false);
-      this.setToolTipText("Click for Start. Hold it and press a key for Win+that key, or slide off it for Win+that arrow.");
-      this.getAccessibleContext().setAccessibleName("Windows key: click for Start, or hold it and press a key for Win+that key, or slide off it for Win+that arrow");
+      this.setToolTipText("Click for Start. Hold it and press a key for Win+that key, or slide off it: an arrow's way to snap, a corner for E, R, D or Tab.");
+      this.getAccessibleContext().setAccessibleName("Windows key: click for Start, or hold it and press a key for Win+that key, or slide off it for Win+that arrow, or to a corner for Win+E, R, D or Tab");
       MouseAdapter mouse = new MouseAdapter() {
          @Override
          public void mousePressed(MouseEvent e) {
@@ -186,15 +190,21 @@ final class WindowsKey extends JButton {
       return this.echo;
    }
 
-   /** Which arrow a slide to (x, y) from the press makes: the longer way it went, once past SLIDE; back near the key, none. */
+   /**
+    * Which key a slide to (x, y) from the press makes, once past SLIDE: an arrow the way it went, or a corner's
+    * letter when it went about as far across as up or down (within 27 degrees of a diagonal); back near the key, none.
+    */
    void slideTo(int x, int y) {
       if (!this.down) {
          return;
       }
       int dx = x - this.pressX;
       int dy = y - this.pressY;
-      int arrow = Math.max(Math.abs(dx), Math.abs(dy)) < SLIDE ? 0
-         : Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? KeyEvent.VK_LEFT : KeyEvent.VK_RIGHT)
+      int ax = Math.abs(dx);
+      int ay = Math.abs(dy);
+      int arrow = Math.max(ax, ay) < SLIDE ? 0
+         : 2 * Math.min(ax, ay) >= Math.max(ax, ay) ? CORNER_KEYS[(dy > 0 ? 2 : 0) + (dx > 0 ? 1 : 0)]
+         : ax >= ay ? (dx < 0 ? KeyEvent.VK_LEFT : KeyEvent.VK_RIGHT)
          : (dy < 0 ? KeyEvent.VK_UP : KeyEvent.VK_DOWN);
       if (arrow != this.slide) {
          this.slide = arrow;
@@ -204,6 +214,22 @@ final class WindowsKey extends JButton {
 
    Dwell dwell() {
       return this.dwell;
+   }
+
+   /** Which of CORNER_KEYS that key is, or -1 for an arrow. */
+   static int corner(int code) {
+      for (int i = 0; i < CORNER_KEYS.length; i++) {
+         if (CORNER_KEYS[i] == code) {
+            return i;
+         }
+      }
+      return -1;
+   }
+
+   /** What letting go after a slide that picked that key does: "Snap left", "File Explorer" and so on. */
+   static String slideName(int code) {
+      int c = corner(code);
+      return c >= 0 ? CORNER_NAMES[c] : SLIDE_NAMES[code - KeyEvent.VK_LEFT];
    }
 
    /**
@@ -392,7 +418,15 @@ final class WindowsKey extends JButton {
             g.drawArc(rx, ry, ring, ring, 90, -sweep);
          }
       }
-      if (snap != 0) {
+      int corner = snap == 0 ? -1 : corner(snap);
+      if (corner >= 0) {
+         // Slid to a corner, the logo gives way to that corner's letter, as big as the logo.
+         g.setColor(Color.WHITE);
+         g.setFont(new Font("SansSerif", Font.BOLD, corner == 3 ? size * 2 / 3 : size));
+         java.awt.FontMetrics m = g.getFontMetrics();
+         String cap = CORNER_CAPS[corner];
+         g.drawString(cap, x + (size - m.stringWidth(cap)) / 2, y + size / 2 + m.getAscent() * 2 / 5);
+      } else if (snap != 0) {
          int sw = size + 12;
          drawSnap(g, snap, x + size / 2 - sw / 2, y + 2, sw, size - 4, Color.WHITE, Color.WHITE);
       } else {
@@ -420,9 +454,18 @@ final class WindowsKey extends JButton {
             g.fillPolygon(new int[] {tx + 5 * dx, tx - 3 * dx + 4 * dy, tx - 3 * dx - 4 * dy},
                new int[] {ty + 5 * dy, ty - 3 * dy + 4 * dx, ty - 3 * dy - 4 * dx}, 3);
          }
+         // And the four corners' keys between them, a slide that way making Win+that key.
+         g.setFont(new Font("SansSerif", Font.BOLD, 10));
+         java.awt.FontMetrics m = g.getFontMetrics();
+         for (int c = 0; c < 4; c++) {
+            String cap = CORNER_CAPS[c];
+            g.setColor(slide == CORNER_KEYS[c] ? Color.WHITE : ACCENT_SIDE);
+            g.drawString(cap, cx + (c % 2 == 0 ? -reach - 2 : reach + 2) - m.stringWidth(cap) / 2, cy + (c < 2 ? -reach + 8 : reach - 2));
+         }
       }
+      // The lesson's fingertip holding the key, not yet slid, keeps its caption: it is not waiting for a key.
       String caption = !held ? (this.echo != null ? this.echo : ghost != null ? LESSON_CAPTION : "Start")
-         : slide == 0 ? "+ a key" : SLIDE_NAMES[slide - KeyEvent.VK_LEFT];
+         : slide != 0 ? slideName(slide) : ghost != null ? LESSON_CAPTION : "+ a key";
       g.setColor(lit ? Color.WHITE : TEXT);
       g.setFont(new Font("SansSerif", Font.BOLD, 12));
       g.drawString(caption, (w - g.getFontMetrics().stringWidth(caption)) / 2, y + size + 22);

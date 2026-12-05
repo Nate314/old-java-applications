@@ -55,6 +55,18 @@ public enum Drill {
 			return new Question(answer, root, new int[][] { Notes.getTriadByRomanNumeral(scale, 1),
 					Notes.getTriadByRomanNumeral(scale, DEGREES[answer]) });
 		}
+	},
+	/** No answers to pick: the tune is played back on the keyboard, note for note. */
+	ECHO("Play it back", "Play the tune back on the keys.", 600) {
+		@Override
+		Question ask(Random random) {
+			return tune(random, randomRoot(random));
+		}
+
+		@Override
+		Question build(int answer, int root) {
+			return tune(new Random(root), root);
+		}
 	};
 
 	/** Third and fifth above the root of a major, minor, diminished and augmented triad, in half steps. */
@@ -133,6 +145,29 @@ public enum Drill {
 	static Question interval(int answer, int low, int halfSteps) {
 		int high = low + halfSteps;
 		return new Question(answer, low, new int[][] { { low }, { high }, { low, high } });
+	}
+
+	/** Notes in a tune of the Play it back drill. */
+	static final int TUNE_NOTES = 4;
+	private static final int[] MAJOR = { 0, 2, 4, 5, 7, 9, 11 };
+
+	/**
+	 * The key's home chord, then a tune of {@link #TUNE_NOTES} notes of its major scale that starts on the home note
+	 * and moves a step or two at a time (mostly one), between the fifth below and the octave above. Answer 0 is right.
+	 */
+	static Question tune(Random random, int root) {
+		int[][] steps = new int[TUNE_NOTES + 1][];
+		steps[0] = new int[] { root, root + 4, root + 7 };
+		int degree = 0;
+		for (int i = 1; i <= TUNE_NOTES; i++) {
+			steps[i] = new int[] { root + 12 * Math.floorDiv(degree, 7) + MAJOR[Math.floorMod(degree, 7)] };
+			int move;
+			do {
+				move = (random.nextInt(3) == 0 ? 2 : 1) * (random.nextBoolean() ? 1 : -1);
+			} while (degree + move < -3 || degree + move > 7);
+			degree += move;
+		}
+		return new Question(0, root, steps);
 	}
 
 	/** What a question plays (steps of notes sounding together) and the index of the right choice. */

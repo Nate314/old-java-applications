@@ -40,8 +40,6 @@ import synthesizer.MySynthesizer;
 @SuppressWarnings("serial")
 public final class Songwriter extends JPanel {
 	private static final String CHORD_KEYS = "1234567";
-	/** Typed melody keys, as on a piano and as in the Chord finder: A is C, W is C#, S is D, up to ; (E an octave up). */
-	private static final String PIANO_KEYS = "awsedftgyhujkolp;";
 	private static final Color OUT_OF_KEY = new Color(150, 153, 162);
 	private static final Color IN_KEY_BLACK = new Color(78, 84, 108);
 	private static final Color MELODY_BLACK = new Color(40, 140, 76);

@@ -12,8 +12,10 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 
 import javax.swing.JPanel;
 import javax.swing.Timer;
@@ -61,6 +63,14 @@ public final class EarTrainer extends JPanel {
 	private Rectangle nextButton = new Rectangle();
 	private Object hover;
 
+	// Play it back: the tune's notes played right so far, the wrong one that ended it (or -1), and the typed keys.
+	private final List<Integer> played = new ArrayList<>();
+	private int missed = -1;
+	private int typedBase = 60;
+	private final Set<Integer> keysDown = new HashSet<>();
+	private Rectangle keyboard = new Rectangle();
+	private Rectangle tuneRow = new Rectangle();
+
 	public EarTrainer(MySynthesizer synth, DrillRecords records) {
 		this.records = records;
 		this.player = new StepPlayer(synth, notes -> {
@@ -74,7 +84,13 @@ public final class EarTrainer extends JPanel {
 			@Override
 			public void mousePressed(MouseEvent event) {
 				requestFocusInWindow();
-				click(targetAt(event.getX(), event.getY()));
+				int note = echo() && keyboard.contains(event.getPoint()) ? Look.keyAt(keyboard.x, keyboard.y,
+						keyboard.width, keyboard.height, narrow(), event.getX(), event.getY()) : -1;
+				if (note >= 0) {
+					playKey(note);
+				} else {
+					click(targetAt(event.getX(), event.getY()));
+				}
 			}
 
 			@Override
@@ -108,6 +124,8 @@ public final class EarTrainer extends JPanel {
 		started = false;
 		chosen = -1;
 		hearing = -1;
+		played.clear();
+		missed = -1;
 		newBest = false;
 		opened = null;
 		notice = "";
@@ -134,7 +152,8 @@ public final class EarTrainer extends JPanel {
 			hear(choice);
 			return;
 		}
-		if (!started || round.answered() || choice < 0 || choice >= round.drill().choiceCount()) {
+		// Play it back has no answer buttons: playKey answers it with 0 (right) or 1 (wrong).
+		if (!started || round.answered() || choice < 0 || choice >= (echo() ? 2 : round.drill().choiceCount())) {
 			return;
 		}
 		chosen = choice;
@@ -143,8 +162,21 @@ public final class EarTrainer extends JPanel {
 		if (round.isOver()) {
 			finish();
 		} else if (right) {
-			player.stop();
+			if (!echo()) {
+				player.stop();
+			}
 			pause = new Timer(RIGHT_PAUSE_MILLIS, event -> nextQuestion());
+			pause.setRepeats(false);
+			pause.start();
+		} else if (echo()) {
+			// The wrong note rings a moment, then the tune plays again with its notes lit.
+			pause = new Timer(COMPARE_GAP_MILLIS + 250, event -> {
+				hearing = 0;
+				player.play(round.question().steps(), round.drill().stepMillis(), () -> {
+					hearing = -1;
+					repaint();
+				});
+			});
 			pause.setRepeats(false);
 			pause.start();
 		} else {
@@ -158,6 +190,32 @@ public final class EarTrainer extends JPanel {
 				pause.start();
 				repaint();
 			});
+		}
+		repaint();
+	}
+
+	/** True on the Play it back drill, where the keyboard answers. */
+	private boolean echo() {
+		return round.drill() == Drill.ECHO;
+	}
+
+	/**
+	 * Play it back: a key sounds, and while a tune waits for its answer it must be the tune's next note. A wrong
+	 * note answers the question wrong; the last right one answers it right. Before and after, the keys just play.
+	 */
+	private void playKey(int note) {
+		notice = "";
+		player.play(new int[][] { { note } }, 0);
+		if (started && !round.answered()) {
+			if (note != round.question().steps()[played.size() + 1][0]) {
+				missed = note;
+				answer(1);
+			} else {
+				played.add(note);
+				if (played.size() == Drill.TUNE_NOTES) {
+					answer(0);
+				}
+			}
 		}
 		repaint();
 	}
@@ -183,9 +241,21 @@ public final class EarTrainer extends JPanel {
 		int code = event.getKeyCode();
 		char key = Character.toLowerCase(event.getKeyChar());
 		int choice = CHOICE_KEYS.indexOf(key);
-		if (code == KeyEvent.VK_SPACE || code == KeyEvent.VK_ENTER) {
+		int piano = PIANO_KEYS.indexOf(key);
+		if (echo() && piano >= 0 && key != KeyEvent.CHAR_UNDEFINED) {
+			if (event.isControlDown() || event.isAltDown() || event.isMetaDown()) {
+				return false;
+			}
+			// A held key repeats; only its first press counts.
+			if (keysDown.add(code)) {
+				playKey(typedBase + piano);
+			}
+		} else if (echo() && (code == KeyEvent.VK_Z || code == KeyEvent.VK_X)) {
+			typedBase = Math.max(LOW_NOTE, Math.min(HIGH_NOTE - 16, typedBase + (code == KeyEvent.VK_Z ? -12 : 12)));
+			repaint();
+		} else if (code == KeyEvent.VK_SPACE || code == KeyEvent.VK_ENTER) {
 			primary();
-		} else if (choice >= 0 && key != KeyEvent.CHAR_UNDEFINED) {
+		} else if (choice >= 0 && key != KeyEvent.CHAR_UNDEFINED && !echo()) {
 			answer(choice);
 		} else if (code == KeyEvent.VK_UP || code == KeyEvent.VK_DOWN) {
 			Drill[] drills = Drill.values();
@@ -204,6 +274,10 @@ public final class EarTrainer extends JPanel {
 			return false;
 		}
 		return true;
+	}
+
+	public void keyReleased(KeyEvent event) {
+		keysDown.remove(event.getKeyCode());
 	}
 
 	/** The drill after this one, or null at the end. */
@@ -243,6 +317,8 @@ public final class EarTrainer extends JPanel {
 		round.next();
 		chosen = -1;
 		hearing = -1;
+		played.clear();
+		missed = -1;
 		playQuestion();
 		repaint();
 	}
@@ -325,6 +401,7 @@ public final class EarTrainer extends JPanel {
 		for (int i = 0; i < count; i++) {
 			choiceBoxes.add(new Rectangle(x + (i % columns) * (boxWidth + gap), (low ? 118 : 200 + dy) + (i / columns) * (low ? 50 : 54), boxWidth, 44));
 		}
+		tuneRow = new Rectangle(x, low ? 118 : 200 + dy, Math.min(mainWidth, Drill.TUNE_NOTES * 90), 44);
 		int buttonWidth = Math.min(180, (mainWidth - gap) / 2);
 		againButton = new Rectangle(x, 284 + resultDy(), buttonWidth, 46);
 		nextButton = new Rectangle(x + buttonWidth + gap, 284 + resultDy(), buttonWidth, 46);
@@ -394,8 +471,14 @@ public final class EarTrainer extends JPanel {
 			used = low ? 284 : 380 + dy;
 		} else {
 			paintPlayButton(g);
-			paintChoices(g);
-			Rectangle last = choiceBoxes.get(choiceBoxes.size() - 1);
+			Rectangle last;
+			if (echo()) {
+				paintTune(g);
+				last = tuneRow;
+			} else {
+				paintChoices(g);
+				last = choiceBoxes.get(choiceBoxes.size() - 1);
+			}
 			// Low, the lines sit closer, so two rows of answers leave the keyboard its height.
 			int line = low ? 20 : 22;
 			paintFeedback(g, x, last.y + last.height + line + 4, line);
@@ -403,7 +486,27 @@ public final class EarTrainer extends JPanel {
 		}
 		// The keyboard fills the bottom: up to 116 px tall (176 px for a narrow tab's two rows), never over the feedback.
 		int top = Math.max(used, getHeight() - (narrow() ? 190 : 130));
-		paintPiano(g, x, top, Math.max(200, getWidth() - x - 18), Math.max(40, getHeight() - 14 - top));
+		keyboard = new Rectangle(x, top, Math.max(200, getWidth() - x - 18), Math.max(40, getHeight() - 14 - top));
+		paintPiano(g, keyboard.x, keyboard.y, keyboard.width, keyboard.height);
+	}
+
+	/** Play it back: a box per note of the tune, filled in as it is played, the wrong note red. */
+	private void paintTune(Graphics2D g) {
+		Rectangle row = tuneRow;
+		int gap = 10, width = (row.width - gap * (Drill.TUNE_NOTES - 1)) / Drill.TUNE_NOTES;
+		int[][] steps = round.question().steps();
+		for (int i = 0; i < Drill.TUNE_NOTES; i++) {
+			int bx = row.x + i * (width + gap);
+			boolean wrong = i == played.size() && missed >= 0;
+			g.setColor(i < played.size() ? RIGHT : wrong ? WRONG : CARD);
+			g.fillRoundRect(bx, row.y, width, row.height, 12, 12);
+			// Once answered, the notes not reached show what they were.
+			String label = i < played.size() ? noteName(played.get(i)) : wrong ? noteName(missed)
+					: round.answered() ? noteName(steps[i + 1][0]) : String.valueOf(i + 1);
+			g.setColor(i < played.size() || wrong ? TEXT : round.answered() ? SOFT : DIM);
+			g.setFont(Look.fitFont(g, label, Font.BOLD, 17, width - 12));
+			g.drawString(label, bx + (width - g.getFontMetrics().stringWidth(label)) / 2, row.y + 29);
+		}
 	}
 
 	private void paintHeader(Graphics2D g) {
@@ -579,6 +682,11 @@ public final class EarTrainer extends JPanel {
 		Color color = SOFT;
 		if (!notice.isEmpty()) {
 			line = notice;
+		} else if (echo()) {
+			String[] lines = echoFeedback(question);
+			line = lines[0];
+			detail = lines[1];
+			color = !round.answered() ? SOFT : missed < 0 ? RIGHT : WRONG;
 		} else if (!started) {
 			line = "Listen, then pick the answer. Ten questions: 6 right wins a star.";
 		} else if (!round.answered()) {
@@ -592,7 +700,9 @@ public final class EarTrainer extends JPanel {
 		}
 		String compare = "";
 		Color compareColor = SOFT;
-		if (comparing() && notice.isEmpty()) {
+		if (comparing() && notice.isEmpty() && echo()) {
+			compare = "Try it on the keys, then Space: next question.";
+		} else if (comparing() && notice.isEmpty()) {
 			Drill drill = round.drill();
 			if (hearing < 0) {
 				compare = "Pick any answer to hear it from the same note.";
@@ -620,6 +730,28 @@ public final class EarTrainer extends JPanel {
 			g.setFont(Look.fitFont(g, compare, Font.BOLD, 14, getWidth() - x - 18));
 			g.drawString(compare, x, y + 2 * lineHeight);
 		}
+	}
+
+	/** Play it back's two lines under the tune: what to do, or how it went and the tune's notes. */
+	private String[] echoFeedback(Drill.Question question) {
+		int[][] steps = question.steps();
+		StringBuilder tune = new StringBuilder();
+		for (int i = 1; i < steps.length; i++) {
+			tune.append(i == 1 ? "" : " ").append(noteName(steps[i][0]));
+		}
+		// A phone has no letter keys to type, so a narrow tab only says where to tap.
+		String typing = narrow() ? "Tap the keys of the keyboard below." : "Click the keys, or type A W S E D F T G Y H U J K (C" + (typedBase / 12 - 1) + " up), Z / X: octave";
+		if (!started) {
+			return new String[] { "Listen, then play the tune back on the keys. Ten tunes: 6 right wins a star.", typing };
+		}
+		if (!round.answered()) {
+			return new String[] { "It starts on " + noteName(steps[1][0]) + ", lit blue. Play it note for note.", typing };
+		}
+		if (missed < 0) {
+			return new String[] { "Right: note for note.", "The tune: " + tune };
+		}
+		return new String[] { "Note " + (played.size() + 1) + " was " + noteName(steps[played.size() + 1][0]) + ", not "
+				+ noteName(missed) + ".", "The tune: " + tune };
 	}
 
 	private void paintResult(Graphics2D g, int x) {
@@ -672,16 +804,34 @@ public final class EarTrainer extends JPanel {
 		boolean reveal = started && round.answered() && !round.isOver() || round.isOver() && sounding != null;
 		Color[] colors = new Color[Look.HIGH_NOTE + 1];
 		String[] names = new String[Look.HIGH_NOTE + 1];
+		int[][] steps = round.question().steps();
 		if (reveal && !round.isOver()) {
-			for (int[] step : round.question().steps()) {
-				for (int note : step) {
+			// Play it back lights only the tune, not the home chord before it.
+			for (int s = echo() ? 1 : 0; s < steps.length; s++) {
+				for (int note : steps[s]) {
 					int key = clamp(note);
 					colors[key] = Look.isBlack(key) ? new Color(214, 160, 40) : new Color(255, 226, 150);
 					names[key] = sharpName(key);
 				}
 			}
 		}
-		if (reveal && sounding != null) {
+		if (echo() && !round.isOver()) {
+			// The tune's first note is given; the notes played back show green, a wrong one red.
+			if (!round.answered()) {
+				colors[steps[1][0]] = BLUE;
+				names[steps[1][0]] = sharpName(steps[1][0]);
+			}
+			for (int note : played) {
+				colors[note] = RIGHT;
+				names[note] = sharpName(note);
+			}
+			if (missed >= 0) {
+				colors[missed] = WRONG;
+				names[missed] = sharpName(missed);
+			}
+		}
+		// Keys played before the round starts light up as they sound; once it has, only an answered tune's do.
+		if ((reveal || echo() && !started) && sounding != null) {
 			// Yours sounds red and any other answer blue, over the right answer's notes, so the difference shows.
 			Color lit = hearing < 0 || hearing == round.question().answer() ? GOLD : hearing == chosen ? WRONG : BLUE;
 			for (int note : sounding) {
@@ -701,6 +851,11 @@ public final class EarTrainer extends JPanel {
 		return Notes.getNoteName(note, MusicalTerms.SHARP).replace('s', '#');
 	}
 
+	/** A note's name with its octave, such as "F#4". */
+	static String noteName(int note) {
+		return sharpName(note) + (note / 12 - 1);
+	}
+
 	/** The distinct notes of a question in the order they first sound, as names such as "F#4". */
 	static String noteNames(int[][] steps) {
 		StringBuilder names = new StringBuilder();
@@ -709,8 +864,7 @@ public final class EarTrainer extends JPanel {
 			for (int note : step) {
 				if (!seen.contains(note)) {
 					seen.add(note);
-					names.append(names.length() == 0 ? "" : " ")
-							.append(sharpName(note)).append(note / 12 - 1);
+					names.append(names.length() == 0 ? "" : " ").append(noteName(note));
 				}
 			}
 		}

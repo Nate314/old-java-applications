@@ -61,6 +61,7 @@ public class WindowsECheck {
       recordChecks();
       readyChecks();
       pillChecks();
+      moveChecks();
       System.out.println("WindowsECheck: all checks passed");
       System.exit(0);
    }
@@ -88,7 +89,7 @@ public class WindowsECheck {
    static void boardChecks() {
       for (boolean pocket : new boolean[] {false, true}) {
          javax.swing.JTextField field = new javax.swing.JTextField();
-         ShortcutBoard board = new ShortcutBoard(s -> { }, s -> { }, i -> { }, l -> { }, pocket, field);
+         ShortcutBoard board = new ShortcutBoard(s -> { }, s -> { }, i -> { }, l -> { }, (a, b) -> { }, pocket, field);
          java.awt.Dimension size = board.getPreferredSize();
          java.util.Set<Shortcut> seen = java.util.EnumSet.noneOf(Shortcut.class);
          List<java.awt.Rectangle> placed = new ArrayList<>();
@@ -122,7 +123,7 @@ public class WindowsECheck {
       check(!WindowsEWindow.lap(390, 800) && !WindowsEWindow.lap(900, 600) && !WindowsEWindow.lap(1920, 1080) && !WindowsEWindow.lap(560, 300),
          "an upright phone, a desktop and a small frame do not");
       javax.swing.JTextField field = new javax.swing.JTextField();
-      ShortcutBoard board = new ShortcutBoard(s -> { }, s -> { }, i -> { }, l -> { }, false, true, field);
+      ShortcutBoard board = new ShortcutBoard(s -> { }, s -> { }, i -> { }, l -> { }, (a, b) -> { }, false, true, field);
       java.awt.Dimension size = board.getPreferredSize();
       check(size.width <= 790 && size.height <= 270, "the lap board is " + size.width + " x " + size.height);
       java.awt.Rectangle keys = null;
@@ -287,6 +288,84 @@ public class WindowsECheck {
          check("2".equals(got[1]), "two pills left" + where + ": " + got[1]);
          check("8 apart".equals(got[3]), "eight steps, eight frames on the board" + where + ": " + got[3]);
          check(keys.log.isEmpty(), "editing the list presses nothing" + where);
+      }
+   }
+
+   /**
+    * Moving a step: the list in its new order; with a display, on both keyboards, a frame dragged onto another place
+    * lands there (the frames making room as it goes), a short wiggle is still a click, and Ctrl+Left moves a frame one
+    * place back. None of it presses a key.
+    */
+   static void moveChecks() throws Exception {
+      List<Step> list = Step.parse("Ex3-Left-E-Right");
+      check(Step.code(WindowsEWindow.moved(list, 0, 2)).equals("Left-E-Ex3-Right"), "the first step moved to third");
+      check(Step.code(WindowsEWindow.moved(list, 3, 0)).equals("Right-Ex3-Left-E"), "the last step moved to first");
+      check(Step.code(list).equals("Ex3-Left-E-Right"), "moving makes a new list");
+      if (java.awt.GraphicsEnvironment.isHeadless()) {
+         System.out.println("WindowsECheck: headless, the drag checks skipped");
+         return;
+      }
+      for (boolean pocket : new boolean[] {false, true}) {
+         Recorder keys = new Recorder();
+         List<String> copied = new ArrayList<>();
+         String[] got = new String[2];
+         SwingUtilities.invokeAndWait(() -> {
+            WindowsEWindow w = new WindowsEWindow(keys, copied::add, null, Step.parse("Ex3-Left-E-Right"), pocket);
+            List<StepPill> pills = pills(w);
+            StepPill first = pills.get(0);
+            java.awt.Point start = first.getLocation();
+            java.awt.Rectangle third = pills.get(2).getBounds();
+            mouse(first, java.awt.event.MouseEvent.MOUSE_PRESSED, 10, 10);
+            mouse(first, java.awt.event.MouseEvent.MOUSE_DRAGGED, 13, 12);   // under the slop: not a drag yet
+            got[0] = first.getLocation().equals(start) ? "still" : "moved";
+            for (int step = 1; step <= 4; step++) {   // across to the third frame, as the pointer goes (on the board)
+               int x = start.x + 10 + (third.x - start.x) * step / 4;
+               int y = start.y + 10 + (third.y - start.y) * step / 4;
+               mouse(first, java.awt.event.MouseEvent.MOUSE_DRAGGED, x - first.getX(), y - first.getY());
+            }
+            boolean madeRoom = first.getLocation().equals(third.getLocation()) && !pills.get(2).getLocation().equals(third.getLocation());
+            mouse(first, java.awt.event.MouseEvent.MOUSE_RELEASED, 10, 10);
+            first.doClick();   // the click a drag ends with: neither shown nor taken off
+            button(w, "Send").doClick();
+            StepPill moved = pills(w).get(2);
+            for (java.awt.event.KeyListener l : moved.getKeyListeners()) {
+               l.keyPressed(new KeyEvent(moved, KeyEvent.KEY_PRESSED, 0, java.awt.event.InputEvent.CTRL_DOWN_MASK, KeyEvent.VK_LEFT, KeyEvent.CHAR_UNDEFINED));
+            }
+            button(w, "Send").doClick();
+            StepPill short1 = pills(w).get(0);   // a wiggle under the slop is a click on its label
+            mouse(short1, java.awt.event.MouseEvent.MOUSE_PRESSED, 10, 30);
+            mouse(short1, java.awt.event.MouseEvent.MOUSE_DRAGGED, 12, 31);
+            mouse(short1, java.awt.event.MouseEvent.MOUSE_RELEASED, 12, 31);
+            short1.doClick();
+            button(w, "Send").doClick();
+            got[1] = madeRoom ? "made room" : "did not make room";
+            w.dispose();
+         });
+         String where = " (pocket " + pocket + ")";
+         check("still".equals(got[0]), "a move under the slop leaves the frame in place" + where);
+         check("made room".equals(got[1]), "the dragged frame follows the pointer and the third makes room" + where);
+         check(copied.equals(Arrays.asList("Left-E-Ex3-Right", "Left-Ex3-E-Right", "Left-Ex3-E-Right")),
+            "dragged to third, Ctrl+Left back one, a wiggle keeps the list" + where + ": " + copied);
+         check(keys.log.isEmpty(), "moving steps presses nothing" + where);
+      }
+   }
+
+   /** A mouse event at x, y on the pill, straight to its listeners (the window is not shown). */
+   private static void mouse(StepPill pill, int id, int x, int y) {
+      java.awt.event.MouseEvent e = new java.awt.event.MouseEvent(pill, id, 0, id == java.awt.event.MouseEvent.MOUSE_DRAGGED
+         ? java.awt.event.InputEvent.BUTTON1_DOWN_MASK : 0, x, y, 1, false, java.awt.event.MouseEvent.BUTTON1);
+      if (id == java.awt.event.MouseEvent.MOUSE_DRAGGED) {
+         for (java.awt.event.MouseMotionListener l : pill.getMouseMotionListeners()) {
+            l.mouseDragged(e);
+         }
+      } else {
+         for (java.awt.event.MouseListener l : pill.getMouseListeners()) {
+            if (id == java.awt.event.MouseEvent.MOUSE_PRESSED) {
+               l.mousePressed(e);
+            } else {
+               l.mouseReleased(e);
+            }
+         }
       }
    }
 

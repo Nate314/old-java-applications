@@ -12,6 +12,10 @@ public class DrillCheck {
 	public static void main(String[] args) throws IOException {
 		Random random = new Random(7);
 		for (Drill drill : Drill.values()) {
+			if (drill == Drill.ECHO) {
+				checkTunes(random);
+				continue;
+			}
 			boolean[] asked = new boolean[drill.choiceCount()];
 			for (int i = 0; i < 500; i++) {
 				Drill.Question question = drill.ask(random);
@@ -77,6 +81,34 @@ public class DrillCheck {
 		check(records.score(Drill.MAJOR_MINOR) == 7 && records.stars(Drill.MAJOR_MINOR) == 1, "saved and read back");
 		check(records.suggested() == Drill.MAJOR_MINOR, "suggests the drill without three stars");
 		System.out.println("DrillCheck passed");
+	}
+
+	/**
+	 * Play it back: the home chord, then a tune that starts on the home note, keeps to the major scale between the
+	 * fifth below and the octave above, moves a step or two of the scale at a time, and over many tunes varies.
+	 */
+	private static void checkTunes(Random random) {
+		int[] major = { 0, 2, 4, 5, 7, 9, 11 };
+		java.util.Set<String> seen = new java.util.HashSet<>();
+		for (int i = 0; i < 2000; i++) {
+			Drill.Question question = Drill.ECHO.ask(random);
+			int[][] steps = question.steps();
+			int root = steps[0][0];
+			check(question.answer() == 0 && Drill.ECHO.choiceCount() == 0, "a tune has no answers to pick");
+			check(root >= 55 && root <= 66 && Arrays.equals(steps[0], new int[] { root, root + 4, root + 7 }), "tune opens on the home chord");
+			check(steps.length == Drill.TUNE_NOTES + 1 && steps[1][0] == root, "tune starts on the home note");
+			for (int s = 1; s < steps.length; s++) {
+				int note = steps[s][0];
+				check(steps[s].length == 1 && note >= root - 5 && note <= root + 12, "tune note " + note + " in range of " + root);
+				check(Arrays.binarySearch(major, Math.floorMod(note - root, 12)) >= 0, "tune note " + note + " in the key of " + root);
+				if (s > 1) {
+					int leap = Math.abs(note - steps[s - 1][0]);
+					check(leap >= 1 && leap <= 4, "tune moves a step or two, not " + leap);
+				}
+			}
+			seen.add(Arrays.toString(new int[] { steps[2][0] - root, steps[3][0] - root, steps[4][0] - root }));
+		}
+		check(seen.size() >= 20, "tunes vary: " + seen.size());
 	}
 
 	/** The last step (or, for scales and chords in a key, the whole question) sounds like the right answer. */
