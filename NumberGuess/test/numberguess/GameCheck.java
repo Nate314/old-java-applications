@@ -463,8 +463,26 @@ public class GameCheck {
 					int part = read == Warmth.Read.WARMER ? 0 : read == Warmth.Read.COLDER ? 1 : read == Warmth.Read.SAME ? 2 : -1;
 					check(part < 0 || split[part] == warm.left(), "hot and cold split of " + guess + " after " + warm.guesses());
 					check(warm.isPossible(number), "hot and cold keeps " + number + " after " + warm.guesses());
+					// The coach: no guess risks fewer than the safest, none leaves more than it risked, and the read follows.
+					int i = warm.guesses().size() - 1, risked = warm.risked(i), best = warm.bestBefore(i)[1], left = warm.path().get(i + 1);
+					Codebreak.Coach coach = warm.coach(i);
+					check(risked >= best && left <= risked, "hot and cold risk of " + warm.guesses());
+					check(coach == (risked == best ? Codebreak.Coach.SHARP : left <= best ? Codebreak.Coach.LUCKY : Codebreak.Coach.COSTLY), "hot and cold coach");
+					check(i > 0 || coach == Codebreak.Coach.SHARP, "any first guess is sharp");
 				}
 				check(warm.isFound() == warm.guesses().contains(number), "found only by guessing it");
+			}
+		}
+		// The safest guess every time, from a spread of first guesses, finds every number within 10 and reads sharp throughout.
+		for (int first = 1; first <= Warmth.MAX; first += 9) {
+			for (int number = 1; number <= Warmth.MAX; number++) {
+				warm = new Warmth(number);
+				warm.guess(first);
+				Warmth safest = warm.bestPlay();
+				check(safest.isFound() && safest.guesses().size() <= 10 && safest.guesses().get(0) == first, "safest plan for " + number + " from " + first);
+				for (int i = 0; i < safest.guesses().size(); i++) {
+					check(safest.coach(i) == Codebreak.Coach.SHARP, "safest plan reads sharp");
+				}
 			}
 		}
 		check(Warmth.par(10) == 5 && Warmth.par(Warmth.MAX) == Warmth.PAR, "hot and cold par");
