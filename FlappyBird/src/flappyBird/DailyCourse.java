@@ -38,7 +38,12 @@ public final class DailyCourse {
 
    /** The pipe generator for this day. The date is mixed so neighbouring days do not start alike. */
    public Random pipeRandom() {
-      return new Random(this.date * 0x9E3779B97F4A7C15L);
+      return new Random(this.pipeSeed());
+   }
+
+   /** The seed of this day's pipes, which a dare from today's course sends. */
+   public long pipeSeed() {
+      return this.date * 0x9E3779B97F4A7C15L;
    }
 
    public int bestScore() {

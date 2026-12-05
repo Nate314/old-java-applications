@@ -21,12 +21,13 @@ public final class PauseCheck {
 
          int[] screen = Pause.screen(width, height);
          int u = screen[0];
-         int[][] row = GamePanel.overButtons(screen[1], screen[2], screen[3], u, true);
+         int[][] row = GamePanel.overButtons(screen[1], screen[2], screen[3], u, true, false);
+         assert row[GamePanel.DARE_BUTTON] == null : at + "no Dare while paused";
          assert screen[1] >= 0 && screen[1] + screen[3] <= width : at + "the row fits across";
          assert corner[1] + corner[3] < screen[4] - u * 12 / 5 : at + "Paused is under the corner";
          assert screen[5] > screen[4] && screen[5] + u / 2 < screen[2] : at + "title, line, then the row";
          assert screen[2] + u * 7 / 2 < height * 7 / 8 : at + "the hint is above the ground";
-         for (int i = 0; i < row.length; i++) {
+         for (int i = 0; i < GamePanel.DARE_BUTTON; i++) {
             assert GamePanel.overHit(row, row[i][0] + 1, row[i][1] + row[i][3] / 2) == i : at + "button " + i + " is hit";
          }
          assert GamePanel.overHit(row, width / 2, screen[4]) == -1 : at + "a press on the title resumes";

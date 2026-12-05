@@ -98,6 +98,15 @@ public final class GamePanel extends JPanel implements KeyListener {
    private int countdown;
    /** The game paused itself because its window lost the keyboard (another tab or app), for the pause screen's line. */
    private boolean away;
+   /** The page's address in the browser (null on the desktop, where Dare has no link to make). */
+   private String page;
+   /** The friend's dare being flown (Fly again keeps its pipes), or null on a course of one's own. */
+   private Dare friend;
+   /** The seed of this run's pipes, which Dare sends. */
+   private long seed;
+   /** Where Dare's words go: the clipboard (the browser's, in the browser). Self-checks catch them instead. */
+   java.util.function.Consumer<String> copy = text -> Toolkit.getDefaultToolkit().getSystemClipboard()
+         .setContents(new java.awt.datatransfer.StringSelection(text), null);
 
    /**
     * A picture from the classpath (a jar of the app), or else from the folder the game is started in (as in the
@@ -149,6 +158,8 @@ public final class GamePanel extends JPanel implements KeyListener {
             int over = GamePanel.this.state == GAME_OVER && GamePanel.this.settled() ? overHit(GamePanel.this.overButtons(), x, y) : -1;
             if (over == REWIND_BUTTON) {
                GamePanel.this.startRewind();
+            } else if (over == DARE_BUTTON) {
+               GamePanel.this.sendDare();
             } else if (over == TITLE_BUTTON) {
                GamePanel.this.reset();
             } else if (GamePanel.this.state == READY && GamePanel.this.titleCard().hit(x, y) != TitleCard.NONE) {
@@ -223,10 +234,36 @@ public final class GamePanel extends JPanel implements KeyListener {
       }
    }
 
-   /** C on the title screen, or its other course tile: endless pipes or today's course. */
+   /** C on the title screen, or its other course tile: endless pipes or today's course. A course of one's own forgets a friend's dare. */
    private void switchCourse() {
       this.daily = !this.daily;
+      this.friend = null;
       this.reset();
+   }
+
+   /** In the browser: the page's address, and a friend's dare when it carries one (?flap=), which the title then offers. */
+   void open(String address) {
+      this.page = address;
+      this.friend = Dare.from(address);
+      if (this.friend != null) {
+         this.daily = false;
+         this.reset();
+      }
+   }
+
+   /** Whether the game over screen offers Dare: in the browser, after a run that passed a pipe and keeps its records. */
+   private boolean canDare() {
+      return this.page != null && this.score() > 0 && this.practiceNote() == null;
+   }
+
+   /** Dare (or F) on the game over screen: copies a dare with a link to this run's very pipes and its score. */
+   private void sendDare() {
+      if (this.state != GAME_OVER || !this.settled() || !this.canDare()) {
+         return;
+      }
+      this.copy.accept(new Dare(this.seed, this.score()).message(this.page));
+      this.notice = "Dare copied: paste it to a friend";
+      this.noticeSteps = (int)this.stepsPerSecond * 3;
    }
 
    /** G, or the title screen's switch: the flight guide on or off. */
@@ -359,7 +396,7 @@ public final class GamePanel extends JPanel implements KeyListener {
       }
       if (this.target > 0 && this.score() > this.target) {
          this.target = 0;
-         this.notice = this.daily ? "You passed your ghost!" : "New best!";
+         this.notice = this.friend != null ? "You beat your friend!" : this.daily ? "You passed your ghost!" : "New best!";
          this.noticeSteps = (int)this.stepsPerSecond * 2;
       }
       this.contact = null;
@@ -723,18 +760,33 @@ public final class GamePanel extends JPanel implements KeyListener {
    static final int TITLE_BUTTON = 0;
    static final int REWIND_BUTTON = 1;
    static final int AGAIN_BUTTON = 2;
+   static final int DARE_BUTTON = 3;
 
    /**
-    * The game over screen's row of buttons, as wide as the scoreboard at x with width w, each {x, y, width, height}:
-    * Title, Rewind (null with nothing to rewind) and Fly again, the widest.
+    * The game over screen's row of buttons, as wide as the scoreboard at x with width w, each {x, y, width, height},
+    * left to right: Title, Rewind (null with nothing to rewind), Fly again, the widest, and Dare (null without one).
     */
-   static int[][] overButtons(int x, int y, int w, int u, boolean rewind) {
+   static int[][] overButtons(int x, int y, int w, int u, boolean rewind, boolean dare) {
       int gap = u / 2;
       int h = u * 2;
-      int titleW = (w - gap * 2) * 4 / 22;
-      int rewindW = (w - gap * 2) * 8 / 22;   // Fly again gets the other 10
-      int againX = x + titleW + gap + (rewind ? rewindW + gap : 0);
-      return new int[][]{{x, y, titleW, h}, rewind ? new int[]{x + titleW + gap, y, rewindW, h} : null, {againX, y, x + w - againX, h}};
+      int[] shares = {4, rewind ? (dare ? 7 : 8) : 0, dare ? 9 : 10, dare ? 5 : 0};
+      int sum = 0;
+      int last = 0;
+      for (int i = 0; i < shares.length; i++) {
+         sum += shares[i];
+         last = shares[i] > 0 ? i : last;
+      }
+      int room = w - gap * (1 + (rewind ? 1 : 0) + (dare ? 1 : 0));
+      int[][] row = new int[shares.length][];
+      int left = x;
+      for (int i = 0; i < shares.length; i++) {
+         if (shares[i] > 0) {
+            int width = i == last ? x + w - left : room * shares[i] / sum;   // the last takes what rounding left
+            row[i] = new int[]{left, y, width, h};
+            left += width + gap;
+         }
+      }
+      return row;
    }
 
    /** Which of the buttons a click at (px, py) is on, or -1. */
@@ -750,7 +802,7 @@ public final class GamePanel extends JPanel implements KeyListener {
 
    private int[][] overButtons() {
       int[] layout = this.scoreboardLayout();
-      return overButtons(layout[1], layout[5], layout[3], layout[0], this.rewind.size() > 0);
+      return overButtons(layout[1], layout[5], layout[3], layout[0], this.rewind.size() > 0, this.canDare());
    }
 
    /** A rounded button with a label and an icon: 0 none, 1 rewind (two triangles pointing back), 2 fly (one pointing on). */
@@ -794,6 +846,9 @@ public final class GamePanel extends JPanel implements KeyListener {
          drawButton(g2, buttons[REWIND_BUTTON], new Color(60, 120, 220), new Color(255, 255, 255), "Rewind", 1);
       }
       drawButton(g2, again, new Color(232, 149, 90), new Color(40, 30, 20), "Fly again", 2);
+      if (buttons[DARE_BUTTON] != null) {
+         drawButton(g2, buttons[DARE_BUTTON], new Color(255, 226, 120), new Color(40, 30, 20), "Dare", 0);
+      }
    }
 
    /**
@@ -928,7 +983,7 @@ public final class GamePanel extends JPanel implements KeyListener {
    /** The pause screen's row: Title, Sound and Resume, laid out as the game over screen's row is. */
    private int[][] pauseButtons() {
       int[] screen = Pause.screen(Main.FRAME_WIDTH, Main.FRAME_HEIGHT);
-      return overButtons(screen[1], screen[2], screen[3], screen[0], true);
+      return overButtons(screen[1], screen[2], screen[3], screen[0], true, false);
    }
 
    /**
@@ -1029,7 +1084,7 @@ public final class GamePanel extends JPanel implements KeyListener {
       int cardW = Math.min(Main.FRAME_WIDTH * 23 / 25, u * 15);
       // The medal on top, then a row of tiles.
       int cardH = u * 9 / 10 + medalSize(u) + u * 7 / 2;
-      int lines = this.practiceNote() != null ? 2 : 1;
+      int lines = this.practiceNote() != null || this.verdict() != null ? 2 : 1;
       int total = u * 3 + cardH + lines * u * 3 / 2 + u * 5;
       int top = Math.max(u / 2, (Background.groundY - total) / 2);
       int cardY = top + u * 3;
@@ -1125,6 +1180,10 @@ public final class GamePanel extends JPanel implements KeyListener {
          int noteWidth = sans(g2, note, u, Main.FRAME_WIDTH * 19 / 20);
          outlined(g2, note, center - noteWidth / 2, lineY, new Color(200, 230, 255));
          lineY += u * 3 / 2;
+      } else if (this.verdict() != null) {
+         int verdictWidth = sans(g2, this.verdict(), u, Main.FRAME_WIDTH * 19 / 20);
+         outlined(g2, this.verdict(), center - verdictWidth / 2, lineY, new Color(255, 226, 120));
+         lineY += u * 3 / 2;
       }
       String line = medalLine(score);
       int lineWidth = sans(g2, line, u, Main.FRAME_WIDTH * 19 / 20);
@@ -1132,9 +1191,14 @@ public final class GamePanel extends JPanel implements KeyListener {
 
       this.drawOverButtons(g2);
       int hintY = layout[5] + u * 7 / 2;
-      String hint = this.rewind.size() > 0 ? "Space or a tap flies again, Z rewinds, R for the title" : "Space or a tap flies again, R for the title";
+      String hint = "Space or a tap flies again" + (this.rewind.size() > 0 ? ", Z rewinds" : "") + (this.canDare() ? ", F dares" : "") + ", R for the title";
       int hintWidth = sans(g2, hint, u * 4 / 5, Main.FRAME_WIDTH * 19 / 20);
       outlined(g2, hint, center - hintWidth / 2, hintY, new Color(255, 255, 255));
+   }
+
+   /** How a run on a friend's dare went against it, or null off a dare and in practice (no fair result). */
+   private String verdict() {
+      return this.friend == null || this.practiceNote() != null ? null : this.friend.verdict(this.score());
    }
 
    /** The game's panel: teal glass the sky shows through (the bird's color), in a copper rim with a lighter copper inner line (the pipes'). */
@@ -1183,10 +1247,11 @@ public final class GamePanel extends JPanel implements KeyListener {
       outlined(g2, "Flappy Bird", center - titleWidth / 2, card.titleY, new Color(255, 226, 196));
       drawGlass(g2, card.x, card.y, card.w, card.h, u);
 
-      String[] names = {"ENDLESS", "TODAY'S COURSE"};
-      String[] about = {"New pipes every run", "Same pipes all day"};
+      // A friend's dare takes the endless tile's place until the other course is picked.
+      String[] names = {this.friend != null ? "FRIEND'S DARE" : "ENDLESS", "TODAY'S COURSE"};
+      String[] about = {this.friend != null ? "Their very pipes" : "New pipes every run", "Same pipes all day"};
       int today = this.course.bestScore();
-      String[] records = {"Best " + this.highScore, today > 0 ? "Race your ghost: " + today : "Race your ghost"};
+      String[] records = {this.friend != null ? "Beat " + this.friend.score : "Best " + this.highScore, today > 0 ? "Race your ghost: " + today : "Race your ghost"};
       for (int tile = TitleCard.ENDLESS; tile <= TitleCard.TODAY; tile++) {
          boolean chosen = tile == TitleCard.TODAY == this.daily;
          int tileX = card.tileX(tile);
@@ -1334,7 +1399,9 @@ public final class GamePanel extends JPanel implements KeyListener {
          this.course = DailyCourse.load(DailyCourse.FILE, DailyCourse.today());
       }
       this.background = new Background(this.images.get(0));
-      this.pipes = new Pipes(this.images.get(1), this.images.get(2), this.daily ? this.course.pipeRandom() : new Random());
+      // A dare's pipes, today's, or a new seed (30 bits, a short link) that Dare can send.
+      this.seed = this.friend != null ? this.friend.seed : this.daily ? this.course.pipeSeed() : new Random().nextLong() >>> 34;
+      this.pipes = new Pipes(this.images.get(1), this.images.get(2), new Random(this.seed));
       this.bird = new Bird(this.images.get(3));
       this.bird.position.set(new Position(this.bird.position.collisionX, (float)(Main.FRAME_HEIGHT / 3)));
       this.collided = false;
@@ -1352,7 +1419,7 @@ public final class GamePanel extends JPanel implements KeyListener {
       this.rewinds = 0;
       this.samples.clear();
       this.samples.add(this.sample());
-      this.target = this.daily ? this.course.bestScore() : this.highScore;
+      this.target = this.friend != null ? this.friend.score : this.daily ? this.course.bestScore() : this.highScore;
       this.noticeSteps = 0;
       this.guidedPractice = false;
       if (!this.guideChosen) {
@@ -1414,6 +1481,9 @@ public final class GamePanel extends JPanel implements KeyListener {
                return;
             }
             this.toggleGuide();
+            return;
+         case KeyEvent.VK_F:
+            this.sendDare();
             return;
          case KeyEvent.VK_D:
             this.debugMode = !this.debugMode;
