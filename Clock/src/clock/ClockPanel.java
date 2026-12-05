@@ -1,5 +1,6 @@
 package clock;
 
+import java.awt.Color;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
@@ -18,6 +19,7 @@ import javax.swing.JPanel;
  */
 public final class ClockPanel extends JPanel implements MouseListener, MouseMotionListener {
    private static final String[] MODES = {ClockState.CLOCK, ClockState.TIMER, ClockState.STOPWATCH, ClockState.FOCUS, ClockState.WORLD};
+   private static final Color NIGHT_TEXT = new Color(200, 205, 230);
 
    private final Main clock;
    private final Tab[] tabs;
@@ -61,9 +63,13 @@ public final class ClockPanel extends JPanel implements MouseListener, MouseMoti
       Graphics2D g2 = (Graphics2D)graphics;
       g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
       g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-      g2.setColor(Ui.BACKGROUND);
-      g2.fillRect(0, 0, this.getWidth(), this.getHeight());
       long now = System.currentTimeMillis();
+      int current = this.current();
+      // The Clock tab is a bedside clock: through the night before the alarm the window darkens, then dawns.
+      ClockFace face = current == 0 ? (ClockFace)this.tabs[0] : null;
+      Color sky = face == null ? Ui.BACKGROUND : face.sky(now);
+      g2.setColor(sky);
+      g2.fillRect(0, 0, this.getWidth(), this.getHeight());
       int pad = Math.max(4, Math.min(this.getWidth(), this.getHeight()) / 40);
       int stripHeight = Math.max(24, Math.min(40, this.getHeight() / 11));
       int hintHeight = Math.max(12, Math.min(18, this.getHeight() / 26));
@@ -76,7 +82,6 @@ public final class ClockPanel extends JPanel implements MouseListener, MouseMoti
          stripHeight = 48;
       }
       this.tabBoxes = Ui.row(new Rectangle(pad, thumbs ? this.getHeight() - pad - stripHeight : pad, this.getWidth() - 2 * pad, stripHeight), MODES.length, pad / 2);
-      int current = this.current();
       for (int i = 0; i < this.tabs.length; i++) {
          Ui.button(g2, this.tabBoxes[i], this.tabs[i].label(now), i == current);
       }
@@ -87,7 +92,13 @@ public final class ClockPanel extends JPanel implements MouseListener, MouseMoti
       Rectangle area = new Rectangle(pad, top, this.getWidth() - 2 * pad, hintTop - pad - top);
       tab.paint(g2, area, now);
 
-      g2.setColor(Ui.FAINT);
+      int dim = face == null ? 0 : face.dim(now);
+      if (dim > 0) {
+         g2.setColor(new Color(0, 0, 0, dim));
+         g2.fillRect(0, 0, this.getWidth(), this.getHeight());
+      }
+      // The help line, over the night's dimming so it says how to light the clock up: teal on the cyan, black on dawn's light sky, pale on a dark one.
+      g2.setColor(sky == Ui.BACKGROUND ? Ui.FAINT : sky.getRed() + sky.getGreen() + sky.getBlue() > 380 ? Ui.INK : NIGHT_TEXT);
       String hint = tab.hint();
       Ui.center(g2, hint, Ui.fit(g2, Ui.LABELS, hint, this.getWidth() - 2 * pad, hintHeight, hintHeight),
             new Rectangle(pad, hintTop, this.getWidth() - 2 * pad, hintHeight));

@@ -187,6 +187,58 @@ final class Runner {
       this.state = State.READY;
    }
 
+   /** One logged key (PRESS, RELEASE, DUCK or STAND), now: how a Ghost or a rewind plays a run's keys again. */
+   void key(int input) {
+      if (input == PRESS) {
+         this.press();
+      } else if (input == RELEASE) {
+         this.release();
+      } else {
+         this.duck(input == DUCK);
+      }
+   }
+
+   /**
+    * Rewind: this run back to the last step at least back steps before now when the dinosaur was on the ground with
+    * Down let go, played again from its course with its own keys (the later ones dropped), running on from there.
+    * eachStep runs after every step of the replay (for the sky). Returns the step it went back to.
+    */
+   int rewind(int back, Runnable eachStep) {
+      int[] keys = new int[this.inputs.size()];
+      for (int i = 0; i < keys.length; i++) {
+         keys[i] = this.inputs.get(i);
+      }
+      Runner probe = new Runner(this.course);
+      probe.restart();
+      int[] calm = { 0 };
+      probe.playTo(keys, this.steps - back, () -> {
+         if (!probe.jumping && !probe.downHeld) {
+            calm[0] = (int) probe.steps;
+         }
+      });
+      Long fixed = this.fixedCourse;
+      int runs = this.runs;
+      this.fixedCourse = this.course;
+      this.downHeld = false;
+      this.restart();
+      this.fixedCourse = fixed;
+      this.runs = runs;
+      this.playTo(keys, calm[0], eachStep);
+      return calm[0];
+   }
+
+   /** Steps on to step to, pressing each of keys (step * 4 + key, in order) at its step. */
+   private void playTo(int[] keys, long to, Runnable eachStep) {
+      int i = 0;
+      while (this.steps < to && this.state == State.RUNNING) {
+         while (i < keys.length && keys[i] / 4 == this.steps) {
+            this.key(keys[i++] % 4);
+         }
+         this.step();
+         eachStep.run();
+      }
+   }
+
    // ---- one step ----
 
    void step() {

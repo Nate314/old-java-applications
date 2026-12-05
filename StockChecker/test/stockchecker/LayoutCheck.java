@@ -84,6 +84,19 @@ public class LayoutCheck {
          panel.release(x + 2, y - 1);
          check(desk.orders.size() == 1, name + ": a tap on the chart puts an order line");
          paintAndCheck(panel, name + ", order line", width, height, 15);
+         // A press on the line that slides carries it (up, to the top of the chart, away from the price), drawn where the finger is, and it is put down where it is let go.
+         Desk.Order line = desk.orders.get(0);
+         int lineY = panel.yOfPlot(line.price);
+         panel.press(x, lineY + 1);
+         panel.drag(x, lineY - 30);
+         paintAndCheck(panel, name + ", line dragged", width, height, 15);
+         check(desk.orders.size() == 1 && desk.orders.get(0) == line, name + ": a line being dragged stays put until it is let go");
+         panel.release(x, lineY - 30);
+         check(desk.orders.size() == 1 && desk.orders.get(0).price > line.price, name + ": a dragged line moves up, " + line.price + " to " + desk.orders.get(0).price);
+         Desk.Order sell = desk.orders.get(0);
+         int held = desk.portfolio.shares("CRM");
+         check(!sell.buy && panel.outcome(sell).equals(": " + Money.change(held * sell.price - desk.portfolio.holdings.get("CRM").cost)),
+            name + ": a sell line's tag says what selling there makes, " + panel.outcome(sell));
          // Sold out and then sold short: the buttons turn into Short and Cover, the chart into a short's stake.
          panel.trade(Integer.MIN_VALUE);
          panel.trade(-10);

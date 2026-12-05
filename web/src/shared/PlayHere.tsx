@@ -124,10 +124,11 @@ export function PlayHere({ root = '', back }: { root?: string; back: string }) {
         <button className="btn primary" type="button" onClick={() => dialog.current!.close()}>{back}</button>
       </div>
       <div className="play-here-stage" ref={stage}>
-        {/* Gone when closed, so the app stops (and its sound with it). Loaded, it takes the keys from the bar's first link. */}
+        {/* Gone when closed, so the app stops (and its sound with it). Loaded, it takes the keys from the bar's first link,
+            but not from a bar button the visitor moved to while it loaded (Esc there would go to the app, not close). */}
         {app && (
           <iframe key={app.id} ref={frame} title={app.name} src={root + app.id + '/index.html?embed'} allow="autoplay; clipboard-write; microphone"
-            onLoad={e => e.currentTarget.focus()}
+            onLoad={e => { const f = document.activeElement; if (f === full.current || f === dialog.current || !dialog.current?.contains(f)) e.currentTarget.focus(); }}
             style={size ?? undefined} />
         )}
       </div>

@@ -286,6 +286,18 @@ public class TimerCheck {
       alarm.toggle(six);
       check(!alarm.isOn() && alarm.nextAt(six) == 0 && !alarm.quiet(six), "off, it never rings");
       check(Alarm.wait(six + 8 * 60 * M + 5 * M - 1, six).equals("8 h 5 min") && Alarm.wait(six + 45 * M, six).equals("45 min"), "waits");
+      // The night before it: the window dark and dimmed, then dawning over the last half hour, lit by the time it rings.
+      check(alarm.dawn(six) == -1 && ClockFace.skyAt(-1) == Ui.BACKGROUND && ClockFace.dimAt(-1) == 0, "off, the window keeps its cyan");
+      Alarm dawn = new Alarm();
+      dawn.set(6 * 60 + 30, six - 9 * 60 * M);
+      check(dawn.dawn(six - 9 * 60 * M) == -1 && dawn.dawn(six - 7 * 60 * M) == 0 && dawn.dawn(six) == 0 && dawn.dawn(six + 15 * M) == 0.5,
+            "the evening is day, the night is dark until half an hour before, then it dawns");
+      check(brightness(ClockFace.skyAt(0).getRGB()) < 100 && ClockFace.dimAt(0) == ClockFace.NIGHT_DIM, "the night sky is dark and dimmed");
+      java.awt.Color gold = ClockFace.skyAt(1);
+      check(gold.getRed() > 240 && gold.getRed() > gold.getBlue() + 80 && ClockFace.dimAt(1) == 0 && ClockFace.dimAt(0.7) == 0
+            && ClockFace.dimAt(0.3) > 0 && ClockFace.dimAt(0.3) < ClockFace.NIGHT_DIM, "the sky dawns gold and the dimming lifts before the alarm");
+      dawn.update(six + 30 * M);
+      check(dawn.isRinging() && dawn.dawn(six + 31 * M) == 1, "ringing, it is morning");
       // Saved: the time, on or off, and a waiting snooze; a newly opened window does not ring one missed while closed.
       state.alarm.set(6 * 60 + 45, six);
       state.alarm.snooze(six);

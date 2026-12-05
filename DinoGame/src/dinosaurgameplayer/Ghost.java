@@ -45,14 +45,7 @@ final class Ghost {
    /** One step of the run, with the keys pressed before it (nothing once it has crashed). */
    void step() {
       while (this.next < this.inputs.length && this.inputs[this.next] / 4 == this.runner.steps()) {
-         int input = this.inputs[this.next++] % 4;
-         if (input == Runner.PRESS) {
-            this.runner.press();
-         } else if (input == Runner.RELEASE) {
-            this.runner.release();
-         } else {
-            this.runner.duck(input == Runner.DUCK);
-         }
+         this.runner.key(this.inputs[this.next++] % 4);
       }
       this.runner.step();
    }

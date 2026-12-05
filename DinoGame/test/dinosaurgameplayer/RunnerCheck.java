@@ -327,6 +327,7 @@ public final class RunnerCheck {
       assert gp.ghost() == null && gp.runner().course() != kept.course : "G again: new courses";
       gfile.delete();
       friendChecks();
+      rewindChecks();
 
       // Two players (P): one course for both, started together, P2 ahead of P1 and clear of it; the further one wins
       // the round, and duel runs count for nobody's best.
@@ -1033,6 +1034,88 @@ public final class RunnerCheck {
       assert fp.ghost() != null && fp.ghost().score == mine.score && fp.ghost() != sent :"G again races your own ghost";
       ffile.delete();
       System.out.println("friend's link: Send run carries the run, and a page opened with it races it (" + link.length() + " characters for " + sent.score + ")");
+   }
+
+   /**
+    * Rewind (R): after a crash of your own the run goes back about 3 s to a moment on the ground, exactly as it was
+    * then, waits through a count-in and runs on; a rewound run is practice and keeps no record.
+    */
+   private static void rewindChecks() throws Exception {
+      File file = File.createTempFile("dinogame", ".txt");
+      file.delete();
+      RunnerPanel p = new RunnerPanel(Records.load(file), 13);
+      p.runner().press();
+      runYou(p);
+      Runner r = p.runner();
+      int crash = (int) r.steps();
+      int score = r.score();
+      Ghost whole = Ghost.of(r);
+      assert crash > 400 && Records.load(file).best == score : "a run of your own: " + score;
+      key(p, java.awt.event.KeyEvent.VK_R, true);
+      int at = (int) r.steps();
+      assert r.state() == Runner.State.RUNNING && at <= crash - 180 && at > crash - 300 && !r.isJumping() && !r.isDucking()
+         : "back to step " + at + " of " + crash;
+      // Exactly where the run was then: the same distance, speed and obstacles as the run played again to that step.
+      whole.start();
+      while (whole.runner().steps() < at) {
+         whole.step();
+      }
+      assert whole.runner().distance() == r.distance() && whole.runner().speed() == r.speed()
+         && whole.runner().obstacles().size() == r.obstacles().size() && whole.runner().obstacles().get(0).x == r.obstacles().get(0).x;
+      // The count-in: the run stands still and a jump does nothing, then it runs on.
+      key(p, java.awt.event.KeyEvent.VK_SPACE, true);
+      key(p, java.awt.event.KeyEvent.VK_SPACE, false);
+      for (int i = 0; i < 90; i++) {
+         p.step();
+      }
+      assert r.steps() == at && !r.isJumping() : "still during the count-in";
+      p.step();
+      assert r.steps() == at + 1;
+      // Played with no keys it crashes; practice keeps no record, and says so.
+      run(p);
+      assert p.crashLines()[1].equals("Rewound once: practice, so it counts for no record.") : p.crashLines()[1];
+      Records kept = Records.load(file);
+      assert kept.best == score && kept.ghost.score == score : "the record and the ghost stay the run before the rewind";
+      p.linked("https://example.com/DinoGame/index.html", null);
+      assert p.runLink() == null : "a rewound run cannot be sent";
+      // The rewound run's keys play again into the same run, so the whole run, the coach and the replay still hold.
+      Ghost again = Ghost.of(r);
+      again.start();
+      while (again.runner().state() == Runner.State.RUNNING) {
+         again.step();
+      }
+      assert again.runner().steps() == r.steps() && again.runner().score() == r.score() : "the rewound run plays again";
+      // The button beside the round arrow rewinds it too, once Space could run again; a second rewind is counted.
+      for (int i = 0; i < 30; i++) {
+         p.step();
+      }
+      p.setSize(Runner.WIDTH, RunnerPanel.HEIGHT);
+      BufferedImage shot = new BufferedImage(Runner.WIDTH, RunnerPanel.HEIGHT, BufferedImage.TYPE_INT_RGB);
+      Graphics2D g = shot.createGraphics();
+      p.paint(g);
+      g.dispose();
+      assert shot.getRGB(Runner.WIDTH / 2 + 30, 155) == RunnerPanel.INK.getRGB() : "the Rewind button, filled";
+      mouse(p, Runner.WIDTH / 2 + 30, 147, true);
+      mouse(p, Runner.WIDTH / 2 + 30, 147, false);
+      assert r.state() == Runner.State.RUNNING && !r.isJumping() : "a click on Rewind rewinds, and is no jump";
+      run(p);
+      assert p.crashLines()[1].startsWith("Rewound 2 times") : p.crashLines()[1];
+      // A new run is a run again: it counts.
+      for (int i = 0; i < 30; i++) {
+         p.step();
+      }
+      key(p, java.awt.event.KeyEvent.VK_SPACE, true);
+      key(p, java.awt.event.KeyEvent.VK_SPACE, false);
+      p.step();
+      run(p);
+      assert !p.crashLines()[1].startsWith("Rewound") : p.crashLines()[1];
+      // Not after the bot's run.
+      p.setBot(true);
+      int bot = (int) r.steps();
+      key(p, java.awt.event.KeyEvent.VK_R, true);
+      assert r.state() == Runner.State.CRASHED && r.steps() == bot : "the bot's run is not rewound";
+      file.delete();
+      System.out.println("rewind: from step " + crash + " back to " + at + ", exactly as it was; practice keeps no record");
    }
 
    private static BufferedImage uprightShot(RunnerPanel p, int tall) {

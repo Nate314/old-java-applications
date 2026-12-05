@@ -52,6 +52,8 @@ public final class Shelf {
    public int ribbon;
    /** Each ribbon's place as {book, chapter, verse}; the open ribbon's slot is filled in when it is left. */
    private final int[][] ribbons = {{Books.find("LUK"), 1, 1}, {Books.find("PSA"), 1, 1}, {Books.find("GEN"), 1, 1}};
+   /** Writing in the margins, every stroke in the order drawn, each on its own {@code ink.LUK.1.46=} line. */
+   public final List<Ink.Stroke> ink = new ArrayList<>();
 
    public Shelf(File file) {
       this.file = file;
@@ -152,6 +154,8 @@ public final class Shelf {
          default:
             if (key.startsWith("learn.")) {
                this.memory.put(Memory.Card.parse(key.substring(6), value));
+            } else if (key.startsWith("ink.")) {
+               this.ink.add(Ink.Stroke.parse(key.substring(4), value));
             }
       }
    }
@@ -206,6 +210,9 @@ public final class Shelf {
       StringBuilder learning = new StringBuilder();
       for (Memory.Card card : this.memory.cards()) {
          learning.append("learn.").append(card.ref()).append('=').append(card.line()).append('\n');
+      }
+      for (Ink.Stroke stroke : this.ink) {
+         learning.append("ink.").append(stroke.ref()).append('=').append(stroke.line()).append('\n');
       }
       text += learning;
       try (Writer writer = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(this.file), StandardCharsets.UTF_8))) {

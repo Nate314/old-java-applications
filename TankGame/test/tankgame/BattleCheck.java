@@ -60,6 +60,7 @@ public final class BattleCheck
         narrowWindowSetsABlockingFieldAside();
         sightShowsWhereTheShellGoes();
         pauseHoldsTheMatch();
+        losersPick();
         uprightField();
         System.out.println("BattleCheck: all checks passed");
     }
@@ -640,6 +641,7 @@ public final class BattleCheck
     {
         Random random = new Random(11);
         int redWins = 0;
+        int picks = 0;
         for (int match = 0; match < 6; match++)
         {
             ComputerControls left = new ComputerControls(random);
@@ -654,6 +656,9 @@ public final class BattleCheck
             {
                 left.plan(red, green, battle.shells(), W, H, battle.arena(), battle.supply());
                 battle.tick(W, H);
+                // Between rounds the computer that lost picks a power on its own, in about a second.
+                if (battle.phase() == Battle.Phase.PICK && battle.phaseTicks() == 1) picks++;
+                assert battle.phase() != Battle.Phase.PICK || battle.phaseTicks() <= Battle.COMPUTER_PICK_TICKS;
             }
             assert battle.phase() == Battle.Phase.MATCH_OVER : "a match with crates did not end in 10 minutes";
             if (battle.winner() == red) redWins++;
@@ -661,6 +666,7 @@ public final class BattleCheck
                             + " in " + ticks / 60 + " s");
         }
         assert redWins > 0 && redWins < 6 : "one side won every match with crates: " + redWins;
+        assert picks >= 12 : "the loser did not pick between rounds: " + picks;
     }
 
     /** The mouse or a finger: holding drives to the pointer, a tap turns and fires there, a tap on the title starts. */
@@ -786,6 +792,119 @@ public final class BattleCheck
         press(panel, W / 2, 30);
         press(panel, W / 2, 160);                // the Go on button
         assert !battle.paused() : "Go on did not go on";
+    }
+
+    /**
+     * The loser's pick: with crates on, the destroyed tank's player picks one of two powers (never a repair) with its
+     * turn and fire keys, the winner's fire does nothing, and the round starts with it; time running out takes the
+     * chosen card, a tap on a card takes that one, the pause works, and with crates off there is no pick.
+     */
+    private static void losersPick()
+    {
+        Script redKeys = new Script();
+        Script greenKeys = new Script();
+        Tank red = new Tank("Red", Color.RED, redKeys, 100, 250, 90);
+        Tank green = new Tank("Green", Color.GREEN, greenKeys, 380, 250, 270);
+        Battle battle = new Battle(red, green, new ComputerControls(new Random(6)), null);
+        battle.setLayouts(Arena.OPEN);
+        battle.setRandom(new Random(6));
+        battle.setSupplies(true);
+        Sounds sounds = Sounds.silent();
+        battle.setSounds(sounds);
+        battle.startMatch(false);
+        GamePanel panel = new GamePanel(battle);
+        panel.setSize(W, H);
+        // Round 1: red shoots green three times.
+        while (battle.phase() != Battle.Phase.FIGHT) battle.tick(W, H);
+        while (battle.phase() != Battle.Phase.ROUND_OVER)
+        {
+            redKeys.fire = true;
+            battle.tick(W, H);
+        }
+        while (battle.phase() == Battle.Phase.ROUND_OVER) battle.tick(W, H);
+        assert battle.phase() == Battle.Phase.PICK && battle.loser() == green : battle.phase();
+        Supply.Power[] offer = battle.offer();
+        assert offer[0] != offer[1] && offer[0] != Supply.Power.REPAIR && offer[1] != Supply.Power.REPAIR;
+        redKeys.fire = true;                     // the winner has no say
+        battle.tick(W, H);
+        assert battle.phase() == Battle.Phase.PICK && battle.choice() == 0;
+        battle.pause(false);
+        assert battle.paused() : "the pick did not pause";
+        battle.togglePause();
+        while (battle.held()) battle.tick(W, H);
+        greenKeys.right = true;
+        battle.tick(W, H);
+        greenKeys.right = false;
+        assert battle.choice() == 1 : "the right key did not choose the right card";
+        greenKeys.fire = true;
+        battle.tick(W, H);
+        assert battle.phase() == Battle.Phase.ROUND_START && battle.round() == 2 && last(sounds).equals("take");
+        assert holds(green, offer[1]) && !holds(red, offer[1]) : "green did not start the round with " + offer[1];
+        assert battle.noticePower() == offer[1] && battle.noticeTank() == green;
+        // Round 2: nobody chooses, and time running out takes the left card.
+        while (battle.phase() != Battle.Phase.FIGHT) battle.tick(W, H);
+        while (battle.phase() != Battle.Phase.ROUND_OVER)
+        {
+            redKeys.fire = true;
+            battle.tick(W, H);
+        }
+        while (battle.phase() == Battle.Phase.ROUND_OVER) battle.tick(W, H);
+        offer = battle.offer();
+        for (int i = 0; i < Battle.PICK_TICKS - 1; i++) battle.tick(W, H);
+        assert battle.phase() == Battle.Phase.PICK : "the pick ran out early";
+        battle.tick(W, H);
+        assert battle.phase() == Battle.Phase.ROUND_START && holds(green, offer[0]) : "time running out took nothing";
+        // Round 3 is red's third win: the match is over, nobody picks.
+        while (battle.phase() != Battle.Phase.FIGHT) battle.tick(W, H);
+        while (battle.phase() != Battle.Phase.ROUND_OVER)
+        {
+            redKeys.fire = true;
+            battle.tick(W, H);
+        }
+        while (battle.phase() == Battle.Phase.ROUND_OVER) battle.tick(W, H);
+        assert battle.phase() == Battle.Phase.MATCH_OVER;
+
+        // A tap on the right card takes it (the box sits in the middle of the field).
+        battle.startMatch(false);
+        while (battle.phase() != Battle.Phase.FIGHT) battle.tick(W, H);
+        while (battle.phase() != Battle.Phase.ROUND_OVER)
+        {
+            redKeys.fire = true;
+            battle.tick(W, H);
+        }
+        while (battle.phase() == Battle.Phase.ROUND_OVER) battle.tick(W, H);
+        offer = battle.offer();
+        press(panel, W / 2 - 80, H / 2 + 20);    // between the cards' rows of text: the left card
+        assert battle.phase() == Battle.Phase.ROUND_START && holds(green, offer[0]) : "a tap on the left card did not take it";
+
+        // Crates off: no pick, the next round starts at once.
+        battle.setSupplies(false);
+        while (battle.phase() != Battle.Phase.FIGHT) battle.tick(W, H);
+        while (battle.phase() != Battle.Phase.ROUND_OVER)
+        {
+            redKeys.fire = true;
+            battle.tick(W, H);
+        }
+        while (battle.phase() == Battle.Phase.ROUND_OVER) battle.tick(W, H);
+        assert battle.phase() == Battle.Phase.ROUND_START : "a pick with crates off";
+    }
+
+    /** Whether the tank holds the power (at the start of a round, before any of it is used). */
+    private static boolean holds(Tank tank, Supply.Power power)
+    {
+        switch (power)
+        {
+            case SHIELD:
+                return tank.shielded();
+            case TRIPLE:
+                return tank.tripleShots() > 0;
+            case RICOCHET:
+                return tank.ricochetTicks() > 0;
+            case TURBO:
+                return tank.turboTicks() > 0;
+            default:
+                return false;
+        }
     }
 
     /**
