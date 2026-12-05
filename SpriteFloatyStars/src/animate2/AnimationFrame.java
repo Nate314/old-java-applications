@@ -19,6 +19,10 @@ public final class AnimationFrame extends JFrame implements KeyListener {
       this.addKeyListener(this);
    }
 
+   final StarField starField() {
+      return this.starField;
+   }
+
    /** The title names the mode playing, as the settings window's tiles do. */
    private void nameTitle() {
       this.setTitle("Sprite Floaty Stars: " + StarField.MODE_NAMES[this.starField.mode()]);

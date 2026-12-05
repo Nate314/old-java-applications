@@ -30,7 +30,9 @@ class Gallery {
    /** The savers left out of the turns (the settings' own set): their screens are dimmed and their In turn box empty. */
    BitSet out = new BitSet();
    /** The buttons along the bottom, so a mouse or a finger can do what the keys do. */
-   static final int TURNS = 0, MUSIC = 1, MIRROR = 2, CLOSE = 3;
+   static final int TURNS = 0, MUSIC = 1, MIRROR = 2, CLOSE = 3, NOTE = 4;
+   /** The away note shown over the savers (a number into Note.NOTES, 0 for none), for its chip's label. */
+   int note;
    private Rectangle[] buttons = new Rectangle[0];
    private Rectangle[] cells = new Rectangle[0];
    private BufferedImage[] images;
@@ -104,6 +106,14 @@ class Gallery {
       return r;
    }
 
+   /** The Note chip at the right of the header: there is no room for a fifth button along the bottom of a phone. */
+   static Rectangle noteChip(int width, int height) {
+      int size = textSize(width, height);
+      int margin = Math.max(8, Math.min(width, height) / 40);
+      int w = Math.min(size * 9, width / 3);
+      return new Rectangle(width - margin - w, margin / 2, w, size * 2);
+   }
+
    /** The Play badge in the bottom right corner of a screen: a press on it plays with that saver (T) instead of watching. */
    static Rectangle badge(Rectangle c, int size) {
       int h = Math.max(size * 3 / 2, Math.min(c.height / 3, size * 2));
@@ -127,8 +137,11 @@ class Gallery {
       return -1;
    }
 
-   /** The button at (x, y) (TURNS, MUSIC, MIRROR or CLOSE), or -1. */
+   /** The button at (x, y) (TURNS, MUSIC, MIRROR, CLOSE or the NOTE chip), or -1. */
    int button(int x, int y) {
+      if (this.laidWidth > 0 && noteChip(this.laidWidth, this.laidHeight).contains(x, y)) {
+         return NOTE;
+      }
       for (int i = 0; i < this.buttons.length; i++) {
          if (this.buttons[i].contains(x, y)) {
             return i;
@@ -197,20 +210,24 @@ class Gallery {
       int margin = Math.max(8, Math.min(width, height) / 40);
       Font bold = new Font(Font.SANS_SERIF, Font.BOLD, size);
       Font plain = new Font(Font.SANS_SERIF, Font.PLAIN, Math.max(10, size * 4 / 5));
+      Rectangle chip = noteChip(width, height);
+      // The header's words keep clear of the Note chip at its right.
+      int room = chip.x - margin * 2;
+      paintButton(g, chip, Note.chip(this.note), this.note != 0, plain);
       g.setFont(bold);
       g.setColor(GREEN);
       String title = "All " + this.savers.size() + " screen savers, live";
-      if (this.woke && g.getFontMetrics().stringWidth("You woke it: " + title) <= width - margin * 2) {
+      if (this.woke && g.getFontMetrics().stringWidth("You woke it: " + title) <= room) {
          title = "You woke it: " + title;
       }
       g.drawString(title, margin, margin + size);
       g.setFont(plain);
       g.setColor(new Color(200, 200, 200));
-      String keys = "Click one to watch it, or its Play to play with it   Arrows, Enter, T: the same by keys   X: in turn or not   K: mirror   G: back   Esc: close";
-      if (g.getFontMetrics().stringWidth(keys) > width - margin * 2) {
+      String keys = "Click one to watch it, or its Play to play with it   Arrows, Enter, T: the same by keys   X: in turn or not   K: mirror   A: note   G: back   Esc: close";
+      if (g.getFontMetrics().stringWidth(keys) > room) {
          keys = "Click one to watch it, or its Play to play with it";
       }
-      if (Main.phone(width, height) || g.getFontMetrics().stringWidth(keys) > width - margin * 2) {
+      if (Main.phone(width, height) || g.getFontMetrics().stringWidth(keys) > room) {
          keys = "Tap one to watch, its Play to play";
       }
       g.drawString(keys, margin, margin + size * 2 + size / 3);

@@ -164,6 +164,7 @@ public class SaverCheck {
       checkCalm();
       checkSwipe();
       checkMirror();
+      checkNote();
 
       System.out.println("SaverCheck passed");
    }
@@ -621,6 +622,76 @@ public class SaverCheck {
       Music.live(false);
       check(Music.sounding() == 0 && open[0] == 0, "off lets every note go: " + open[0]);
       Music.listen(null);
+   }
+
+   /** The away note (A): steps round to none, says how long its owner has been away, stays on screen as it drifts, and is kept. */
+   private static void checkNote() throws Exception {
+      int note = 0;
+      for (int i = 1; i < Note.NOTES.length; i++) {
+         note = Note.next(note);
+         check(note == i && Note.NOTES[note] != null && Note.chip(note).equals("Note: " + Note.NOTES[note]), "the next note: " + Note.chip(note));
+      }
+      check(Note.next(note) == 0 && Note.chip(0).equals("Note: off"), "and round to none");
+      Date left = new Date(2026 - 1900, 10, 2, 14, 5);
+      check(Note.since(left, new Date(left.getTime() + 30_000)).equals("Away since 2:05, just now"), Note.since(left, new Date(left.getTime() + 30_000)));
+      check(Note.since(left, new Date(left.getTime() + 12 * 60_000)).equals("Away since 2:05, 12 min"), "twelve minutes away");
+      check(Note.since(left, new Date(left.getTime() + 95 * 60_000)).equals("Away since 2:05, 1 h 35 min"), "over an hour away");
+      check(Note.since(left, new Date(left.getTime() - 60_000)).endsWith("just now"), "a clock set back is not a negative time");
+      for (int[] size : new int[][] {{1920, 1080}, {390, 800}, {800, 390}, {900, 600}}) {
+         String at = " at " + size[0] + "x" + size[1];
+         java.awt.Rectangle first = null;
+         for (double millis = 0; millis < 120_000; millis += 1_000) {
+            BufferedImage image = new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = image.createGraphics();
+            java.awt.Rectangle r = Note.paint(g, 5, left, new Date(left.getTime() + 95 * 60_000), size[0], size[1], millis);
+            g.dispose();
+            check(r.x >= 0 && r.y >= 0 && r.x + r.width <= size[0] && r.y + r.height <= size[1], "the note stays on the screen" + at + ": " + r);
+            check(greenPixels(image.getSubimage(r.x, r.y, r.width, r.height)) > r.width * r.height / 60, "the note is written in green" + at);
+            first = first == null ? r : first;
+            if (millis == 20_000) {
+               check(r.getLocation().distance(first.getLocation()) > Math.min(size[0], size[1]) / 10.0, "the note drifts" + at);
+            }
+         }
+      }
+      // The Note chip on the wall: inside the header, clear of every screen and button, big enough to tap.
+      for (int[] size : new int[][] {{1920, 1080}, {375, 600}, {900, 600}, {400, 700}, {800, 390}}) {
+         String at = " at " + size[0] + "x" + size[1];
+         java.awt.Rectangle chip = Gallery.noteChip(size[0], size[1]);
+         check(chip.x >= 0 && chip.y >= 0 && chip.x + chip.width <= size[0] && chip.height >= 22 && chip.width >= 80, "the Note chip fits and can be tapped" + at + ": " + chip);
+         for (java.awt.Rectangle c : Gallery.layout(size[0], size[1], savers().size(), 16 / 9.0)) {
+            check(!chip.intersects(c), "the Note chip clear of the screens" + at);
+         }
+         for (java.awt.Rectangle b : Gallery.buttons(size[0], size[1])) {
+            check(!chip.intersects(b), "the Note chip clear of the buttons" + at);
+         }
+         List<Saver> list = savers();
+         for (Saver s : list) {
+            s.reset(1920, 1080, new Random(5));
+         }
+         Gallery gallery = new Gallery(list, 0);
+         gallery.note = 2;
+         BufferedImage image = new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_RGB);
+         Graphics2D g = image.createGraphics();
+         gallery.paint(g, size[0], size[1], 1920, 1080);
+         g.dispose();
+         check(gallery.button(chip.x + chip.width / 2, chip.y + chip.height / 2) == Gallery.NOTE, "a click on the Note chip presses it" + at);
+         check(greenPixels(image.getSubimage(chip.x, chip.y, chip.width, chip.height)) > chip.width * chip.height / 30, "the Note chip is lit with a note on" + at);
+      }
+      File file = File.createTempFile("screensaver-note", ".txt");
+      file.deleteOnExit();
+      Settings settings = new Settings(file);
+      check(settings.note == 0, "no note at first");
+      settings.note = 3;
+      settings.save();
+      Settings kept = new Settings(file);
+      kept.load();
+      check(kept.note == 3, "the note is kept");
+      try (java.io.FileWriter out = new java.io.FileWriter(file)) {
+         out.write("note 99\n");
+      }
+      Settings bad = new Settings(file);
+      bad.load();
+      check(bad.note == 0, "a damaged note line is no note");
    }
 
    private static int greenPixels(BufferedImage image) {

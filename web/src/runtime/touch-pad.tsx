@@ -52,7 +52,9 @@ const PADS: Record<string, PadGroup[]> = {
                 { k: 'ArrowDown', label: 'Sound −' }, { k: 'ArrowUp', label: 'Sound +' }] }
   ],
   SpriteFloatyStars: [
-    { title: 'Star Catcher', tint: 'gold', dpad: ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'], fire: 'Space', fireLabel: 'Catch' },
+    // SpriteFloatyStars: on a phone, either way up, Star Catcher is played by tapping the stars, so its net's D-pad
+    // would only stand under the stars' windows (which have their own buttons, SkyDock.java)
+    { title: 'Star Catcher', tint: 'gold', dpad: ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'], fire: 'Space', fireLabel: 'Catch', ownBelow: 940 },
     { buttons: [{ k: 'N', label: 'Next' }, { k: 'R', label: 'Again' }, { k: 'M', label: 'Nights' },
                 { k: 'ArrowUp', label: 'Add star' }, { k: 'ArrowDown', label: 'Remove star' }, { k: 'T', label: 'Trails' },
                 { k: 'S', label: 'Music' }, { k: 'H', label: 'Help' }] }

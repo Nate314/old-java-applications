@@ -583,7 +583,7 @@ public final class Board extends JPanel {
 			break;
 		default:
 			if (warm.isOver()) {
-				say("Out of guesses. It was " + warm.number(), HIGH, "Press Enter or click the line for a new number.");
+				say("Out of guesses. It was " + warm.number(), HIGH, "Press Enter or click the board for a new number.");
 			} else if (read == Warmth.Read.FIRST) {
 				say("Not " + number + ". Now guess again", TEXT, "The answer will say if that guess is warmer or colder than " + number + ".");
 			} else if (read == Warmth.Read.SAME) {

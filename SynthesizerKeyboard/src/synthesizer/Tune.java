@@ -76,7 +76,12 @@ final class Tune {
 
    /** What to send the friend: a link to the page with the tune in it, or the code alone where there is no page. */
    static String message(String page, Song song) {
-      return page == null ? encode(song) : page + "?" + PARAM + encode(song);
+      return message(page, encode(song));
+   }
+
+   /** The same for any code that rides in tune= (a looper's band too, see Loop.link). */
+   static String message(String page, String code) {
+      return page == null ? code : page + "?" + PARAM + code;
    }
 
    /** The tune kept in {@code file} ({@code MINE=code} or {@code FRIEND=code}), or null if there is none. */

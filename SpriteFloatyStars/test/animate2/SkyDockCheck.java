@@ -23,6 +23,10 @@ public class SkyDockCheck {
          drawn.skyWriting().drawTo(width - 20, 200);
          paint(drawn);
          fits(drawn, width, StarField.SKY_WRITING, 9);
+         // In the browser it has Send as well, and all ten still fit.
+         drawn.linked("https://example.com/SpriteFloatyStars/index.html");
+         paint(drawn);
+         fits(drawn, width, StarField.SKY_WRITING, 10);
       }
 
       // Pressing a button does what its key does, and the stars are not pulled or burst by that press.

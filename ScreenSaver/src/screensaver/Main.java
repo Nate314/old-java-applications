@@ -30,7 +30,7 @@ import javax.swing.Timer;
 
 /**
  * A full-screen gallery of screen savers: the original green circles and its two variants, then Starfield, Mystify,
- * Pipes, a bouncing logo, a dot clock, an aquarium of fish that stay yours between runs, a brick maze walked in first person, fireworks over a city and the Game of Life in the original's beads. K shows any of them through a kaleidoscope. It moves on to the next one
+ * Pipes, a bouncing logo, a dot clock, an aquarium of fish that stay yours between runs, a brick maze walked in first person, fireworks over a city and the Game of Life in the original's beads. K shows any of them through a kaleidoscope, and A puts an away note over them. It moves on to the next one
  * every 30 seconds unless one was picked; moving the mouse wakes it to a wall of all twelve, and Esc closes it. M plays music made by the saver on screen.
  */
 public class Main extends JFrame implements KeyListener, MouseListener, MouseMotionListener {
@@ -95,6 +95,8 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
    private boolean keyed;
    /** Mirror (K): the saver is painted here first, then drawn as a kaleidoscope of it. */
    private BufferedImage mirrorBuffer;
+   /** When the away note (A) was set, or this run started with one: its owner has been away since then. */
+   private long noteSince = this.startMillis;
 
    public Main() {
       this.savers = Arrays.asList(new Tiles(Tiles.GREEN_CIRCLES), new Tiles(Tiles.GREEN_SQUARES), new Tiles(Tiles.BRIGHT_CIRCLES),
@@ -378,6 +380,7 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
       this.gallery.music = this.music;
       this.gallery.mirror = this.settings.mirror;
       this.gallery.out = this.settings.out;
+      this.gallery.note = this.settings.note;
       this.captionLeft = 0;
       this.fadeLeft = 0;
    }
@@ -429,9 +432,21 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
          this.gallery.music = this.music = !this.music;
       } else if (button == Gallery.MIRROR) {
          this.toggleMirror();
+      } else if (button == Gallery.NOTE) {
+         this.nextNote();
       } else {
          this.kill();
       }
+   }
+
+   /** A, or the Note chip on the wall: the next away note (round to none), away from now; kept, so the site's idle saver shows it. */
+   private void nextNote() {
+      this.settings.note = Note.next(this.settings.note);
+      this.noteSince = System.currentTimeMillis();
+      if (this.gallery != null) {
+         this.gallery.note = this.settings.note;
+      }
+      this.settings.save();
    }
 
    /** Saver index into the turns or out of them (its In turn box, or X on the wall), lit, and kept for next time. */
@@ -474,6 +489,10 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
       if (this.fadeLeft > 0) {
          g.setColor(new Color(0, 0, 0, (int)(255 * this.fadeLeft / FADE_MILLIS)));
          g.fillRect(0, 0, width, height);
+      }
+      if (this.settings.note != 0) {
+         long now = System.currentTimeMillis();
+         Note.paint(g, this.settings.note, new Date(this.noteSince), new Date(now), width, height, now - this.startMillis);
       }
       if (this.captionLeft > 0 && this.beside == null) {
          this.paintCaption(g, width, height);
@@ -546,12 +565,12 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
       String keys = "N / P: next, previous   1-9, 0: pick   G: see all   " + cycle;
       if (this.saver instanceof Aquarium) {
          return new String[] {head, ((Aquarium)this.saver).status(), keys,
-            "Left / Right: speed " + speed + "   " + this.musicKey() + "   " + this.mirrorKey() + "   H: names and these keys", this.closeLine()};
+            "Left / Right: speed " + speed + "   " + this.musicKey() + "   " + this.mirrorKey() + "   A: note   H: names and these keys", this.closeLine()};
       }
       return new String[] {
          head,
          keys,
-         "Left / Right: speed " + speed + (this.saver instanceof Tiles ? "   Up / Down: tile size" : "") + "   " + this.musicKey() + "   " + this.mirrorKey() + "   H: these keys",
+         "Left / Right: speed " + speed + (this.saver instanceof Tiles ? "   Up / Down: tile size" : "") + "   " + this.musicKey() + "   " + this.mirrorKey() + "   A: note   H: these keys",
          this.closeLine(),
       };
    }
@@ -559,7 +578,7 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
    /** The caption on a phone: what a finger does, in lines short enough to stay large. */
    static String[] phoneCaption(String head, Saver s, boolean play) {
       String first = play ? "Playing: " + playHint(s).replace("the mouse", "a finger").replace("click", "tap") : "Swipe: next, previous";
-      String second = play ? "Done: back to all twelve" : "Tap: all twelve, play, music, mirror, close";
+      String second = play ? "Done: back to all twelve" : "Tap: all twelve, play, music, mirror, note, close";
       return s instanceof Aquarium ? new String[] {head, ((Aquarium)s).status(), first, second} : new String[] {head, first, second};
    }
 
@@ -686,6 +705,8 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
          this.captionLeft = CAPTION_MILLIS;
       } else if (keyCode == KeyEvent.VK_K) {
          this.toggleMirror();
+      } else if (keyCode == KeyEvent.VK_A) {
+         this.nextNote();
       } else if (keyCode == KeyEvent.VK_C) {
          this.settings.cycle = !this.settings.cycle;
          this.shownFor = 0;
@@ -726,6 +747,8 @@ public class Main extends JFrame implements KeyListener, MouseListener, MouseMot
          this.press(Gallery.MUSIC);
       } else if (keyCode == KeyEvent.VK_K) {
          this.press(Gallery.MIRROR);
+      } else if (keyCode == KeyEvent.VK_A) {
+         this.press(Gallery.NOTE);
       } else if (keyCode == KeyEvent.VK_C) {
          this.press(Gallery.TURNS);
       } else if (keyCode == KeyEvent.VK_X) {

@@ -136,6 +136,12 @@ public class Test {
          place.save(file);
       }, key);
       shelf.setDock(dock);
+      // The dock has no scan row, so it does not scan either.
+      shelf.setScanning(place.scan && !dock);
+      shelf.scanChanged = () -> {
+         place.scan = shelf.scanning();
+         place.save(file);
+      };
       shelf.setVisible(place.shelf);
       if (!place.slid) {
          key.teach(WindowsKey.LESSON_WAIT);

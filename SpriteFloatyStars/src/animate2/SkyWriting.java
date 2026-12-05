@@ -29,15 +29,16 @@ final class SkyWriting {
    private static final int[][] COLORS = {{255, 236, 160}, {255, 170, 90}, {240, 100, 140}, {170, 110, 240}, {120, 200, 255}};
 
    private final StarField field;
-   /** Where the message is kept between runs, or null (Star Catcher's sky and the self-check keep nothing). */
-   private final File file;
+   /** Where the message is kept between runs, or null (Star Catcher's sky, the self-check and a sky from a link keep nothing). */
+   private File file;
    /** Where the picture is kept between runs (one line of x,y shares per line drawn), or null. */
-   private final File pictureFile;
+   private File pictureFile;
    /** Show: the stars turn from the message to the picture and back, this many seconds each. */
    static final double SHOW_SECONDS = 5.0;
    private boolean showing;
    private double showStart;
    private boolean laidPicture;
+   private boolean received;
    private String text = FIRST_MESSAGE;
    private boolean writing;
    /** Draw is on: a drag on the field lays down a line instead of pulling the stars. */
@@ -151,6 +152,38 @@ final class SkyWriting {
 
    String text() {
       return this.text;
+   }
+
+   /** A friend's link brought this sky (see {@link #receive}), so nothing is kept. */
+   boolean received() {
+      return this.received;
+   }
+
+   /** The message and picture as they are now, for a link (see {@link SkyLink}). */
+   SkyLink sky() {
+      return new SkyLink(this.text, this.strokes);
+   }
+
+   /**
+    * A sky a friend's link brought takes the place of this one, with Show on when it has a picture. It is not kept:
+    * the visitor's own kept message and picture stay as they were for their next Sky writing.
+    */
+   void receive(SkyLink sky) {
+      this.received = true;
+      this.file = null;
+      this.pictureFile = null;
+      this.writing = false;
+      this.drawing = false;
+      this.text = sky.text;
+      this.strokes.clear();
+      this.strokes.addAll(sky.strokes);
+      this.points = 0;
+      for (List<double[]> stroke : this.strokes) {
+         this.points += stroke.size();
+      }
+      this.drawn++;
+      this.showing = false;
+      this.toggleShow();
    }
 
    boolean writing() {
