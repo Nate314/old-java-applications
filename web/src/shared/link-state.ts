@@ -14,7 +14,7 @@ const LINKS: Record<string, { name: string; value: RegExp; invite: string }> = {
   SpriteFloatyStars: { name: 'sky', value: /[0-9a-z_.~-]+(?:&|$)/i, invite: 'A friend sent you a sky. Press Play to see their message and picture in your stars.' },
   Clock: { name: 'call', value: /[0-9a-z]{1,9}\.-?\d+(?:\.\d+)*(?:&|$)/i, invite: 'A friend sent you a time for a call. Press Play to see it in your own time, beside theirs.' },
   RubiksCube2D: { name: 'cube', value: /\d{1,2}\.\d{1,4}\.(?:[0-9a-z]{2})+(?:&|$)/i, invite: 'A friend sent you a cube they solved. Press Play for the very same mix and try to beat their moves.' },
-  WindowsE: { name: 'keys', value: /[a-z0-9]+(?:-[a-z0-9]+)*(?:&|$)/i, invite: 'A friend sent you a list of Windows shortcuts. Press Play, then Preview it before DO IT!!! presses them.' },
+  WindowsE: { name: 'keys', value: /[a-z0-9]+(?:-[a-z0-9]+)*(?:&|$)/i, invite: 'A friend sent you a list of Windows shortcuts, or dares you to make their screen. Press Play; nothing is pressed until DO IT!!!.' },
 };
 
 /** The app whose parameter the address carries (/?challenge=... is a NumberGuess link), or null. */
