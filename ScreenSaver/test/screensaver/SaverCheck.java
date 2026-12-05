@@ -129,6 +129,31 @@ public class SaverCheck {
       missing.load();
       check(missing.cycle && missing.speed == 1.0, "no file: defaults");
 
+      // Turns: savers left out are skipped by the cycling, the last one in stays in, and the choice is kept.
+      Settings turns = new Settings(file);
+      turns.toggleTurn(1, 11);
+      turns.toggleTurn(2, 11);
+      check(turns.nextInTurn(0, 11) == 3, "the turn after 1 skips 2 and 3 left out: " + turns.nextInTurn(0, 11));
+      check(turns.nextInTurn(10, 11) == 0, "round the list from the last");
+      turns.save();
+      Settings kept = new Settings(file);
+      kept.load();
+      check(kept.out.equals(turns.out), "left out savers round-trip: " + kept.out);
+      turns.toggleTurn(2, 11);
+      check(!turns.out.get(2), "ticked back in");
+      for (int i = 0; i < 11; i++) {
+         turns.toggleTurn(i, 11);
+      }
+      check(turns.out.get(0, 11).cardinality() == 10, "the last saver in stays in: " + turns.out);
+      int only = turns.out.nextClearBit(0);
+      check(turns.nextInTurn(only, 11) == only, "with one in turn it follows itself");
+      try (java.io.FileWriter out = new java.io.FileWriter(file)) {
+         out.write("skip 99999999\nskip -3\nskip x\nskip 4\n");
+      }
+      Settings badSkips = new Settings(file);
+      badSkips.load();
+      check(badSkips.out.cardinality() == 1 && badSkips.out.get(4), "damaged skip lines ignored: " + badSkips.out);
+
       checkTank();
       checkMaze();
       checkGallery();
@@ -202,6 +227,8 @@ public class SaverCheck {
          for (java.awt.Rectangle c : cells) {
             java.awt.Rectangle b = Gallery.badge(c, Gallery.textSize(size[0], size[1]));
             check(c.contains(b) && b.height >= 16 && b.width >= 36, "the Play badge inside its screen and tappable" + at + ": " + b);
+            java.awt.Rectangle t = Gallery.turnBox(c, Gallery.textSize(size[0], size[1]));
+            check(c.contains(t) && t.height >= 16 && t.width >= 44 && !t.intersects(b), "the In turn box inside its screen, tappable, apart from Play" + at + ": " + t);
          }
          System.out.println("Gallery" + at + ": " + Gallery.columns(cells) + " across, " + cells[0].width + "x" + cells[0].height);
       }
@@ -236,6 +263,35 @@ public class SaverCheck {
          check(litPixels(image.getSubimage(r.x, r.y, r.width, r.height)) > 0, "button " + k + " is drawn");
       }
       check(gallery.button(0, 0) == -1, "a click on the header presses no button");
+      for (int i = 0; i < list.size(); i++) {
+         java.awt.Rectangle t = Gallery.turnBox(gallery.cell(i), Gallery.textSize(960, 540));
+         check(gallery.turnAt(t.x + t.width / 2, t.y + t.height / 2) == i && gallery.playAt(t.x + t.width / 2, t.y + t.height / 2) == -1,
+            "a click on screen " + i + "'s In turn box presses only it");
+      }
+      // Left out of the turns: the screen dims and the box empties, the rest stay as they were.
+      java.awt.Rectangle first = gallery.cell(0);
+      java.awt.Rectangle box = Gallery.turnBox(first, Gallery.textSize(960, 540));
+      int greenBefore = greenPixels(image.getSubimage(box.x, box.y, box.width, box.height));
+      gallery.out.set(0);
+      BufferedImage dimmed = new BufferedImage(960, 540, BufferedImage.TYPE_INT_RGB);
+      g = dimmed.createGraphics();
+      gallery.paint(g, 960, 540, 1920, 1080);
+      g.dispose();
+      check(greenBefore > 20 && greenPixels(dimmed.getSubimage(box.x, box.y, box.width, box.height)) < greenBefore / 4,
+         "a saver left out has an empty box: " + greenBefore);
+      // The Aquarium's screen under its box and left of its Play badge.
+      java.awt.Rectangle tank = gallery.cell(8);
+      java.awt.Rectangle chip = Gallery.turnBox(tank, Gallery.textSize(960, 540));
+      java.awt.Rectangle mid = new java.awt.Rectangle(tank.x, chip.y + chip.height, tank.width / 2 - 4, tank.y + tank.height - chip.y - chip.height);
+      long lit = brightness(image.getSubimage(mid.x, mid.y, mid.width, mid.height));
+      check(lit > 0 && brightness(dimmed.getSubimage(mid.x, mid.y, mid.width, mid.height)) == lit, "a saver in turn is not dimmed");
+      gallery.out.set(8);
+      g = dimmed.createGraphics();
+      gallery.paint(g, 960, 540, 1920, 1080);
+      g.dispose();
+      long dim = brightness(dimmed.getSubimage(mid.x, mid.y, mid.width, mid.height));
+      check(dim < lit / 2, "a saver left out is dimmed on the wall: " + dim + " of " + lit);
+      gallery.out.clear();
       gallery.move(-1, 0);
       int last = list.size() - 1;
       check(gallery.selected == last, "Left from the first wraps to the last");
@@ -510,6 +566,28 @@ public class SaverCheck {
       Music.live(false);
       check(Music.sounding() == 0 && open[0] == 0, "off lets every note go: " + open[0]);
       Music.listen(null);
+   }
+
+   private static int greenPixels(BufferedImage image) {
+      int n = 0;
+      for (int y = 0; y < image.getHeight(); y++) {
+         for (int x = 0; x < image.getWidth(); x++) {
+            Color c = new Color(image.getRGB(x, y));
+            n += c.getGreen() > 200 && c.getRed() < 180 && c.getBlue() < 180 ? 1 : 0;
+         }
+      }
+      return n;
+   }
+
+   private static long brightness(BufferedImage image) {
+      long sum = 0;
+      for (int y = 0; y < image.getHeight(); y++) {
+         for (int x = 0; x < image.getWidth(); x++) {
+            int rgb = image.getRGB(x, y);
+            sum += ((rgb >> 16) & 255) + ((rgb >> 8) & 255) + (rgb & 255);
+         }
+      }
+      return sum;
    }
 
    private static List<Saver> savers() {
