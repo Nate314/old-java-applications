@@ -38,13 +38,16 @@ final class Sorts {
 		final String note;
 		/** A value the note names that is not in the list (merge sort's left value, kept in its spare array). */
 		final int c;
+		/** The line of the sort's {@link #SOURCE} that did it, counted from 0. */
+		final int line;
 
-		Step(int kind, int a, int b, String note, int c) {
+		Step(int kind, int a, int b, String note, int c, int line) {
 			this.kind = kind;
 			this.a = a;
 			this.b = b;
 			this.note = note;
 			this.c = c;
+			this.line = line;
 		}
 
 		/** The note with its values filled in, for the values after this step. */
@@ -78,6 +81,87 @@ final class Sorts {
 			}
 		}
 	}
+
+	/**
+	 * Each sort's code as the Code view shows it: the methods below without the recording, so each compare reads
+	 * "a > b" for the step's two values in order. A step's {@link Step#line} indexes this.
+	 */
+	static final String[][] SOURCE = { {
+			"for (int end = n - 1; end > 0; end--) {",
+			"  boolean swapped = false;",
+			"  for (int i = 0; i < end; i++) {",
+			"    if (v[i] > v[i + 1]) {",
+			"      swap(i, i + 1);",
+			"      swapped = true;",
+			"    }",
+			"  }",
+			"  if (!swapped) return;",
+			"}" }, {
+			"for (int i = 0; i < n - 1; i++) {",
+			"  int smallest = i;",
+			"  for (int j = i + 1; j < n; j++) {",
+			"    if (v[smallest] > v[j]) {",
+			"      smallest = j;",
+			"    }",
+			"  }",
+			"  if (smallest != i) {",
+			"    swap(i, smallest);",
+			"  }",
+			"}" }, {
+			"for (int i = 1; i < n; i++) {",
+			"  for (int j = i; j > 0; j--) {",
+			"    if (!(v[j - 1] > v[j])) break;",
+			"    swap(j - 1, j);",
+			"  }",
+			"}" }, {
+			"void mergeSort(int lo, int hi) {",
+			"  if (lo >= hi) return;",
+			"  int mid = (lo + hi) / 2;",
+			"  mergeSort(lo, mid);",
+			"  mergeSort(mid + 1, hi);",
+			"  System.arraycopy(v, lo, spare, lo, hi - lo + 1);",
+			"  int i = lo, j = mid + 1;",
+			"  for (int k = lo; k <= hi; k++) {",
+			"    if (i > mid) v[k] = spare[j++];",
+			"    else if (j > hi) v[k] = spare[i++];",
+			"    else if (spare[i] > spare[j])",
+			"      v[k] = spare[j++];",
+			"    else v[k] = spare[i++];",
+			"  }",
+			"}" }, {
+			"void quick(int lo, int hi) {",
+			"  while (lo < hi) {",
+			"    int store = lo;",
+			"    for (int i = lo; i < hi; i++) {",
+			"      if (v[hi] > v[i]) {",
+			"        if (i != store) swap(i, store);",
+			"        store++;",
+			"      }",
+			"    }",
+			"    if (store != hi) swap(store, hi);",
+			"    if (store - lo < hi - store) {",
+			"      quick(lo, store - 1); lo = store + 1;",
+			"    } else {",
+			"      quick(store + 1, hi); hi = store - 1;",
+			"    }",
+			"  }",
+			"}" }, {
+			"for (int i = n / 2 - 1; i >= 0; i--)",
+			"  siftDown(i, n);",
+			"for (int end = n - 1; end > 0; end--) {",
+			"  swap(0, end);",
+			"  siftDown(0, end);",
+			"}",
+			"void siftDown(int i, int size) {",
+			"  while (2 * i + 1 < size) {",
+			"    int child = 2 * i + 1;",
+			"    if (child + 1 < size",
+			"        && v[child + 1] > v[child]) child++;",
+			"    if (!(v[child] > v[i])) return;",
+			"    swap(i, child);",
+			"    i = child;",
+			"  }",
+			"}" } };
 
 	private Sorts() {
 	}
@@ -164,21 +248,21 @@ final class Sorts {
 		}
 
 		/** v[i] > v[j], recorded as a compare with the note for its answer. */
-		boolean greater(int i, int j, String ifGreater, String ifNot) {
+		boolean greater(int line, int i, int j, String ifGreater, String ifNot) {
 			boolean greater = v[i] > v[j];
-			steps.add(new Step(COMPARE, i, j, greater ? ifGreater : ifNot, 0));
+			steps.add(new Step(COMPARE, i, j, greater ? ifGreater : ifNot, 0, line));
 			return greater;
 		}
 
-		void swap(int i, int j, String note) {
-			steps.add(new Step(SWAP, i, j, note, 0));
+		void swap(int line, int i, int j, String note) {
+			steps.add(new Step(SWAP, i, j, note, 0, line));
 			int t = v[i];
 			v[i] = v[j];
 			v[j] = t;
 		}
 
-		void write(int i, int value, String note) {
-			steps.add(new Step(WRITE, i, value, note, 0));
+		void write(int line, int i, int value, String note) {
+			steps.add(new Step(WRITE, i, value, note, 0, line));
 			v[i] = value;
 		}
 	}
@@ -188,9 +272,9 @@ final class Sorts {
 		for (int end = r.v.length - 1; end > 0; end--) {
 			boolean swapped = false;
 			for (int i = 0; i < end; i++) {
-				if (r.greater(i, i + 1, "%a is bigger than its right neighbor %b, so they swap.",
+				if (r.greater(3, i, i + 1, "%a is bigger than its right neighbor %b, so they swap.",
 						"%a is not bigger than its right neighbor %b, so they stay.")) {
-					r.swap(i, i + 1, "They swap: %b moves right, toward the end.");
+					r.swap(4, i, i + 1, "They swap: %b moves right, toward the end.");
 					swapped = true;
 				}
 			}
@@ -206,13 +290,13 @@ final class Sorts {
 		for (int i = 0; i < n - 1; i++) {
 			int smallest = i;
 			for (int j = i + 1; j < n; j++) {
-				if (r.greater(smallest, j, "%b is smaller than %a, the smallest so far, so %b is the new smallest.",
+				if (r.greater(3, smallest, j, "%b is smaller than %a, the smallest so far, so %b is the new smallest.",
 						"%b is not smaller than %a, the smallest so far.")) {
 					smallest = j;
 				}
 			}
 			if (smallest != i) {
-				r.swap(i, smallest, "The smallest of the rest, %a, swaps into place %A.");
+				r.swap(8, i, smallest, "The smallest of the rest, %a, swaps into place %A.");
 			}
 		}
 	}
@@ -220,9 +304,9 @@ final class Sorts {
 	/** Takes each value in turn and swaps it left past every bigger one. */
 	private static void insertion(Recorder r) {
 		for (int i = 1; i < r.v.length; i++) {
-			for (int j = i; j > 0 && r.greater(j - 1, j, "%a is bigger than %b, so %b steps left past it.",
+			for (int j = i; j > 0 && r.greater(2, j - 1, j, "%a is bigger than %b, so %b steps left past it.",
 					"%a is not bigger than %b, so %b has found its place."); j--) {
-				r.swap(j - 1, j, "%a steps left to place %A.");
+				r.swap(3, j - 1, j, "%a steps left to place %A.");
 			}
 		}
 	}
@@ -241,6 +325,7 @@ final class Sorts {
 		for (int k = lo; k <= hi; k++) {
 			boolean takeRight;
 			String note = "One half is used up, so %a, next from the other, goes to place %A.";
+			int line = i > mid ? 8 : 9;
 			if (i > mid) {
 				takeRight = true;
 			} else if (j > hi) {
@@ -250,10 +335,11 @@ final class Sorts {
 				// the right value it is weighed against, and its note names the left value as c.
 				takeRight = spare[i] > spare[j];
 				r.steps.add(new Step(COMPARE, k, j, takeRight ? "%b from the right half is smaller than %c from the left, so %b goes to place %A."
-						: "%c from the left half is not bigger than %b from the right, so %c goes to place %A.", spare[i]));
+						: "%c from the left half is not bigger than %b from the right, so %c goes to place %A.", spare[i], 10));
 				note = "%a goes to place %A.";
+				line = takeRight ? 11 : 12;
 			}
-			r.write(k, takeRight ? spare[j++] : spare[i++], note);
+			r.write(line, k, takeRight ? spare[j++] : spare[i++], note);
 		}
 	}
 
@@ -262,16 +348,16 @@ final class Sorts {
 		while (lo < hi) {
 			int store = lo;
 			for (int i = lo; i < hi; i++) {
-				if (r.greater(hi, i, "%b is smaller than the pivot %a, so it joins the small side.",
+				if (r.greater(4, hi, i, "%b is smaller than the pivot %a, so it joins the small side.",
 						"%b is not smaller than the pivot %a, so it stays on the big side.")) {
 					if (i != store) {
-						r.swap(i, store, "%b swaps to the end of the small side, place %B.");
+						r.swap(5, i, store, "%b swaps to the end of the small side, place %B.");
 					}
 					store++;
 				}
 			}
 			if (store != hi) {
-				r.swap(store, hi, "The pivot %a swaps to place %A, between the two sides: its final place.");
+				r.swap(9, store, hi, "The pivot %a swaps to place %A, between the two sides: its final place.");
 			}
 			// Recurse into the smaller side and loop on the bigger, so the stack stays short.
 			if (store - lo < hi - store) {
@@ -291,7 +377,7 @@ final class Sorts {
 			siftDown(r, i, n);
 		}
 		for (int end = n - 1; end > 0; end--) {
-			r.swap(0, end, "The biggest left, %b, moves from the top of the heap to place %B, where it stays.");
+			r.swap(3, 0, end, "The biggest left, %b, moves from the top of the heap to place %B, where it stays.");
 			siftDown(r, 0, end);
 		}
 	}
@@ -302,15 +388,15 @@ final class Sorts {
 			if (child >= size) {
 				return;
 			}
-			if (child + 1 < size && r.greater(child + 1, child, "Of the two children, %a is bigger than %b.",
+			if (child + 1 < size && r.greater(10, child + 1, child, "Of the two children, %a is bigger than %b.",
 					"Of the two children, %a is not bigger than %b.")) {
 				child++;
 			}
-			if (!r.greater(child, i, "Child %a is bigger than its parent %b, so they swap.",
+			if (!r.greater(11, child, i, "Child %a is bigger than its parent %b, so they swap.",
 					"Child %a is not bigger than its parent %b, so the heap is in order here.")) {
 				return;
 			}
-			r.swap(i, child, "%a moves up and %b sinks down the heap.");
+			r.swap(12, i, child, "%a moves up and %b sinks down the heap.");
 			i = child;
 		}
 	}
