@@ -92,6 +92,8 @@ public final class CircleCreatorWindow extends JFrame {
    private final boolean fromFriend;
    /** True until the first shape is laid out: the size in the field is the saved one, perhaps from a roomier screen. */
    private boolean savedSize = true;
+   /** True when this window stands at the top left and the shape is built in the room at its right (see atSide). */
+   private boolean atSide;
    private final JLabel status = new JLabel(" ");
    private final DrawPad pad = new DrawPad(this::shade, () -> {
       this.stopPlaying();
@@ -570,7 +572,10 @@ public final class CircleCreatorWindow extends JFrame {
       this.mirrorButton.setText(this.pad.mirror() ? "Mirror: on" : "Mirror: off");
    }
 
-   /** Sizes the window for the chosen shape (wider and taller with the drawing pad) and keeps it top center. */
+   /**
+    * Sizes the window for the chosen shape (wider and taller with the drawing pad) and keeps it top center, or at
+    * the top left when that leaves the shape a much bigger square beside it (a phone on its side, a short screen).
+    */
    private void fitWindow() {
       boolean draw = this.drawing();
       Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
@@ -581,9 +586,31 @@ public final class CircleCreatorWindow extends JFrame {
       if (draw) {
          this.add(this.padPanel, beside ? BorderLayout.EAST : BorderLayout.SOUTH);
       }
-      this.setBounds(Math.max(0, (screen.width - width) / 2), 0, width, height);
+      this.atSide = atSide(screen.width, screen.height, width, height);
+      this.setBounds(this.atSide ? 0 : Math.max(0, (screen.width - width) / 2), 0, width, height);
       this.validate();
       this.repaint();
+   }
+
+   /**
+    * True when a window of this size leaves the shape a square at least half as big again at its right (the
+    * window at the left edge) as under it: on a phone on its side the shape gets the whole height.
+    */
+   static boolean atSide(int screenWidth, int screenHeight, int width, int height) {
+      int under = Math.min(screenWidth, screenHeight - height);
+      int right = Math.min(screenWidth - width, screenHeight);
+      return 2 * right > 3 * under;
+   }
+
+   /** The shape's room: the screen under this window, or right of it when it stands at the side. */
+   private Rectangle room() {
+      Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
+      if (this.atSide) {
+         int left = this.getX() + this.getWidth();
+         return new Rectangle(left, 0, screen.width - left, screen.height);
+      }
+      int top = this.getY() + this.getHeight();
+      return new Rectangle(0, top, screen.width, screen.height - top);
    }
 
    /**
@@ -593,8 +620,8 @@ public final class CircleCreatorWindow extends JFrame {
    private List<Rectangle> target() {
       this.showShapes();   // the pictures follow the colors and the drawing
       Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
-      int top = this.getY() + this.getHeight();
-      int maxSize = Math.max(2, Math.min(screen.width, screen.height - top));
+      Rectangle room = this.room();
+      int maxSize = Math.max(2, Math.min(room.width, room.height));
       int size;
       try {
          size = Integer.parseInt(this.sizeField.getText().trim());
@@ -632,7 +659,7 @@ public final class CircleCreatorWindow extends JFrame {
          this.remember();
       }
       List<Rectangle> pieces = Shapes.build(shape, size, word, this.pad.cells(),
-         screen.width / 2, top + (screen.height - top) / 2, screen.width * 9 / 10);
+         (int)room.getCenterX(), (int)room.getCenterY(), room.width * 9 / 10);
       this.carry(pieces, screen);
       if (pieces.isEmpty()) {
          this.status.setText("Draw on the pad and the windows follow.");
