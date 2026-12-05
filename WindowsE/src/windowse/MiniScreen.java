@@ -32,7 +32,7 @@ final class MiniScreen {
       int workH = h - bar;
       int icon = bar - 4;
       int n = Math.min(screen.windows.size(), 6);   // shortcut: one folder per window up to 6, as Windows groups them anyway
-      int ix = (w - (n + 1) * (icon + 4)) / 2;
+      int ix = startButton(screen, w, h).x;
       Graphics2D in = (Graphics2D) g.create();
       in.clipRect(x, y, w, h);   // a menu gliding off the screen stays on it
       in.setColor(WALL);
@@ -84,6 +84,14 @@ final class MiniScreen {
          }
       }
       in.dispose();
+   }
+
+   /** Where the taskbar's Start button sits on a screen w by h: x, y, width and height (it moves over as folders join it). */
+   static java.awt.Rectangle startButton(Screen screen, int w, int h) {
+      int bar = Math.max(8, h / 12);
+      int icon = bar - 4;
+      int n = Math.min(screen.windows.size(), 6);
+      return new java.awt.Rectangle((w - (n + 1) * (icon + 4)) / 2, h - bar + 2, icon, icon);
    }
 
    private static void paintStart(Graphics2D g, int sx, int sy, int sw, int sh) {

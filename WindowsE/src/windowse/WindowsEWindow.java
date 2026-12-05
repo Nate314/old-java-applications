@@ -92,7 +92,7 @@ public final class WindowsEWindow extends JFrame {
       this.keys = keys;
       this.copy = copy;
       this.page = page;
-      this.board = new ShortcutBoard(this::tap, this::pickAndPress, this::removeStep, this::setSteps, this::moveStep, pocketPad, lap, this.countField);
+      this.board = new ShortcutBoard(this::tap, this::pickAndPress, this::removeStep, this::setSteps, this::moveStep, this::act, pocketPad, lap, this.countField);
       this.setTitle(TITLE);
       this.setDefaultCloseOperation(3);
       this.setResizable(false);
@@ -251,6 +251,18 @@ public final class WindowsEWindow extends JFrame {
          : "Then each key you tap goes on the list, and a key tapped again counts once more: E E Left is Win+E x2, Win+Left");
       this.recordButton.getAccessibleContext().setAccessibleName(on ? "Done recording" : "Record taps as steps");
       this.board.recording(on);
+   }
+
+   /**
+    * The little monitor tapped or swiped: the shortcut that does that goes on the list as a recorded tap would, after
+    * what the monitor showed (the list, or the picked key and its count when the list is empty), and it is picked.
+    */
+   private void act(Shortcut shortcut) {
+      if (this.presser == null) {
+         List<Step> shown = this.plan();
+         this.pick(shortcut);
+         this.setSteps(recorded(shown, shortcut));
+      }
    }
 
    /** A double-clicked key: picked, then pressed as many times as the field says. */
