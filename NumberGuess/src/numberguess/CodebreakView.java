@@ -1,11 +1,11 @@
 package numberguess;
 
 import java.awt.BasicStroke;
-import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -119,62 +119,15 @@ final class CodebreakView {
 		g.drawString(count, grid.x, grid.y + grid.height + 18);
 	}
 
-	static Color coachColor(Codebreak.Coach coach) {
-		return coach == Codebreak.Coach.SHARP ? Board.POSSIBLE : coach == Codebreak.Coach.LUCKY ? Board.GOLD : Board.WARN;
-	}
-
 	/** After the game, in the grid's place: how many codes fitted after each guess, on a log scale, beside taking the best guess every time. */
 	private static void paintHindsight(Graphics2D g, Codebreak code, Rectangle box) {
 		Codebreak best = code.bestPlay();
-		List<Integer> yours = code.path(), theirs = best.path();
-		g.setColor(Board.CARD);
-		g.fillRoundRect(box.x, box.y, box.width, box.height, 10, 10);
-		int[] counts = new int[3];
+		List<Codebreak.Coach> reads = new ArrayList<>();
 		for (int i = 0; i < code.guesses().size(); i++) {
-			counts[code.coach(i).ordinal()]++;
+			reads.add(code.coach(i));
 		}
-		g.setFont(new Font("SansSerif", Font.BOLD, 13));
-		g.setColor(Board.TEXT);
-		Board.drawFitted(g, summary(code, best.guesses().size()), box.x + 10, box.y + 18, box.width - 20);
-		g.setFont(new Font("SansSerif", Font.PLAIN, 11));
-		g.setColor(Board.SOFT);
-		Board.drawFitted(g, counts[0] + " sharp, " + counts[1] + " lucky, " + counts[2] + " costly", box.x + 10, box.y + 33, box.width - 20);
-		FontMetrics metrics = g.getFontMetrics();
-		String top = Level.commas(Codebreak.ALL.size());
-		Rectangle plot = new Rectangle(box.x + 18 + metrics.stringWidth(top), box.y + 46, 0, box.height - 70);
-		plot.width = box.x + box.width - 14 - plot.x;
-		g.drawString(top, plot.x - 6 - metrics.stringWidth(top), plot.y + 4);
-		g.drawString("0", plot.x - 6 - metrics.stringWidth("0"), plot.y + plot.height + 4);
-		g.setColor(Board.RULED_OUT);
-		g.drawLine(plot.x, plot.y + plot.height, plot.x + plot.width, plot.y + plot.height);
-		int steps = Math.max(yours.size(), theirs.size()) - 1;
-		g.setStroke(new BasicStroke(2f));
-		paintPath(g, theirs, plot, steps, Board.DIM);
-		g.setStroke(new BasicStroke(3f));
-		paintPath(g, yours, plot, steps, Board.POSSIBLE);
-		g.setStroke(new BasicStroke(1f));
-		for (int i = 0; i <= steps; i++) {
-			int x = plot.x + plot.width * i / steps;
-			if (i < theirs.size()) {
-				g.setColor(Board.DIM);
-				g.fillOval(x - 3, yOn(plot, theirs.get(i)) - 3, 7, 7);
-			}
-			if (i < yours.size()) {
-				boolean missed = i == yours.size() - 1 && !code.isFound();
-				g.setColor(i == 0 ? Board.POSSIBLE : missed ? Board.HIGH : coachColor(code.coach(i - 1)));
-				g.fillOval(x - 5, yOn(plot, yours.get(i)) - 5, 11, 11);
-			}
-		}
-		// The key, under the plot at the right.
-		int keyX = box.x + box.width - 14 - 68 - metrics.stringWidth("Best guess"), keyY = box.y + box.height - 8;
-		g.setColor(Board.POSSIBLE);
-		g.fillRoundRect(keyX, keyY - 4, 16, 4, 3, 3);
-		g.setColor(Board.SOFT);
-		g.drawString("You", keyX + 20, keyY);
-		g.setColor(Board.DIM);
-		g.fillRoundRect(keyX + 48, keyY - 4, 16, 4, 3, 3);
-		g.setColor(Board.SOFT);
-		g.drawString("Best guess", keyX + 68, keyY);
+		PathChart.paint(g, box, summary(code, best.guesses().size()), PathChart.counts(reads), reads, code.isFound(), code.path(), best.path(),
+				Codebreak.ALL.size(), "Best guess");
 	}
 
 	/** The line over the chart: your guesses against the best guess every time. */
@@ -188,18 +141,6 @@ final class CodebreakView {
 			return "Luck beat the best guesses by " + (best - yours) + ".";
 		}
 		return yours == best ? "Even with the best guesses: " + best + " each." : takes + ", " + (yours - best) + " fewer.";
-	}
-
-	/** {@code left} codes on a log scale: all of them at the top, cracked at the bottom. */
-	private static int yOn(Rectangle plot, int left) {
-		return (int) Math.round(plot.y + plot.height * (1 - Math.log(left + 1) / Math.log(Codebreak.ALL.size() + 1.0)));
-	}
-
-	private static void paintPath(Graphics2D g, List<Integer> left, Rectangle plot, int steps, Color color) {
-		g.setColor(color);
-		for (int i = 1; i < left.size(); i++) {
-			g.drawLine(plot.x + plot.width * (i - 1) / steps, yOn(plot, left.get(i - 1)), plot.x + plot.width * i / steps, yOn(plot, left.get(i)));
-		}
 	}
 
 	/** One dot per guess allowed, the used ones lit (green for the one that cracked it). */
@@ -237,7 +178,7 @@ final class CodebreakView {
 				String text = Integer.toString(Codebreak.digit(guess, place));
 				g.drawString(text, boxX + (box - metrics.stringWidth(text)) / 2, y + 14);
 			}
-			g.setColor(coachColor(code.coach(i)));
+			g.setColor(PathChart.color(code.coach(i)));
 			g.fillRect(x, y + box + 1, Codebreak.LENGTH * (box + 1) - 1, 2);
 			int pegX = x + Codebreak.LENGTH * (box + 1) + 6;
 			for (int p = 0; p < Codebreak.LENGTH; p++) {
