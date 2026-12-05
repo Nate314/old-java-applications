@@ -40,7 +40,7 @@ public class Test {
    static final int DOCK_WIDTH = 420;
    static final int DOCK_KEY = 144;
    static final int DOCK_STRIP = 32;
-   /** Four rows of keys at least 44 px tall: E and D, R and Tab, the arrows, Practice, Show me and Scan to press. */
+   /** Four rows of keys at least 44 px tall: E and D, R and Tab, the arrows, Practice, Show me, Scan to press and the backlight. */
    static final int DOCK_HEIGHT = 240;
    /** The room the dock leaves under it, for the taskbar. */
    static final int DOCK_TASKBAR = 48;
@@ -113,6 +113,7 @@ public class Test {
       JFrame frame = new JFrame(TITLE);
       // After the first component: in the browser, that is what puts the saved files in place.
       Placement place = Placement.load(file);
+      WindowsKey.light(place.light);
       boolean dock = dock(screen.width, screen.height);
       // A finger does not hover, and the dock has no switch for it.
       java.util.function.BooleanSupplier hover = () -> place.hover && !dock;
@@ -141,6 +142,11 @@ public class Test {
       shelf.scanChanged = () -> {
          place.scan = shelf.scanning();
          place.save(file);
+      };
+      shelf.lightChanged = () -> {
+         place.light = WindowsKey.light;
+         place.save(file);
+         frame.repaint();
       };
       shelf.setVisible(place.shelf);
       if (!place.slid) {
