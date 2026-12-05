@@ -16,6 +16,15 @@ public final class LinkCheck {
       assert Link.parse("https://x.example/CircleSpawner/?shape=" + word + "&v=2").word.equals("IT'S 9:05?")
          : "read from a whole link, up to the next parameter";
 
+      // A message: its words one after another, '/' between them, sent without a '/' (a page passing the link on
+      // would write it %2F, and 2 and F are letters of a word).
+      assert Shapes.words("happy//birthday%/ / sam! ").equals(java.util.Arrays.asList("HAPPY", "BIRTHDAY", "SAM!"))
+         : "a message's words, cleaned, empty ones left out: " + Shapes.words("happy//birthday%/ / sam! ");
+      assert Shapes.words("A/B/C/D/E/F/G/H").size() == Shapes.MAX_WORDS : "at most six words";
+      String message = Link.code(Shapes.WORD, "Rainbow", "hi/there you!", "");
+      assert message.equals("WRHInTHERE_YOU!") : "the words joined by n: " + message;
+      assert Link.parse(message).word.equals("HI/THERE YOU!") : "the message comes back";
+
       DrawPad pad = new DrawPad(t -> java.awt.Color.BLUE, () -> { });
       pad.smile();
       pad.addFrame();

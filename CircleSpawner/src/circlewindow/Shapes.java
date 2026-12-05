@@ -19,6 +19,8 @@ final class Shapes {
    /** Grid cells across a ring, heart or star: fine enough to look smooth, coarse enough to stay a few dozen windows. */
    private static final int CELLS = 28;
    static final int MAX_WORD_LENGTH = 12;
+   /** A message spells up to this many words one after another. */
+   static final int MAX_WORDS = 6;
 
    private Shapes() {
    }
@@ -111,6 +113,18 @@ final class Shapes {
          fitted.add(new Rectangle(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)));
       }
       return fitted;
+   }
+
+   /** The words of a message, '/' between them (each cleaned as by cleanWord, empty ones left out), at most 6. */
+   static List<String> words(String message) {
+      List<String> words = new ArrayList<>();
+      for (String part : message.split("/")) {
+         String clean = cleanWord(part);
+         if (!clean.isEmpty() && words.size() < MAX_WORDS) {
+            words.add(clean);
+         }
+      }
+      return words;
    }
 
    /** The word in capitals with the characters the font cannot draw left out, at most MAX_WORD_LENGTH long. */
