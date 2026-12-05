@@ -74,6 +74,37 @@ public class CatchCheck {
       }
       check(game.state() == CatchGame.State.LOST && game.secondsLeft() == 0.0, "holes run the clock out");
 
+      // A lasso: only a stroke that ends near its start round enough sky closes.
+      double[][] square = loop(W / 2, H / 2, 50);
+      check(CatchGame.closed(square[0], square[1], square[0].length), "a square closes");
+      check(!CatchGame.closed(new double[]{0, 100, 200, 300}, new double[]{0, 0, 0, 0}, 4), "a line does not");
+      double[][] tiny = loop(W / 2, H / 2, 20);
+      check(!CatchGame.closed(tiny[0], tiny[1], tiny[0].length), "a tiny loop does not");
+      check(!CatchGame.closed(square[0], square[1], square[0].length - 10), "an open one does not");
+      check(CatchGame.inside(square[0], square[1], square[0].length, W / 2 + 40, H / 2 - 40) && !CatchGame.inside(square[0], square[1], square[0].length, W / 2 + 60, H / 2), "inside");
+      // Round the whole field: every gold star at once, a catch in a row each, so the third adds combo time.
+      game = new CatchGame(Night.DRIFT, W, H, new Random(4));
+      double[][] all = loop(W / 2, H / 2, W);
+      check(game.lasso(all[0], all[1], all[0].length).size() == 3 && game.caught() == 3 && game.combo() == 3, "lasso catches all three");
+      check(Math.abs(game.secondsLeft() - (Night.SECONDS + CatchGame.COMBO_BONUS)) < 1e-9, "lasso combo bonus");
+      check(game.lasso(square[0], square[1], 4).isEmpty() && game.caught() == 3, "an open stroke catches nothing");
+      check(game.lasso(all[0], all[1], all[0].length).size() == 3 && game.state() == CatchGame.State.CAUGHT && game.caught() == Night.DRIFT.goal(), "two lassos catch Drift");
+      check(game.lasso(all[0], all[1], all[0].length).isEmpty(), "none after the night");
+      // A black hole inside spoils the lasso: nothing caught and three seconds gone.
+      game = new CatchGame(Night.BURST, W, H, new Random(5));
+      hole = firstHole(game);
+      double[][] round = loop(hole.x, hole.y, 40);
+      java.util.List<CatchGame.Body> got = game.lasso(round[0], round[1], round[0].length);
+      check(got.size() == 1 && got.get(0).kind == CatchGame.Kind.HOLE && game.caught() == 0, "a hole spoils the lasso");
+      check(Math.abs(game.secondsLeft() - (Night.SECONDS - CatchGame.HOLE_PENALTY)) < 1e-9, "and costs time");
+      // Past the goal no more are caught: with five of Drift's six caught, a lasso round the field takes only one.
+      game = new CatchGame(Night.DRIFT, W, H, new Random(6));
+      for (int i = 0; i < 5; i++) {
+         gold = firstGold(game);
+         game.click(gold.x, gold.y);
+      }
+      check(game.lasso(all[0], all[1], all[0].length).size() == 1 && game.caught() == Night.DRIFT.goal(), "a lasso stops at the goal");
+
       // Supernova's black holes swallow stars left alone.
       game = new CatchGame(Night.SUPERNOVA, W, H, new Random(3));
       int swallowed = 0;
@@ -120,6 +151,26 @@ public class CatchCheck {
          game.step(tenths / 10.0);
       }
       return game;
+   }
+
+   /** A square loop {@code half} each side of a point, a point every 10 px, going round once. */
+   static double[][] loop(double x, double y, double half) {
+      java.util.List<double[]> points = new java.util.ArrayList<>();
+      double[][] corners = {{x - half, y - half}, {x + half, y - half}, {x + half, y + half}, {x - half, y + half}};
+      for (int c = 0; c < 4; c++) {
+         double[] a = corners[c];
+         double[] b = corners[(c + 1) % 4];
+         int steps = (int)Math.ceil(2 * half / 10);
+         for (int i = 0; i < steps; i++) {
+            points.add(new double[]{a[0] + (b[0] - a[0]) * i / steps, a[1] + (b[1] - a[1]) * i / steps});
+         }
+      }
+      double[][] out = new double[2][points.size()];
+      for (int i = 0; i < points.size(); i++) {
+         out[0][i] = points.get(i)[0];
+         out[1][i] = points.get(i)[1];
+      }
+      return out;
    }
 
    private static CatchGame.Body firstGold(CatchGame game) {
