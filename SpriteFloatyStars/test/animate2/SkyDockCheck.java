@@ -15,18 +15,18 @@ public class SkyDockCheck {
       // are tall enough for a finger, and a press in the middle of each finds its key.
       for (int width : new int[]{320, 360, 400, 640, 800}) {
          for (int mode = 0; mode < StarField.MODE_NAMES.length; mode++) {
-            fits(field(mode, width, 700), width, mode, mode == StarField.SKY_WRITING ? 8 : mode == StarField.FLOCK || mode == StarField.ORBITS ? 7 : 6);
+            fits(field(mode, width, 700), width, mode, mode == StarField.SKY_WRITING ? 9 : mode == StarField.FLOCK || mode == StarField.ORBITS ? 8 : 7);
          }
          // Sky writing with a picture drawn has Show too, and still fits.
          StarField drawn = field(StarField.SKY_WRITING, width, 700);
          drawn.skyWriting().startStroke(20, 20);
          drawn.skyWriting().drawTo(width - 20, 200);
          paint(drawn);
-         fits(drawn, width, StarField.SKY_WRITING, 9);
-         // In the browser it has Send as well, and all ten still fit.
+         fits(drawn, width, StarField.SKY_WRITING, 10);
+         // In the browser it has Send as well, and all eleven still fit.
          drawn.linked("https://example.com/SpriteFloatyStars/index.html");
          paint(drawn);
-         fits(drawn, width, StarField.SKY_WRITING, 10);
+         fits(drawn, width, StarField.SKY_WRITING, 11);
       }
 
       // Pressing a button does what its key does, and the stars are not pulled or burst by that press.
@@ -39,6 +39,9 @@ public class SkyDockCheck {
       check(titles[0] == 1, "the window hears about the change");
       paint(field);
       check(chip(field, KeyEvent.VK_T).lit, "Trails shows lit while on");
+      press(hand, field, find(field, KeyEvent.VK_C));
+      paint(field);
+      check(field.lines() && chip(field, KeyEvent.VK_C).lit, "Lines turns the constellation lines on and shows lit");
       press(hand, field, find(field, KeyEvent.VK_RIGHT));
       check(field.mode() == 1, "the arrow after the name goes on to the next sky");
       paint(field);
