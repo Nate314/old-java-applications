@@ -7,7 +7,7 @@ import java.util.List;
 
 /**
  * The battlefield of one round: concrete walls that stop tanks and shells. Shells bounce off a wall as they do off the
- * edge of the field (once in all), so a wall is cover and a cushion for bank shots. Each round is fought on the next
+ * edge of the field (once in all), so a wall is cover and a cushion for bank shots, until five shells crumble it. Each round is fought on the next
  * layout, placed by fractions of the field so it fits any window; a wall that would sit on a tank is left out.
  */
 public class Arena
@@ -49,13 +49,18 @@ public class Arena
         }
     }
 
-    /** One wall, a rectangle. */
+    /** Shells a wall takes before it crumbles; it stands again in the next round. */
+    public static final int STRENGTH = 5;
+
+    /** One wall, a rectangle, and where shells have struck it this round. */
     public static final class Wall
     {
         public final double left;
         public final double top;
         public final double right;
         public final double bottom;
+        /** Each shell that struck the wall: x and y on its face. */
+        private final List<double[]> dents = new ArrayList<>();
 
         Wall(double left, double top, double right, double bottom)
         {
@@ -63,6 +68,11 @@ public class Arena
             this.top = top;
             this.right = right;
             this.bottom = bottom;
+        }
+
+        public List<double[]> dents()
+        {
+            return dents;
         }
 
         boolean overlaps(double l, double t, double r, double b)
@@ -160,6 +170,17 @@ public class Arena
         this.walls = walls;
     }
 
+    /**
+     * A shell struck this wall at (x, y); after {@link #STRENGTH} strikes the wall crumbles and is gone for the rest of
+     * the round. Returns whether it crumbled.
+     */
+    public boolean strike(Wall wall, double x, double y)
+    {
+        wall.dents.add(new double[] { Math.max(wall.left + 2, Math.min(wall.right - 2, x)),
+                        Math.max(wall.top + 2, Math.min(wall.bottom - 2, y)) });
+        return wall.dents.size() >= STRENGTH && walls.remove(wall);
+    }
+
     /** Places the layout's walls on a field of this size, leaving out any that would overlap a tank. */
     public static Arena build(Layout layout, int width, int height, Tank... tanks)
     {
@@ -173,7 +194,7 @@ public class Arena
             Wall wall = new Wall(cx - ww / 2, cy - wh / 2, cx + ww / 2, cy + wh / 2);
             if (clearOf(wall, tanks)) walls.add(wall);
         }
-        return new Arena(layout, Collections.unmodifiableList(walls));
+        return new Arena(layout, walls);
     }
 
     /** Whether a wall leaves room round every tank (where they start, when the arena is placed). */
@@ -287,7 +308,7 @@ public class Arena
 
     public List<Wall> walls()
     {
-        return walls;
+        return Collections.unmodifiableList(walls);
     }
 
     /** Whether a tank's square (unturned, like the edge of the field) centered here would touch a wall. */
@@ -300,15 +321,15 @@ public class Arena
 
     /**
      * The first wall the segment runs into, grown by {@code margin}: the fraction along it, the side it came through
-     * (see {@link Wall#entry}), or null when the way is clear.
+     * (see {@link Wall#entry}) and the wall's index in {@link #walls}, or null when the way is clear.
      */
     public double[] firstHit(double x1, double y1, double x2, double y2, double margin)
     {
         double[] first = null;
-        for (Wall wall : walls)
+        for (int i = 0; i < walls.size(); i++)
         {
-            double[] hit = wall.entry(x1, y1, x2, y2, margin);
-            if (hit != null && (first == null || hit[0] < first[0])) first = hit;
+            double[] hit = walls.get(i).entry(x1, y1, x2, y2, margin);
+            if (hit != null && (first == null || hit[0] < first[0])) first = new double[] { hit[0], hit[1], i };
         }
         return first;
     }

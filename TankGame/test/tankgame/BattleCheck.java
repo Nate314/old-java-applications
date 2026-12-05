@@ -39,6 +39,7 @@ public final class BattleCheck
         tanksAreSolid();
         reloadLimitsFire();
         wallsStopShellsAndTanks();
+        wallsCrumble();
         arenasFitTheField();
         eachLayoutHasItsOwnGround();
         eachGroundHasItsWallsKicksAndAir();
@@ -193,6 +194,49 @@ public final class BattleCheck
         close.update(W, H, shells, far, bunker);
         Shell point = shells.get(0);
         assert shells.size() == 1 && point.move(W, H, bunker) && point.bounced() && point.x() < wall.left;
+    }
+
+    /**
+     * A wall takes {@link Arena#STRENGTH} shells and crumbles on the last, with its sound and rubble, opening the way;
+     * the next round's battlefield has it back.
+     */
+    private static void wallsCrumble()
+    {
+        Script redKeys = new Script();
+        Script greenKeys = new Script();
+        Tank red = new Tank("Red", Color.RED, redKeys, 100, 250, 90);
+        Tank green = new Tank("Green", Color.GREEN, greenKeys, 380, 250, 270);
+        Battle battle = new Battle(red, green, new ComputerControls(new Random(1)), null);
+        Sounds sounds = Sounds.silent();
+        battle.setSounds(sounds);
+        battle.tick(W, H);
+        greenKeys.fire = true;
+        battle.tick(W, H);
+        for (int i = 0; i < Battle.ROUND_START_TICKS; i++) battle.tick(W, H);
+        assert battle.phase() == Battle.Phase.FIGHT && battle.arena().name().equals("Stepping Stones");
+        Arena.Wall middle = battle.arena().walls().get(1);
+        assert middle.top < 250 && middle.bottom > 250 && middle.left < 250 && middle.right > 250;
+        // Shells down onto the middle stone: each one dents it, the fifth brings it down.
+        boolean fell = false;
+        for (int shot = 1; shot <= Arena.STRENGTH; shot++)
+        {
+            battle.shells().add(new Shell(red, 200, 160, 0.6, 0.8)); // bounces off up and away, clear of the top stone
+            for (int i = 0; i < 60 && !battle.shells().isEmpty(); i++)
+            {
+                battle.tick(W, H);
+                fell |= battle.fallen().contains(middle);
+            }
+            assert battle.shells().isEmpty() : "shell " + shot + " still flying";
+            boolean standing = battle.arena().walls().contains(middle);
+            assert standing == shot < Arena.STRENGTH : "after " + shot + " shells the wall is " + (standing ? "up" : "down");
+            if (standing) assert middle.dents().size() == shot : middle.dents().size() + " dents after " + shot;
+        }
+        assert fell && sounds.heard().contains("crumble") : sounds.heard();
+        assert battle.arena().walls().size() == 2 && battle.arena().clear(250, 160, 250, 340);
+        assert red.health() == 3 && green.health() == 3 : "a crumbling wall hurt a tank";
+        // A new round puts the wall back up.
+        Arena next = Arena.build(Arena.LAYOUTS.get(0), W, H, red, green);
+        assert next.walls().size() == 3 && next.walls().get(1).dents().isEmpty();
     }
 
     /** The four layouts are fought on four different grounds; the open field and your own battlefield on the meadow. */
@@ -782,6 +826,7 @@ public final class BattleCheck
             Tank red = new Tank("Red", Color.RED, bottom, at[0][0], at[0][1], at[0][2]);
             Tank green = new Tank("Green", Color.GREEN, new Script(), at[1][0], at[1][1], at[1][2]);
             Battle battle = new Battle(red, green, new ComputerControls(random), null);
+            battle.setRandom(random); // crates from the fixed seed too, so the check gives the same result every run
             battle.setSupplies(true);
             battle.startMatch(true);
             int ticks = 0;

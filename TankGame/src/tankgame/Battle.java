@@ -64,6 +64,8 @@ public class Battle
     private final List<Spark> sparks            = new ArrayList<>();
     /** Marks this tick's blasts left on the ground: x, y and radius. */
     private final List<double[]> scorches       = new ArrayList<>();
+    /** Walls that crumbled this tick, for their rubble on the ground. */
+    private final List<Arena.Wall> fallen       = new ArrayList<>();
     private static final Color CHIPS            = new Color(170, 165, 155);
     /** How far the field shakes, in px: set by hits and blasts, dying away each tick. */
     private double           shake;
@@ -277,6 +279,7 @@ public class Battle
             return;
         }
         scorches.clear();
+        fallen.clear();
         shake = shake < 0.3 ? 0 : shake * 0.8;
         placeArena(width, height);
         sparks.removeIf(spark -> !spark.move());
@@ -436,10 +439,12 @@ public class Battle
         return null;
     }
 
-    /** Moves a shell one tick, chipping a wall it bounces off; returns false once it is gone. */
+    /** Moves a shell one tick, chipping a wall it strikes (crumbling it at the last strike); returns false once it is gone. */
     private boolean fly(Shell shell, int width, int height)
     {
         boolean flying = shell.move(width, height, arena);
+        Arena.Wall wall = shell.struck();
+        if (wall != null && arena.strike(wall, shell.x(), shell.y())) crumble(wall);
         if (shell.bounced())
         {
             Spark.burst(sparks, shell.x(), shell.y(), 5, 2, CHIPS);
@@ -454,6 +459,27 @@ public class Battle
             shake(2);
         }
         return flying;
+    }
+
+    /** A wall falls in a cloud of its own material, leaving rubble on the ground for the rest of the round. */
+    private void crumble(Arena.Wall wall)
+    {
+        Color stone = Terrain.of(arena).body();
+        double cx = (wall.left + wall.right) / 2;
+        double cy = (wall.top + wall.bottom) / 2;
+        double length = Math.max(wall.right - wall.left, wall.bottom - wall.top);
+        // Scraps and dust all along the wall, so a long wall falls along its length.
+        for (double f = 0.1; f < 1; f += 0.2)
+        {
+            double x = wall.left + (wall.right - wall.left) * f;
+            double y = wall.top + (wall.bottom - wall.top) * f;
+            Spark.scraps(sparks, x, y, 4, stone);
+            Spark.dust(sparks, x, y, 0, -0.3, Tank.shade(stone, 1.2), 34);
+        }
+        Spark.blast(sparks, cx, cy, Math.min(120, length));
+        shake(6);
+        sounds.crumble();
+        fallen.add(wall);
     }
 
     /** Applies a hit if the shell struck the tank; returns whether the shell is used up. */
@@ -726,6 +752,12 @@ public class Battle
     public Arena arena()
     {
         return arena;
+    }
+
+    /** Walls that crumbled this tick. */
+    public List<Arena.Wall> fallen()
+    {
+        return fallen;
     }
 
     /** Blast marks this tick left on the ground: x, y and radius each. */

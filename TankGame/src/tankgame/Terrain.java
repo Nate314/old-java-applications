@@ -1,5 +1,6 @@
 package tankgame;
 
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.util.List;
@@ -103,8 +104,7 @@ public enum Terrain
         boolean across = w >= h;
         g.setColor(new Color(0, 0, 0, 80));
         g.fillRoundRect(l + 6, t + 8, w, h, 6, 6);
-        Color body = this == DESERT ? new Color(186, 136, 86) : this == SNOW ? new Color(136, 142, 152)
-                        : this == MUD ? new Color(150, 136, 96) : new Color(150, 146, 138);
+        Color body = body();
         g.setColor(body);
         g.fillRect(l, t, w, h);
         Graphics2D c = (Graphics2D) g.create();
@@ -173,6 +173,7 @@ public enum Terrain
                 }
                 break;
         }
+        dents(c, wall, body);
         c.dispose();
         g.setColor(Tank.shade(body, 0.4));
         g.drawRect(l, t, w - 1, h - 1);
@@ -182,6 +183,74 @@ public enum Terrain
             g.setColor(new Color(214, 186, 132));
             for (int x = l + 4; x < l + w - 4; x += 12) g.fillOval(x - 4, t + h - 4, 18, 9);
             for (int y = t + 4; y < t + h - 4; y += 12) g.fillOval(l + w - 4, y - 4, 9, 18);
+        }
+    }
+
+    /** The color of this ground's walls. */
+    public Color body()
+    {
+        return this == DESERT ? new Color(186, 136, 86) : this == SNOW ? new Color(136, 142, 152)
+                        : this == MUD ? new Color(150, 136, 96) : new Color(150, 146, 138);
+    }
+
+    /**
+     * Where shells struck the wall: a dark pit at each, and cracks from it that run longer with every strike, so a wall
+     * about to crumble looks it.
+     */
+    private static void dents(Graphics2D g, Arena.Wall wall, Color body)
+    {
+        List<double[]> dents = wall.dents();
+        if (dents.isEmpty()) return;
+        g.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        int reach = 4 + 6 * dents.size();
+        for (double[] dent : dents)
+        {
+            int x = (int) Math.round(dent[0]);
+            int y = (int) Math.round(dent[1]);
+            // Seeded by the dent's place, so its cracks keep their shape and only grow.
+            Random random = new Random(x * 131 + y);
+            g.setColor(Tank.shade(body, 0.35));
+            for (int i = 0; i < 3; i++)
+            {
+                double angle = random.nextDouble() * 2 * Math.PI;
+                double px = x;
+                double py = y;
+                for (int step = 0; step < reach; step += 6)
+                {
+                    angle += random.nextDouble() - 0.5;
+                    double nx = px + Math.cos(angle) * 6;
+                    double ny = py + Math.sin(angle) * 6;
+                    g.drawLine((int) px, (int) py, (int) nx, (int) ny);
+                    px = nx;
+                    py = ny;
+                }
+            }
+            g.setColor(Tank.shade(body, 0.45));
+            g.fillOval(x - 5, y - 5, 10, 10);
+            g.setColor(Tank.shade(body, 0.25));
+            g.fillOval(x - 3, y - 3, 6, 6);
+        }
+        g.setStroke(new BasicStroke(1));
+    }
+
+    /** What is left of a crumbled wall: dust over its footprint and lumps of its material strewn round it. */
+    public void rubble(Graphics2D g, Arena.Wall wall)
+    {
+        Color body = body();
+        double w = wall.right - wall.left;
+        double h = wall.bottom - wall.top;
+        g.setColor(new Color(40, 34, 26, 60));
+        g.fillRoundRect((int) wall.left - 4, (int) wall.top - 4, (int) w + 8, (int) h + 8, 14, 14);
+        Random random = new Random((long) wall.left * 31 + (long) wall.top);
+        for (int i = 0; i < (w + h) / 2; i++)
+        {
+            int r = 3 + random.nextInt(6);
+            double x = wall.left - 6 + random.nextDouble() * (w + 12);
+            double y = wall.top - 6 + random.nextDouble() * (h + 12);
+            g.setColor(Tank.shade(body, 0.45));
+            g.fillOval((int) x + 1, (int) y + 1, r, r);
+            g.setColor(Tank.shade(body, 0.8 + random.nextInt(4) * 0.12));
+            g.fillOval((int) x, (int) y, r, r);
         }
     }
 

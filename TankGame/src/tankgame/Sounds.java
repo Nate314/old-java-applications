@@ -116,6 +116,15 @@ final class Sounds
         note(SHOT, 43, 75, 0, 120);
     }
 
+    /** A wall crumbles: a low thud and a long rumble. */
+    void crumble()
+    {
+        cue("crumble");
+        note(DRUMS, 35, 120, 0, 200);
+        note(DRUMS, 41, 100, 90, 200);
+        note(SHOT, 31, 110, 0, 600);
+    }
+
     /** A shell takes a health square. */
     void hit()
     {
