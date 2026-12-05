@@ -128,6 +128,32 @@ public class LayoutCheck {
 			root.release();
 			fits(lab, "Square root, let go at " + x);
 		}
+		// Pathfinding, All five: on the example map the race fits as it plays, lists all five at the goal, and a press
+		// on a map follows that search.
+		show(lab, 4);
+		PathPage path = (PathPage) pages[4];
+		Field algorithm = PathPage.class.getDeclaredField("algorithm");
+		algorithm.setAccessible(true);
+		key(lab, 'x');
+		for (int i = 0; i < 6 && (int) algorithm.get(path) != Paths.NAMES.length; i++) {
+			key(lab, 'a');
+		}
+		check((int) algorithm.get(path) == Paths.NAMES.length, "Pathfinding: A reaches All five");
+		for (int tick = 0; path.tick(); tick++) {
+			if (tick % 25 == 0) {
+				fits(lab, "Pathfinding, All five, tick " + tick);
+			}
+		}
+		Method finishers = PathPage.class.getDeclaredMethod("finishers");
+		finishers.setAccessible(true);
+		check(((java.util.List<?>) finishers.invoke(path)).size() == Paths.NAMES.length, "Pathfinding, All five: all five reach the goal");
+		fits(lab, "Pathfinding, All five, done");
+		Method tileX = PathPage.class.getDeclaredMethod("tileX", int.class);
+		tileX.setAccessible(true);
+		Method tileY = PathPage.class.getDeclaredMethod("tileY", int.class);
+		tileY.setAccessible(true);
+		press.invoke(lab, (int) tileX.invoke(null, Paths.DIJKSTRA) + 50, 72 + (int) tileY.invoke(null, Paths.DIJKSTRA) + 50);
+		check((int) algorithm.get(path) == Paths.DIJKSTRA, "Pathfinding, All five: a press on Dijkstra's map follows it");
 		// Weigh until sorted: the results list fits too.
 		show(lab, 6);
 		for (int i = 0; i < 25; i++) {
