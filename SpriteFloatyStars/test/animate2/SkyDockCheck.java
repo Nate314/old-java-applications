@@ -15,20 +15,14 @@ public class SkyDockCheck {
       // are tall enough for a finger, and a press in the middle of each finds its key.
       for (int width : new int[]{320, 360, 400, 640, 800}) {
          for (int mode = 0; mode < StarField.MODE_NAMES.length; mode++) {
-            StarField field = field(mode, width, 700);
-            List<SkyDock.Chip> chips = field.dockChips();
-            check(chips.size() == (mode == StarField.SKY_WRITING ? 8 : 6), width + " mode " + mode + ": all the buttons");
-            for (int i = 0; i < chips.size(); i++) {
-               Rectangle box = chips.get(i).box;
-               check(box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= 700, width + " mode " + mode + ": " + chips.get(i).label + " inside the window " + box);
-               check(box.height >= 40, width + ": " + chips.get(i).label + " is at least 40 px tall");
-               check(field.dockKeyAt((int)box.getCenterX(), (int)box.getCenterY()) == chips.get(i).key, width + ": a press finds " + chips.get(i).label);
-               for (int j = i + 1; j < chips.size(); j++) {
-                  check(!box.intersects(chips.get(j).box), width + ": " + chips.get(i).label + " and " + chips.get(j).label + " apart");
-               }
-            }
-            check(SkyDock.top(chips, 700) > 700 - 160, width + " mode " + mode + ": at most two rows (" + SkyDock.top(chips, 700) + ")");
+            fits(field(mode, width, 700), width, mode, mode == StarField.SKY_WRITING ? 8 : 6);
          }
+         // Sky writing with a picture drawn has Show too, and still fits.
+         StarField drawn = field(StarField.SKY_WRITING, width, 700);
+         drawn.skyWriting().startStroke(20, 20);
+         drawn.skyWriting().drawTo(width - 20, 200);
+         paint(drawn);
+         fits(drawn, width, StarField.SKY_WRITING, 9);
       }
 
       // Pressing a button does what its key does, and the stars are not pulled or burst by that press.
@@ -60,6 +54,13 @@ public class SkyDockCheck {
       check(field.music().on(), "Music turns star music on");
       press(hand, field, find(field, KeyEvent.VK_S));
       check(!field.music().on(), "and off");
+      check(chip(field, KeyEvent.VK_O) == null, "no Show before there is a picture");
+      field.skyWriting().startStroke(20, 20);
+      field.skyWriting().drawTo(300, 200);
+      paint(field);
+      press(hand, field, find(field, KeyEvent.VK_O));
+      paint(field);
+      check(field.skyWriting().showing() && chip(field, KeyEvent.VK_O).lit, "Show turns Show on and shows lit");
 
       // Left alone, the buttons fade to a ghost that still answers a press; moving the pointer brings them back.
       field = field(0, 400, 700);
@@ -86,6 +87,22 @@ public class SkyDockCheck {
       check(tile.dockChips().isEmpty() && tile.dockAlpha() == 0, "no buttons on a tile");
 
       System.out.println("SkyDockCheck: all checks passed");
+   }
+
+   /** The buttons fit inside the window, never overlap, are tall enough for a finger, and a press finds each. */
+   private static void fits(StarField field, int width, int mode, int count) {
+      List<SkyDock.Chip> chips = field.dockChips();
+      check(chips.size() == count, width + " mode " + mode + ": all the buttons");
+      for (int i = 0; i < chips.size(); i++) {
+         Rectangle box = chips.get(i).box;
+         check(box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= 700, width + " mode " + mode + ": " + chips.get(i).label + " inside the window " + box);
+         check(box.height >= 40, width + ": " + chips.get(i).label + " is at least 40 px tall");
+         check(field.dockKeyAt((int)box.getCenterX(), (int)box.getCenterY()) == chips.get(i).key, width + ": a press finds " + chips.get(i).label);
+         for (int j = i + 1; j < chips.size(); j++) {
+            check(!box.intersects(chips.get(j).box), width + ": " + chips.get(i).label + " and " + chips.get(j).label + " apart");
+         }
+      }
+      check(SkyDock.top(chips, 700) > 700 - 160, width + " mode " + mode + ": at most two rows (" + SkyDock.top(chips, 700) + ")");
    }
 
    private static StarField field(int mode, int width, int height) {

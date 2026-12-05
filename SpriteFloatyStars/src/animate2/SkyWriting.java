@@ -17,7 +17,8 @@ import java.util.List;
  * letters biggest. Every star has a place in one of the letters' dots and glides to it, so typing a letter sends
  * stars swooping into it, and a pull or a fling scatters them until they find their letters again. With no message
  * the stars spread out over the sky. With Draw on, a drag lays a line across the sky, and the stars line up along
- * the lines drawn in place of the message.
+ * the lines drawn in place of the message. The picture is kept for the next visit, and Show has the stars take turns
+ * between it and the message.
  */
 final class SkyWriting {
    static final int MAX_LENGTH = 40;
@@ -30,6 +31,13 @@ final class SkyWriting {
    private final StarField field;
    /** Where the message is kept between runs, or null (Star Catcher's sky and the self-check keep nothing). */
    private final File file;
+   /** Where the picture is kept between runs (one line of x,y shares per line drawn), or null. */
+   private final File pictureFile;
+   /** Show: the stars turn from the message to the picture and back, this many seconds each. */
+   static final double SHOW_SECONDS = 5.0;
+   private boolean showing;
+   private double showStart;
+   private boolean laidPicture;
    private String text = FIRST_MESSAGE;
    private boolean writing;
    /** Draw is on: a drag on the field lays down a line instead of pulling the stars. */
@@ -62,19 +70,82 @@ final class SkyWriting {
    private double caretX;
    private double caretY;
 
-   SkyWriting(StarField field, File file) {
+   SkyWriting(StarField field, File file, File pictureFile) {
       this.field = field;
       this.file = file;
-      if (file != null) {
-         try (Reader reader = new FileReader(file)) {
-            StringBuilder saved = new StringBuilder();
-            for (int c; (c = reader.read()) >= 0;) {
-               saved.append((char)c);
-            }
-            this.text = clean(saved.toString());
-         } catch (IOException e) {
-            // No message saved yet: the first one.
+      this.pictureFile = pictureFile;
+      String saved = read(file);
+      if (saved != null) {
+         this.text = clean(saved);
+      }
+      String picture = read(pictureFile);
+      if (picture != null) {
+         this.loadPicture(picture);
+      }
+   }
+
+   /** The whole of {@code file}, or null when there is none (nothing saved yet). */
+   private static String read(File file) {
+      if (file == null) {
+         return null;
+      }
+      try (Reader reader = new FileReader(file)) {
+         StringBuilder saved = new StringBuilder();
+         for (int c; (c = reader.read()) >= 0;) {
+            saved.append((char)c);
          }
+         return saved.toString();
+      } catch (IOException e) {
+         return null;
+      }
+   }
+
+   /** A kept picture: a line of {@code x,y} shares per line drawn; a pair that is not two numbers is left out. */
+   private void loadPicture(String saved) {
+      for (String line : saved.split("\n")) {
+         List<double[]> stroke = new ArrayList<>();
+         for (String pair : line.trim().split(" ")) {
+            String[] xy = pair.split(",");
+            if (xy.length == 2 && this.points < MAX_POINTS) {
+               try {
+                  double x = Double.parseDouble(xy[0]);
+                  double y = Double.parseDouble(xy[1]);
+                  if (x >= 0 && x <= 1 && y >= 0 && y <= 1) {
+                     stroke.add(new double[]{x, y});
+                     this.points++;
+                  }
+               } catch (NumberFormatException e) {
+                  // Not a point: skipped.
+               }
+            }
+         }
+         if (!stroke.isEmpty()) {
+            this.strokes.add(stroke);
+         }
+      }
+      this.drawn++;
+   }
+
+   /** Keeps the picture for the next visit (no picture: the file goes, so the next visit opens on the message). */
+   private void savePicture() {
+      if (this.pictureFile == null) {
+         return;
+      }
+      if (this.strokes.isEmpty()) {
+         this.pictureFile.delete();
+         return;
+      }
+      StringBuilder out = new StringBuilder();
+      for (List<double[]> stroke : this.strokes) {
+         for (double[] point : stroke) {
+            out.append(String.format(java.util.Locale.ROOT, "%.4f,%.4f ", point[0], point[1]));
+         }
+         out.append('\n');
+      }
+      try (Writer writer = new FileWriter(this.pictureFile)) {
+         writer.write(out.toString());
+      } catch (IOException e) {
+         // Could not save: the picture lasts until the window closes.
       }
    }
 
@@ -111,6 +182,22 @@ final class SkyWriting {
    /** Draw: on, a drag draws a line for the stars; off, it pulls them again and the picture stays. */
    void toggleDrawing() {
       this.drawing = !this.drawing;
+      this.showing = false; // the pen draws on the picture, so it stays in view
+   }
+
+   /** Show: on, the stars take turns between the message and the picture, starting with the message; off, the picture stays. */
+   void toggleShow() {
+      this.showing = !this.showing && this.hasDrawing();
+      this.showStart = this.field.clock();
+   }
+
+   boolean showing() {
+      return this.showing && this.hasDrawing() && !this.drawing;
+   }
+
+   /** The stars are on the picture now (not the message): there is one, and Show is not on its message's turn. */
+   boolean pictureNow() {
+      return this.hasDrawing() && (!this.showing() || (int)((this.field.clock() - this.showStart) / SHOW_SECONDS) % 2 == 1);
    }
 
    boolean hasDrawing() {
@@ -121,6 +208,11 @@ final class SkyWriting {
    void startStroke(double x, double y) {
       this.strokes.add(new ArrayList<>());
       this.addPoint(x, y);
+   }
+
+   /** The drag is let go: the line is done, and the picture is kept. */
+   void endStroke() {
+      this.savePicture();
    }
 
    /** The drag goes on to (x, y). */
@@ -148,6 +240,7 @@ final class SkyWriting {
       if (!this.strokes.isEmpty()) {
          this.points -= this.strokes.remove(this.strokes.size() - 1).size();
          this.drawn++;
+         this.savePicture();
       }
    }
 
@@ -155,6 +248,7 @@ final class SkyWriting {
       this.strokes.clear();
       this.points = 0;
       this.drawn++;
+      this.savePicture();
    }
 
    /** A key typed while writing: a letter the font has goes on the end, Backspace takes the last one off. */
@@ -228,10 +322,12 @@ final class SkyWriting {
       int width = this.field.fieldWidth();
       int height = this.field.fieldHeight();
       int stars = this.field.starCount;
-      if (this.text.equals(this.laidOut) && width == this.laidWidth && height == this.laidHeight && stars == this.laidStars && this.drawn == this.laidDrawn) {
+      if (this.text.equals(this.laidOut) && width == this.laidWidth && height == this.laidHeight && stars == this.laidStars && this.drawn == this.laidDrawn
+         && this.pictureNow() == this.laidPicture) {
          return;
       }
       this.laidDrawn = this.drawn;
+      this.laidPicture = this.pictureNow();
       this.laidOut = this.text;
       this.laidWidth = width;
       this.laidHeight = height;
@@ -260,7 +356,7 @@ final class SkyWriting {
       double top = (0.88 * height - (lines.size() * 9 - 2) * this.dot) / 2.0;
       this.left = width;
       this.right = 0;
-      if (this.hasDrawing()) {
+      if (this.laidPicture) {
          // A drawing takes the message's place: a place every few px along each line, as thick as a letter's stroke.
          this.dot = Math.max(8.0, Math.min(width, height) / 45.0);
          for (List<double[]> stroke : this.strokes) {

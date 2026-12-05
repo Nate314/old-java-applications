@@ -100,12 +100,43 @@ public class SkyWritingCheck {
       File file = File.createTempFile("skywriting", ".txt");
       file.delete(); // no file yet: the first message
       file.deleteOnExit();
-      SkyWriting saved = new SkyWriting(field, file);
+      SkyWriting saved = new SkyWriting(field, file, null);
       saved.startWriting();
       saved.type('\b');
       saved.type('S');
       saved.stopWriting();
-      check(new SkyWriting(field, file).text().equals("HELLS"), "the message reads back");
+      check(new SkyWriting(field, file, null).text().equals("HELLS"), "the message reads back");
+
+      // The picture is kept between runs too, and the next Sky writing opens on it with Draw off.
+      File pictureFile = File.createTempFile("skypicture", ".txt");
+      pictureFile.delete();
+      pictureFile.deleteOnExit();
+      SkyWriting drawer = new SkyWriting(field, null, pictureFile);
+      drawer.toggleDrawing();
+      drawer.startStroke(100, 300);
+      drawer.drawTo(700, 300);
+      drawer.endStroke();
+      drawer.startStroke(400, 100);
+      drawer.drawTo(400, 500);
+      drawer.endStroke();
+      check(pictureFile.exists(), "a line drawn is kept");
+      SkyWriting reopened = new SkyWriting(field, null, pictureFile);
+      check(reopened.hasDrawing() && !reopened.drawing() && reopened.pictureNow(), "the next Sky writing opens on the picture");
+      double[] span = places(field, reopened);
+      check(span[0] < 110 && span[1] > 690 && span[2] < 110 && span[3] > 490, "the kept picture has both its lines: " + Arrays.toString(span));
+      reopened.undo();
+      check(new SkyWriting(field, null, pictureFile).hasDrawing(), "Undo keeps what is left");
+      reopened.undo();
+      check(!pictureFile.exists() && !new SkyWriting(field, null, pictureFile).hasDrawing(), "with every line undone the next visit opens on the message");
+      try (java.io.Writer writer = new java.io.FileWriter(pictureFile)) {
+         writer.write("not a picture\n0.5,0.5 2,2 x,y 0.25\n\n");
+      } catch (java.io.IOException e) {
+         throw new AssertionError(e);
+      }
+      SkyWriting odd = new SkyWriting(field, null, pictureFile);
+      span = places(field, odd);
+      check(odd.hasDrawing() && Math.abs(span[0] - W / 2.0) < 20 && Math.abs(span[2] - H / 2.0) < 20, "a kept picture skips what is not a point: " + Arrays.toString(span));
+      pictureFile.delete();
 
       // Draw: with Draw on a drag lays a line instead of pulling, and the stars leave the letters to line up along it.
       field = field();
@@ -165,6 +196,37 @@ public class SkyWritingCheck {
       field.key(KeyEvent.VK_D);
       sky = field().skyWriting();
 
+      // Show: with a picture and Draw off, the stars take turns between the message and the picture, message first.
+      field = field();
+      sky = field.skyWriting();
+      hand = new StarHand(field);
+      field.key(KeyEvent.VK_O);
+      check(!sky.showing(), "no Show without a picture");
+      field.key(KeyEvent.VK_D);
+      hand.mousePressed(mouse(field, MouseEvent.MOUSE_PRESSED, 100, 300));
+      hand.mouseDragged(mouse(field, MouseEvent.MOUSE_DRAGGED, 700, 300));
+      hand.mouseReleased(mouse(field, MouseEvent.MOUSE_RELEASED, 700, 300));
+      field.key(KeyEvent.VK_D);
+      field.key(KeyEvent.VK_O);
+      check(sky.showing() && !sky.pictureNow(), "O starts Show on the message");
+      run(field, 2.0);
+      box = box(field);
+      check(box[3] - box[2] > 40, "the stars go back to the letters: " + box[2] + " to " + box[3]);
+      run(field, SkyWriting.SHOW_SECONDS);
+      box = box(field);
+      check(sky.pictureNow() && box[2] > 290 && box[3] < 310, "then to the picture: " + box[2] + " to " + box[3]);
+      run(field, SkyWriting.SHOW_SECONDS);
+      check(!sky.pictureNow(), "and back to the message");
+      field.key(KeyEvent.VK_O);
+      check(!sky.showing() && sky.pictureNow(), "O again stops Show on the picture");
+      field.key(KeyEvent.VK_O);
+      field.key(KeyEvent.VK_D);
+      check(!sky.showing() && sky.pictureNow(), "Draw stops Show, so the picture being drawn on is in view");
+      field.key(KeyEvent.VK_D);
+      field.key(KeyEvent.VK_ENTER);
+      check(!sky.showing() && !sky.hasDrawing(), "Write puts the picture and Show away");
+      field.key(KeyEvent.VK_ENTER);
+
       // It draws, caret and all.
       BufferedImage image = new BufferedImage(W, H, BufferedImage.TYPE_INT_RGB);
       Graphics2D g2 = image.createGraphics();
@@ -201,6 +263,18 @@ public class SkyWritingCheck {
          box[1] = Math.max(box[1], x);
          box[2] = Math.min(box[2], y);
          box[3] = Math.max(box[3], y);
+      }
+      return box;
+   }
+
+   /** Left, right, top and bottom of the places {@code sky} gives the field's stars. */
+   private static double[] places(StarField field, SkyWriting sky) {
+      double[] box = {Double.MAX_VALUE, -Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE};
+      for (int star = 0; star < field.starCount; star++) {
+         box[0] = Math.min(box[0], sky.placeX(star));
+         box[1] = Math.max(box[1], sky.placeX(star));
+         box[2] = Math.min(box[2], sky.placeY(star));
+         box[3] = Math.max(box[3], sky.placeY(star));
       }
       return box;
    }

@@ -245,12 +245,17 @@ public class GamePanel extends JPanel
         g.setStroke(new BasicStroke(1f));
     }
 
-    /** A player's aiming line while they fight; none for a tank the computer drives. */
+    /** A player's aiming line while they fight; a computer's only while it lines up a bank shot, as fair warning. */
     private Tank.Sight sight(Tank tank, Tank other)
     {
         if (battle.phase() != Battle.Phase.FIGHT || !tank.isAlive() || !other.isAlive()
-                        || tank.controls() instanceof ComputerControls) return null;
+                        || computer(tank) && !((ComputerControls) tank.controls()).banking()) return null;
         return tank.sight(getWidth(), getHeight(), battle.arena(), other, battle.supply());
+    }
+
+    private static boolean computer(Tank tank)
+    {
+        return tank.controls() instanceof ComputerControls;
     }
 
     /** Dots along the shell's path that fade with distance, a ring at each bounce; fainter while reloading. */
@@ -258,7 +263,7 @@ public class GamePanel extends JPanel
     {
         if (sight == null) return;
         Color c = light(tank);
-        double strength = tank.reload() > 0 ? 0.45 : 1;
+        double strength = tank.reload() > 0 || computer(tank) ? 0.45 : 1;
         double travelled = 0;
         double next = 0;
         for (int i = 1; i < sight.points.size(); i++)

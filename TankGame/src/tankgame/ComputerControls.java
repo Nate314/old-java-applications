@@ -9,8 +9,8 @@ import java.util.Random;
  * Drives a tank against the player. It turns toward where the player will be when a shell gets there, keeps a middle
  * distance, backs or drives out of the way of shells it notices, and fires when its aim is close. It has the same
  * speed, turning rate and reload as a player, and a human-sized reaction time, aim error and trigger delay, and it
- * misses some shells, so it can be beaten. When a wall is in the way it does not fire, but drives round to a spot with
- * a clear shot, and it backs out and turns when it finds itself stuck against a wall. It goes for a supply crate it can
+ * misses some shells, so it can be beaten. When a wall is in the way it looks for a bank shot off the edge or a wall
+ * and plays it from where it stands; with none it drives round to a spot with a clear shot, and it backs out and turns when it finds itself stuck against a wall. It goes for a supply crate it can
  * reach about as soon as the player can, unless the crate would do it no good (a repair at full health, a second
  * shield).
  */
@@ -55,6 +55,8 @@ public class ComputerControls implements Controls
     private boolean              clearShot      = true;
     /** Where it is driving to get a clear shot, or null. */
     private double[]             spot;
+    /** The heading of a bank shot round a wall into the player, seen at the last look, or -1 for none. */
+    private int                  bank           = -1;
     private double               lastX;
     private double               lastY;
     private int                  unstick;
@@ -89,7 +91,8 @@ public class ComputerControls implements Controls
             aimError = (random.nextDouble() * 2 - 1) * AIM_ERROR;
             clearShot = arena.clear(self.x(), self.y(), enemy.x(), enemy.y())
                             && arena.clear(self.x(), self.y(), aimX, aimY);
-            if (clearShot) spot = null;
+            bank = clearShot ? -1 : findBank(self, enemy, width, height, arena, supply);
+            if (clearShot || bank >= 0) spot = null;
             else if (spot == null) spot = findSpot(self, enemy, width, height, arena);
             // Wanted to move but did not: stuck on a wall (or the other tank), so back out and turn.
             if ((forward || back) && Math.hypot(self.x() - lastX, self.y() - lastY) < 3) unstick = UNSTICK_TICKS;
@@ -117,6 +120,18 @@ public class ComputerControls implements Controls
             steer(self, supply.x(), supply.y(), 0);
             forward = Math.abs(turnTo(self, supply.x(), supply.y(), 0)) < 50;
             back = false;
+            dodgeShells(self, shells, width, height);
+            return;
+        }
+        if (bank >= 0)
+        {
+            // A bank shot: hold still, turn the barrel onto the heading and fire once the shell would still land.
+            double turn = normalize(bank - self.rotation());
+            left = turn < -Tank.SPEED / 2.0;
+            right = turn > Tank.SPEED / 2.0;
+            forward = back = false;
+            fire = !left && !right && self.reload() == 0 && random.nextDouble() < TRIGGER_CHANCE
+                            && self.sight(width, height, arena, enemy, supply).target != null;
             dodgeShells(self, shells, width, height);
             return;
         }
@@ -165,6 +180,25 @@ public class ComputerControls implements Controls
     {
         double wanted = Math.toDegrees(Math.atan2(x - self.x(), self.y() - y)) + error;
         return normalize(wanted - self.rotation());
+    }
+
+    /**
+     * The heading nearest the barrel's of a shot that bounces round the walls into the enemy where it stands now, tried
+     * in the 5 degree steps the tank turns by; -1 if there is none.
+     */
+    private static int findBank(Tank self, Tank enemy, int width, int height, Arena arena, Supply supply)
+    {
+        for (int step = 0; step <= 180; step += Tank.SPEED)
+            for (int angle : new int[] { step, -step })
+                if (self.sight(width, height, arena, enemy, supply, angle).target != null)
+                    return Math.floorMod(self.rotation() + angle, 360);
+        return -1;
+    }
+
+    /** Whether it is lining up a bank shot round a wall, so the field can show the line its barrel is on. */
+    public boolean banking()
+    {
+        return bank >= 0;
     }
 
     /**

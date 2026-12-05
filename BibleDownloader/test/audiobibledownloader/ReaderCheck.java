@@ -38,6 +38,17 @@ public class ReaderCheck {
       for (String famous : Passage.FAMOUS) {
          check(Passage.parse(famous, -1) != null, "well known place " + famous);
       }
+      // Go to's keypad: every key of "1cor13:4" stays lit on the way; letters go dark once a number follows the name,
+      // and a letter no book has after the ones typed is dark.
+      String keys = String.join("", Passage.KEYS);
+      String way = "1cor13:4";
+      for (int i = 0; i < way.length(); i++) {
+         check(keys.indexOf(way.charAt(i)) >= 0 && Passage.leads(way.substring(0, i), way.charAt(i), 41), "keypad lights " + way.substring(0, i + 1));
+      }
+      check(Passage.parse(way, 41).name().equals("1 Corinthians 13:4"), "keypad: typed on the keypad");
+      check(!Passage.leads("john 3", 'a', 41) && Passage.leads("john 3", ':', 41) && Passage.leads("jo", 'h', -1), "keypad: letters only in the name");
+      check(!Passage.leads("jn", 'q', 41) && !Passage.leads("", ':', -1) && Passage.leads("", '5', 41), "keypad: dark keys");
+      check(keys.chars().allMatch(c -> c == '<' || c == '>' || c == ':' || Character.isLetterOrDigit(c)), "keypad: keys Go to takes");
       check(BibleApi.url("kjv", Books.find("JHN"), 3).equals("https://bible-api.com/data/kjv/JHN/3"), "chapter address");
 
       // The parser reads the verse and text fields, with escapes, and folds whitespace.

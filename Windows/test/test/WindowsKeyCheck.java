@@ -147,6 +147,59 @@ public class WindowsKeyCheck {
          mouse(taught, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1);
          mouse(taught, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1);
          check(slid[0] == 1, "a plain click is not a slide");
+         // Locked down by a double-click: Start and back, then Windows held until a click, the shelf adding only its key.
+         log.clear();
+         WindowsKey locking = new WindowsKey(keys);
+         locking.setSize(100, 106);
+         ShortcutShelf beside = new ShortcutShelf(keys, () -> false, () -> { }, locking);
+         beside.setSize(Test.WIDTH, ShortcutShelf.HEIGHT);
+         mouse(locking, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1);
+         mouse(locking, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1);
+         locking.dispatchEvent(new MouseEvent(locking, MouseEvent.MOUSE_PRESSED, 0, 0, 50, 50, 2, false, MouseEvent.BUTTON1));
+         locking.dispatchEvent(new MouseEvent(locking, MouseEvent.MOUSE_RELEASED, 0, 0, 50, 50, 2, false, MouseEvent.BUTTON1));
+         check(locking.locked() && locking.isDown() && beside.keyHeld() && log.equals(List.of("+" + win, "-" + win, "+" + win)),
+            "a double-click's first click is Start, its second puts the key down and it stays: " + log);
+         check(WindowsKey.LOCKED_NAME.equals(locking.getAccessibleContext().getAccessibleName()), "and says it is locked");
+         paint(locking);
+         if (System.getProperty("lockshot") != null) {
+            BufferedImage lockImage = new BufferedImage(100, 106, BufferedImage.TYPE_INT_ARGB);
+            locking.paint(lockImage.getGraphics());
+            try {
+               javax.imageio.ImageIO.write(lockImage, "png", new File(System.getProperty("lockshot")));
+            } catch (java.io.IOException e) {
+               throw new RuntimeException(e);
+            }
+         }
+         log.clear();
+         locking.lockFor(10);
+         for (int i : new int[] {0, 4}) {
+            java.awt.Rectangle r = beside.rect(i);
+            click(beside, r.x + r.width / 2, r.y + r.height / 2, r.x + r.width / 2, r.y + r.height / 2);
+         }
+         int e = KeyEvent.VK_E;
+         check(log.equals(List.of("+" + e, "-" + e, "+" + KeyEvent.VK_LEFT, "-" + KeyEvent.VK_LEFT)) && locking.isDown()
+            && locking.lockLeft() > WindowsKey.LOCK_MS - 1000, "locked, the shelf adds only its key, and each use keeps it locked: " + log);
+         log.clear();
+         mouse(locking, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1);
+         check(log.isEmpty() && locking.isDown(), "a press on the locked key sends nothing");
+         mouse(locking, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1);
+         int ctrl = KeyEvent.VK_CONTROL;
+         check(!locking.locked() && !locking.isDown() && log.equals(List.of("+" + ctrl, "-" + ctrl, "-" + win))
+            && WindowsKey.NAME.equals(locking.getAccessibleContext().getAccessibleName()), "a click lets go, Ctrl between so Start stays shut: " + log);
+         locking.lock();
+         log.clear();
+         locking.lockFrame();
+         check(locking.isDown() && log.isEmpty(), "locked, it waits");
+         locking.lockFor(-1);
+         locking.lockFrame();
+         check(!locking.isDown() && log.equals(List.of("+" + ctrl, "-" + ctrl, "-" + win)), "and lets go by itself once its time is up: " + log);
+         log.clear();
+         locking.lock();
+         mouse(locking, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1);
+         drag(locking, 50 + WindowsKey.SLIDE + 30, 50);
+         locking.dispatchEvent(new MouseEvent(locking, MouseEvent.MOUSE_RELEASED, 0, 0, 50 + WindowsKey.SLIDE + 30, 50, 1, false, MouseEvent.BUTTON1));
+         check(!locking.locked() && log.equals(List.of("+" + win, "+" + right, "-" + right, "+" + ctrl, "-" + ctrl, "-" + win)),
+            "a slide on the locked key snaps and lets go: " + log);
          log.clear();
          ShortcutShelf shelf = new ShortcutShelf(keys);
          shelf.setSize(Test.WIDTH, ShortcutShelf.HEIGHT);

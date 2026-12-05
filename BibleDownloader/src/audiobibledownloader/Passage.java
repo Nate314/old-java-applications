@@ -30,6 +30,20 @@ public final class Passage {
    /** Well known places, offered before anything is typed. */
    public static final String[] FAMOUS = {"Genesis 1", "Psalm 23", "Isaiah 53", "Matthew 5", "John 1", "John 3:16", "Romans 8", "1 Corinthians 13"};
 
+   /**
+    * Go to's drawn keypad, for a screen with no keyboard: '<' takes a letter back and '>' goes (two keys wide). It has no
+    * space, which a passage never needs: "1cor13:4" reads as 1 Corinthians 13:4.
+    */
+   static final String[] KEYS = {"1234567890", "qwertyuiop", "asdfghjkl:", "zxcvbnm<>"};
+
+   /** Whether typing {@code c} after {@code text} still reads as a passage: a letter only while the book's name is typed. */
+   static boolean leads(String text, char c, int openBook) {
+      if (Character.isLetter(c) && text.matches(".*[A-Za-z].*[0-9].*")) {
+         return false;
+      }
+      return !matches(text + c, openBook, 1).isEmpty();
+   }
+
    public String name() {
       return Books.NAMES[this.book] + " " + this.chapter + (this.verse > 0 ? ":" + this.verse : "");
    }

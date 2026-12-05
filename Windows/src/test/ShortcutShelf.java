@@ -155,12 +155,17 @@ final class ShortcutShelf extends JButton {
       return CODES[i];
    }
 
-   /** Win+the i-th shortcut: the Windows key goes down, the key is tapped, the Windows key comes up. */
+   /** Win+the i-th shortcut: the Windows key goes down, the key is tapped, the Windows key comes up; with the big key already down (locked), only the key. */
    void send(int i) {
-      this.keys.press(WindowsKey.WIN);
+      boolean held = this.keyHeld();
+      if (!held) {
+         this.keys.press(WindowsKey.WIN);
+      }
       this.keys.press(CODES[i]);
       this.keys.release(CODES[i]);
-      this.keys.release(WindowsKey.WIN);
+      if (!held) {
+         this.keys.release(WindowsKey.WIN);
+      }
       if (this.key != null) {
          this.key.echo("Win+" + CAPS[i], i >= ROWS ? CODES[i] : 0);
       }
