@@ -285,6 +285,47 @@ public class DeskCheck {
       check(lines.orders.isEmpty(), "orders last the day");
       ordered.delete();
 
+      // A trailing stop: 1% under the high since it was put, never back down, reloaded trailing, and it sells all when reached.
+      File trailed = File.createTempFile("stockchecker-trail", ".txt");
+      trailed.delete();
+      Desk trailer = Desk.load(trailed, Arrays.asList("CRM"), first);
+      trailer.tick();
+      check(trailer.setTrail("CRM", 0.01) == null && trailer.stop("CRM") == null, "no trailing stop with nothing held");
+      trailer.buy("CRM", 10);
+      Desk.Order trail = trailer.setTrail("CRM", 0.01);
+      check(trail != null && !trail.buy && !trail.above && trailer.stop("CRM") == trail, "holding, a trailing stop sells below");
+      check(Desk.load(trailed, Arrays.asList("CRM"), first).stop("CRM").trail == 0.01, "a trailing stop reloads trailing");
+      double high = trailer.market.price("CRM");
+      double level = trail.price;
+      Portfolio.Trade stopped = null;
+      while (stopped == null && !trailer.tick()) {
+         if (!trailer.fills.isEmpty()) {
+            stopped = trailer.fills.get(0);
+            break;
+         }
+         high = Math.max(high, trailer.market.price("CRM"));
+         check(trail.price >= level, "a trailing stop never falls back");
+         check(trail.price == Math.round(high * 0.99 * 100) / 100.0, "it stays 1% under the high: " + trail.price + " for " + high);
+         level = trail.price;
+      }
+      check(stopped != null && stopped.shares == -10 && stopped.price <= level, "the trailing stop sells all at or under it");
+      check(trail.steps.size() > 1, "it stepped up on the way: " + trail.steps.size());
+      // Over a short it trails above, falling with the price.
+      Desk shortTrail = Desk.load(null, Arrays.asList("CRM"), first);
+      shortTrail.tick();
+      shortTrail.sell("CRM", 10);
+      Desk.Order guard = shortTrail.setTrail("CRM", 0.02);
+      check(guard != null && guard.buy && guard.above, "short, a trailing stop covers above");
+      double trough = shortTrail.market.price("CRM");
+      for (int i = 0; i < 60 && shortTrail.orders.contains(guard); i++) {
+         double was = guard.price;
+         shortTrail.tick();
+         trough = Math.min(trough, shortTrail.market.price("CRM"));
+         check(guard.price <= was && (!shortTrail.orders.contains(guard) || guard.price == Math.round(trough * 1.02 * 100) / 100.0),
+            "a short's trailing stop follows the low down: " + guard.price + " for " + trough);
+      }
+      trailed.delete();
+
       // Selling short: the money comes in now, the shares are owed, and the gain is what the price fell.
       Portfolio shorts = new Portfolio();
       check(shorts.sellShort("CRM", 10, 80, 5) == 10 && shorts.shares("CRM") == -10 && shorts.cash == Portfolio.START + 800, "short 10");

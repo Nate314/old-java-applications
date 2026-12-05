@@ -242,6 +242,9 @@ final class DeskPanel extends JPanel {
       against.lit = () -> compare;
       buttons.add(against);
       buttons.add(new Button("Skip", 'j', null, new Rectangle(card.x + card.width - 254, under, 64, 16), () -> open.getAsBoolean() && tab == CHART, this::skip));
+      Button trail = new Button("Trail", 'g', null, new Rectangle(card.x + card.width - 314, under, 56, 16), () -> open.getAsBoolean() && tab == CHART, this::toggleTrail);
+      trail.lit = () -> trailing(symbol()) != null;
+      buttons.add(trail);
       String[] labels = {"Buy 1", "Buy 10", "Buy max", "Sell 1", "Sell 10", "Sell all"};
       char[] keys = {'b', 'v', 'm', 's', 'd', 'a'};
       int[] counts = {1, 10, Integer.MAX_VALUE, -1, -10, Integer.MIN_VALUE};
@@ -469,6 +472,43 @@ final class DeskPanel extends JPanel {
          : parts[2] + " I hides it.", hindsight ? WARN : MUTED);
    }
 
+   /** The picked stock's stop while it trails, or null. */
+   private Desk.Order trailing(String symbol) {
+      Desk.Order stop = symbol == null ? null : desk.stop(symbol);
+      return stop != null && stop.trail > 0 ? stop : null;
+   }
+
+   /**
+    * G: a stop behind what you hold of the picked stock that follows the price as it runs your way and never back (1%
+    * behind, or as far as the stop you had), or, on a trailing stop, leaves it where it is.
+    */
+   void toggleTrail() {
+      String symbol = symbol();
+      if (symbol == null || desk.market.closed()) {
+         return;
+      }
+      Desk.Order on = trailing(symbol);
+      if (on != null) {
+         on.trail = 0;
+         desk.save();
+         say("The " + symbol + " stop stays at " + Money.dollars(on.price) + " now. G trails it again.", MUTED);
+         return;
+      }
+      int held = desk.portfolio.shares(symbol);
+      if (held == 0) {
+         say("Buy or short " + symbol + " first: Trail puts a stop that follows it.", WARN);
+         return;
+      }
+      Desk.Order stop = desk.stop(symbol);
+      double now = desk.market.price(symbol);
+      Desk.Order order = desk.setTrail(symbol, stop != null ? Math.abs(stop.price / now - 1) : 0.01);
+      if (order == null) {
+         say("Put the stop a little further from the price.", WARN);
+         return;
+      }
+      say(describe(order) + (held > 0 ? ", rising with " : ", falling with ") + symbol + ".", order.buy ? UP : DOWN);
+   }
+
    /** K: draws every stock on the desk from the same open on the chart, or stops, and says which leads and which trails. */
    void toggleCompare() {
       if (!compare && desk.symbols().size() < 2) {
@@ -535,6 +575,10 @@ final class DeskPanel extends JPanel {
          int held = desk.portfolio.shares(symbol);
          out.append(held > 0 ? ", you hold " + held + ", " + Money.change(held * (price - paid(symbol))) + " on what you paid. "
             : held < 0 ? ", you are short " + -held + ", " + Money.change(held * (price - paid(symbol))) + " on what you shorted at. " : ". ");
+         Desk.Order trail = trailing(symbol);
+         if (trail != null) {
+            out.append(describe(trail)).append(outcome(trail)).append(". ");
+         }
          if (stock.report > market.minute) {
             out.append(reportNote(stock)).append(": a 3% to 7% jump, up or down. ");
          }
@@ -633,7 +677,9 @@ final class DeskPanel extends JPanel {
 
    /** "Buy max if CRM falls to $75.00", "Sell all if CRM rises to $80.00", "Cover all if CRM rises to $80.00". */
    private String describe(Desk.Order order) {
-      return (!order.buy ? "Sell all" : desk.portfolio.shares(order.symbol) < 0 ? "Cover all" : "Buy max") + " if " + order.symbol + (order.above ? " rises to " : " falls to ")
+      long tenths = Math.round(order.trail * 1000);
+      String trail = tenths == 0 ? "" : "Trail " + tenths / 10 + (tenths % 10 == 0 ? "" : "." + tenths % 10) + "%: ";
+      return trail + (!order.buy ? "Sell all" : desk.portfolio.shares(order.symbol) < 0 ? "Cover all" : "Buy max") + " if " + order.symbol + (order.above ? " rises to " : " falls to ")
          + Money.dollars(order.price);
    }
 
@@ -841,6 +887,11 @@ final class DeskPanel extends JPanel {
       }
       // On its own side, setOrder already put the new line in its place; across the price, the old one goes too.
       desk.cancel(order);
+      if (order.trail > 0 && moved == desk.stop(order.symbol)) {
+         // A trailing stop dragged nearer or further keeps trailing, from there.
+         Desk.Order trailed = desk.setTrail(order.symbol, Math.abs(moved.price / desk.market.price(order.symbol) - 1));
+         moved = trailed != null ? trailed : moved;
+      }
       say("Moved: " + describe(moved) + outcome(moved) + ".", moved.buy ? UP : DOWN);
    }
 
@@ -1261,6 +1312,24 @@ final class DeskPanel extends JPanel {
             g.drawRoundRect(left, top, w, 18, 9, 9);
             text(g, tag, font, color, left + 5, top + 13);
          }
+         Desk.Order trail = trailing(stock.symbol);
+         if (trail != null && !trail.steps.isEmpty()) {
+            // A trailing stop's staircase: each step it took behind the price since it began to trail.
+            g.setColor(withAlpha(trail.buy ? UP : DOWN, 170));
+            g.setStroke(new BasicStroke(2f));
+            for (int i = 0; i < trail.steps.size(); i++) {
+               double[] step = trail.steps.get(i);
+               int x1 = xOf.applyAsInt((int) step[0]);
+               int y1 = yOf.applyAsInt(step[1]);
+               double[] next = i + 1 < trail.steps.size() ? trail.steps.get(i + 1) : null;
+               int x2 = xOf.applyAsInt(next == null ? now : (int) next[0]);
+               g.drawLine(x1, y1, x2, y1);
+               if (next != null) {
+                  g.drawLine(x2, y1, x2, yOf.applyAsInt(next[1]));
+               }
+            }
+            g.setStroke(new BasicStroke(1f));
+         }
          paintOrders(g, stock.symbol, box);
          if (stock.report > now) {
             // A report still to come today: a dotted line at its minute once the chart reaches it, and a tag at the top.
@@ -1462,6 +1531,11 @@ final class DeskPanel extends JPanel {
             if (order.symbol.equals(stock.symbol)) {
                low = Math.min(low, order.price);
                high = Math.max(high, order.price);
+               // And a trailing stop's staircase, from its first step.
+               for (double[] step : order.steps) {
+                  low = Math.min(low, step[1]);
+                  high = Math.max(high, step[1]);
+               }
             }
          }
          double paid = paid(stock.symbol);

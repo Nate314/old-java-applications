@@ -48,12 +48,12 @@ public class LayoutCheck {
          // Day 1's CRM reports at noon: before then its chart and row say when, and the chart draws the minute.
          desk.market.minute = 125;
          check(desk.market.stock("CRM").report == 150, name + ": CRM reports at noon on day 1");
-         paintAndCheck(panel, name + ", report due", width, height, 16);
+         paintAndCheck(panel, name + ", report due", width, height, 17);
          desk.market.minute = 200;
-         paintAndCheck(panel, name + ", open", width, height, 16);
+         paintAndCheck(panel, name + ", open", width, height, 17);
          // Compare: every stock from the same open, all of them kept on the chart's scale.
          panel.toggleCompare();
-         paintAndCheck(panel, name + ", compare", width, height, 16);
+         paintAndCheck(panel, name + ", compare", width, height, 17);
          Market.Stock crm = desk.market.stock("CRM");
          double[] range = panel.range(crm, true);
          for (String symbol : desk.symbols()) {
@@ -71,7 +71,7 @@ public class LayoutCheck {
          check(panel.flying() == 1, name + ": the trade flies");
          panel.animate();
          check(panel.shownCash() < before && panel.shownCash() > desk.portfolio.cash, name + ": the cash rolls, " + panel.shownCash());
-         paintAndCheck(panel, name + ", trade flying", width, height, 16);
+         paintAndCheck(panel, name + ", trade flying", width, height, 17);
          for (int i = 0; i < 60; i++) {
             panel.animate();
          }
@@ -85,13 +85,13 @@ public class LayoutCheck {
          panel.press(x, y);
          panel.release(x + 2, y - 1);
          check(desk.orders.size() == 1, name + ": a tap on the chart puts an order line");
-         paintAndCheck(panel, name + ", order line", width, height, 16);
+         paintAndCheck(panel, name + ", order line", width, height, 17);
          // A press on the line that slides carries it (up, to the top of the chart, away from the price), drawn where the finger is, and it is put down where it is let go.
          Desk.Order line = desk.orders.get(0);
          int lineY = panel.yOfPlot(line.price);
          panel.press(x, lineY + 1);
          panel.drag(x, lineY - 30);
-         paintAndCheck(panel, name + ", line dragged", width, height, 16);
+         paintAndCheck(panel, name + ", line dragged", width, height, 17);
          check(desk.orders.size() == 1 && desk.orders.get(0) == line, name + ": a line being dragged stays put until it is let go");
          panel.release(x, lineY - 30);
          check(desk.orders.size() == 1 && desk.orders.get(0).price > line.price, name + ": a dragged line moves up, " + line.price + " to " + desk.orders.get(0).price);
@@ -103,7 +103,7 @@ public class LayoutCheck {
          panel.trade(Integer.MIN_VALUE);
          panel.trade(-10);
          check(desk.portfolio.shares("CRM") == -10, name + ": Short 10 shorts");
-         paintAndCheck(panel, name + ", short", width, height, 16);
+         paintAndCheck(panel, name + ", short", width, height, 17);
          // The Race tab, then the standings at the close, then back to the Chart tab for the results.
          int raceX = narrow ? width - 33 : size[1] < 440 ? width - 127 : 685;
          int tabY = narrow ? 93 : 71;
@@ -116,7 +116,7 @@ public class LayoutCheck {
          // Try again: the same day from the open, the last try's trades and net worth drawn as a ghost.
          check(desk.tryAgain() && desk.ghost != null, name + ": try again");
          desk.market.minute = 200;
-         paintAndCheck(panel, name + ", try again", width, height, 16);
+         paintAndCheck(panel, name + ", try again", width, height, 17);
          panel.press(raceX, tabY);
          paintAndCheck(panel, name + ", try again race", width, height, 12);
          desk.market.minute = Market.CLOSE;
@@ -124,6 +124,7 @@ public class LayoutCheck {
          paintAndCheck(panel, name + ", try again closed", width, height, 9);
       }
       checkSkip();
+      checkTrail();
       System.out.println("LayoutCheck passed.");
       System.exit(0);
    }
@@ -167,6 +168,36 @@ public class LayoutCheck {
          }
       }
       check(stops > 2 && filled, "a day takes several skips (" + stops + ") and one stopped at a fill");
+   }
+
+   /** G with nothing held puts nothing; holding, it puts a stop 1% under that steps up behind the price, and G again leaves it put. */
+   private static void checkTrail() throws Exception {
+      File file = File.createTempFile("stockchecker-trail", ".txt");
+      file.deleteOnExit();
+      Desk desk = Desk.load(file, Arrays.asList("CRM", "LMT"), new HashMap<>());
+      desk.setSpeed(Desk.PAUSED);
+      DeskPanel panel = new DeskPanel(desk, 720, 440);
+      desk.tick();
+      panel.toggleTrail();
+      check(desk.orders.isEmpty(), "Trail with nothing held puts no line");
+      panel.trade(10);
+      panel.toggleTrail();
+      Desk.Order stop = desk.stop("CRM");
+      check(stop != null && stop.trail == 0.01 && desk.orders.size() == 1, "Trail puts a trailing stop under a holding");
+      for (int i = 0; i < 120 && desk.orders.contains(stop); i++) {
+         desk.tick();
+         double[] range = panel.range(desk.market.stock("CRM"), true);
+         for (double[] step : stop.steps) {
+            check(step[1] >= range[0] && step[1] <= range[0] + range[1], "the trailing stop's staircase stays on the chart: " + step[1]);
+         }
+      }
+      paintAndCheck(panel, "wide 720x440, trailing", 720, 440, 17);
+      if (desk.orders.contains(stop)) {
+         panel.toggleTrail();
+         check(stop.trail == 0 && desk.orders.contains(stop), "G again leaves the stop where it is");
+      } else {
+         check(desk.portfolio.shares("CRM") == 0, "the trailing stop sold the holding");
+      }
    }
 
    private static void paintAndCheck(DeskPanel panel, String what, int width, int height, int expected) {
