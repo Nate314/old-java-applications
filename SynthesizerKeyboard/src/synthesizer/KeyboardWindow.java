@@ -146,6 +146,22 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
    private static final int ROOMY_HEIGHT = 640;
    /** Whether the window fills a tall screen, so the looper's lanes open inside it and it does not grow for them. */
    private boolean roomy;
+   /**
+    * Duet (W, or its pill over the rising notes): in free play the keyboard answers each phrase you play (see Duet).
+    * {@code call} holds the phrase so far (null before its first note); {@code duetRun} changes with each note and
+    * when an answer stops, so pending timers do nothing; {@code answerKey} is the key the answer is sounding, or -1.
+    */
+   private boolean duet;
+   private Tune.Recorder call;
+   private int duetRun;
+   private boolean answering;
+   private int answerKey = -1;
+   private int answerMidi;
+   /** A phrase is over once no key has been played or held for this long. */
+   private static final int PAUSE_MILLIS = 900;
+   /** The answer's channel, clear of the keys (0), the looper's layers (1 to 4), the backing (5) and the click (9). */
+   private static final int DUET_CHANNEL = 6;
+   private static final int DUET_VELOCITY = 92;
 
    /** {@code friendCode} is the code of a tune a friend sent (null for none); {@code page} as in the field. */
    public KeyboardWindow(String page, String friendCode) {
@@ -186,6 +202,8 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
             int key = KeyboardWindow.this.piano.keyAt(event.getX(), event.getY());
             if (KeyboardWindow.this.piano.backingAt(event.getX(), event.getY())) {
                KeyboardWindow.this.toggleBacking();
+            } else if (KeyboardWindow.this.piano.duetAt(event.getX(), event.getY())) {
+               KeyboardWindow.this.toggleDuet();
             } else if (key >= 0) {
                KeyboardWindow.this.press(MOUSE, key);
                this.held = key;
@@ -317,6 +335,7 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
       this.startSong(-1);
       this.recorder = new Tune.Recorder();
       this.bar.setRecording(true, null);
+      this.refresh();
    }
 
    /** Ends the recording; a tune of two notes or more becomes the sixth song and its link goes to the clipboard. */
@@ -376,6 +395,7 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
       this.loopView.setLooper(this.looper);
       this.bar.setNotice(this.looper.adopted() ? "A friend's band"
          : this.looper.loop().layers().isEmpty() ? null : "Your loop is back: P plays it");
+      this.refresh();
    }
 
    /** Stops the loop and goes back to the songs; the loop is kept for next time. */
@@ -389,6 +409,7 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
       this.bar.setLooper(null);
       this.loopView.setLooper(null);
       this.bar.setNotice(null);
+      this.refresh();
    }
 
    private void loopChanged() {
@@ -559,6 +580,96 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
    private void refresh() {
       this.bar.show(this.lesson, this.listenNote, this.newBest, this.timing, this.timingNote);
       this.piano.setHint(this.timing != null ? this.timingKey() : this.lesson == null || this.listenNote >= 0 ? -1 : this.lesson.expectedKey());
+      this.piano.setDuet(!this.freePlay() ? -1 : !this.duet ? 0 : this.answering ? 2 : 1);
+   }
+
+   /** Whether the keys are in free play: no lesson, no recording, no looper. */
+   private boolean freePlay() {
+      return this.lesson == null && this.recorder == null && !this.looping;
+   }
+
+   /** Turns Duet on or off; on, a lesson gives way to free play. */
+   private void toggleDuet() {
+      this.duet = !this.duet || this.lesson != null;
+      this.stopAnswer();
+      this.call = null;
+      if (this.duet && this.lesson != null) {
+         this.startSong(-1);
+      }
+      this.bar.setNotice(this.duet ? "Duet on: play, then stop" : null);
+      this.refresh();
+   }
+
+   /** Duet: a note of your phrase; an answer under way gives way to you. */
+   private void duetNote(int key) {
+      this.stopAnswer();
+      if (this.call == null || this.call.full()) {
+         this.call = new Tune.Recorder();
+      }
+      this.call.press(key, System.currentTimeMillis());
+      this.waitForPause();
+   }
+
+   /** Duet: answers the phrase once nothing has been played or held for PAUSE_MILLIS. */
+   private void waitForPause() {
+      int run = ++this.duetRun;
+      later(PAUSE_MILLIS, () -> {
+         if (run != this.duetRun || !this.duet || !this.freePlay() || !this.heldNotes.isEmpty() || this.call == null) {
+            return;
+         }
+         Song answer = Duet.answer(this.call.song("Duet"));
+         this.call = null;
+         if (answer == null) {
+            this.bar.setNotice("Duet: play two notes or more");
+            return;
+         }
+         // The answer takes a sound of its own family, so the two players tell apart (Vibraphone, or Organ beside Bells).
+         this.midiPlayer.setInstrument(DUET_CHANNEL, this.instrument / 8 % 4 == 1 ? 16 : 11);
+         this.answering = true;
+         this.refresh();
+         this.answerStep(run, answer, 0);
+      });
+   }
+
+   private void answerStep(int run, Song answer, int note) {
+      if (run != this.duetRun) {
+         return;
+      }
+      if (note >= answer.length()) {
+         this.stopAnswer();
+         return;
+      }
+      int millis = (int)(answer.beats(note) * BEAT_MILLIS);
+      this.answerKey = answer.key(note);
+      this.answerMidi = this.midiNote(this.answerKey);
+      this.midiPlayer.noteOn(DUET_CHANNEL, this.answerMidi, DUET_VELOCITY);
+      this.piano.setPartner(this.answerKey, true);
+      later(millis * 85 / 100, () -> {
+         if (run == this.duetRun) {
+            this.endAnswerNote();
+         }
+      });
+      later(millis, () -> this.answerStep(run, answer, note + 1));
+   }
+
+   private void endAnswerNote() {
+      if (this.answerKey >= 0) {
+         this.midiPlayer.noteOff(DUET_CHANNEL, this.answerMidi);
+         if (!this.isHeld(this.answerKey)) {
+            this.piano.setPartner(this.answerKey, false);
+         }
+      }
+      this.answerKey = -1;
+   }
+
+   /** Stops the answer (if one plays) and its pending notes; your turn again. */
+   private void stopAnswer() {
+      this.duetRun++;
+      this.endAnswerNote();
+      if (this.answering) {
+         this.answering = false;
+         this.refresh();
+      }
    }
 
    /** In time: the key of the note on the keys now, or -1 in the count-in and once the run is over. */
@@ -677,6 +788,7 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
       this.microphone.stop();
       this.looper.stop();
       this.stopBacking();
+      this.stopAnswer();
       super.dispose();
    }
 
@@ -743,6 +855,9 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
          this.finder.add(key);
          this.bar.setFound(this.finder.song(), this.finder.inKey());
          this.piano.setFound(this.finder.song() != null);
+         if (this.duet) {
+            this.duetNote(key);
+         }
       }
       if (this.timing != null) {
          this.timed(key);
@@ -787,11 +902,17 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
             this.piano.setPressed(key, false);
          }
       }
+      // Duet: the pause that ends a phrase counts from the last key let go.
+      if (this.duet && this.call != null && this.heldNotes.isEmpty()) {
+         this.waitForPause();
+      }
    }
 
    /** Starts song {@code index} of the menu from its first note, or free play for -1. */
    private void startSong(int index) {
       this.stopListening();
+      this.stopAnswer();
+      this.call = null;
       this.timing = null;
       this.timingRun++;
       this.bar.setNotice(null);
@@ -1026,6 +1147,8 @@ public final class KeyboardWindow extends JFrame implements KeyListener {
          this.listen();
       } else if (keyCode == KeyEvent.VK_P) {
          this.inTime();
+      } else if (keyCode == KeyEvent.VK_W) {
+         this.toggleDuet();
       }
       this.updateTitle();
 
