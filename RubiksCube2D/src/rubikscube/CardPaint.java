@@ -29,6 +29,11 @@ final class CardPaint {
    private CardPaint() {
    }
 
+   /** Words for a phone, where there are no keys: "Retry (R)" becomes "Retry", "(or Undo, Z)" "(or Undo)". */
+   static String forFingers(String text) {
+      return text.replaceAll(" \\([A-Z]\\)", "").replace(", Z)", ")");
+   }
+
    /** The card's rounded background. */
    static void card(Graphics2D g, int width, int height) {
       g.setColor(CARD);
