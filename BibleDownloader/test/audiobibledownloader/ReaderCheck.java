@@ -310,6 +310,26 @@ public class ReaderCheck {
       Shelf badRibbons = Shelf.load(file);
       check(badRibbons.ribbon == 2 && badRibbons.ribbonPlace(0)[0] == Books.find("LUK") && badRibbons.ribbonPlace(1)[1] == 22,
          "damaged ribbons: a book that is no book skipped, a chapter past the last kept to it");
+
+      // The pen: a stroke kept by the word it began at, following that word to another place and text size.
+      int luke = Books.find("LUK");
+      Ink.Stroke stroke = Ink.Stroke.drawn(luke, 1, 46, 3, 1, 100, 200, 20, new int[]{90, 210, 120, 190, 150, 230});
+      check(java.util.Arrays.equals(stroke.at(100, 200, 20), new int[]{90, 210, 120, 190, 150, 230}), "a stroke drawn where its anchor is comes back to the same points");
+      check(java.util.Arrays.equals(stroke.at(300, 50, 40), new int[]{280, 70, 340, 30, 400, 110}), "a stroke follows its anchor and scales with the line height");
+      List<int[]> anchors = java.util.Arrays.asList(new int[]{46, 0, 100, 200}, new int[]{46, 1, 160, 200}, new int[]{47, 0, 100, 220});
+      check(Ink.nearest(anchors, 40, 228, 20)[0] == 47 && Ink.nearest(anchors, 170, 205, 20)[1] == 1 && Ink.nearest(new java.util.ArrayList<>(), 1, 1, 20) == null,
+         "a stroke in the margin belongs to the word on its line");
+      file.delete();
+      Shelf inked = Shelf.load(file);
+      inked.ink.add(stroke);
+      inked.ink.add(Ink.Stroke.drawn(Books.find("JHN"), 3, 16, 0, 2, 0, 0, 20, new int[]{0, 0, 40, 0}));
+      inked.save();
+      Shelf inkedAgain = Shelf.load(file);
+      check(inkedAgain.ink.size() == 2 && inkedAgain.ink.get(0).line().equals(stroke.line()) && inkedAgain.ink.get(1).pen == 2
+         && Ink.of(inkedAgain.ink, luke, 1).size() == 1, "strokes kept across a reload, in the order drawn");
+      java.nio.file.Files.write(file.toPath(), ("ink.LUK.1.46=0,1:1 2 3 4\nink.ZZZ.1.1=0,0:1 2 3 4\nink.LUK.99.1=0,0:1 2 3 4\n"
+         + "ink.LUK.1.2=0,7:1 2 3 4\nink.LUK.1.2=0,0:1 2 3\nink.LUK.1.2=0,0:1 2\nink.LUK.1.2=x,0:1 2 3 4\n").getBytes("UTF-8"));
+      check(Shelf.load(file).ink.size() == 1, "damaged strokes skipped: no book, no chapter, no pen, odd or too few points, no word");
       file.delete();
 
       // Reading plans: every chapter falls on exactly one day, in order, and the days cover the plan.
