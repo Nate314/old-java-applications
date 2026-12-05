@@ -128,6 +128,10 @@ final class StepPill extends JButton {
       }
    }
 
+   boolean lit() {
+      return this.lit;
+   }
+
    /** Lit: being pressed; peeked: its screen is on the little monitor. */
    void show(boolean lit, boolean peeked) {
       if (this.lit != lit || this.peeked != peeked) {

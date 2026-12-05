@@ -157,6 +157,7 @@ public final class WindowsEWindow extends JFrame {
          this.setTitle(TITLE + ": a friend sent this list. Preview it, then DO IT!!!");
       }
       this.pack();
+      this.board.opened(friend != null);
    }
 
    private static JPanel buttonRow(int align) {
@@ -222,6 +223,7 @@ public final class WindowsEWindow extends JFrame {
       if (this.presser != null) {
          return;
       }
+      this.board.endShow();
       this.pick(shortcut);
       if (this.recording) {
          this.setSteps(recorded(this.steps, shortcut));
@@ -242,6 +244,7 @@ public final class WindowsEWindow extends JFrame {
 
    /** Record on: taps go on the list (a double click is two taps, not a press); off: a tap only picks, as before. */
    private void record(boolean on) {
+      this.board.endShow();
       this.recording = on;
       this.recordButton.setText(on ? "Done" : "Record");
       // On, it stands out as DO IT!!! does, in red; off, it is one of the list's buttons again.
