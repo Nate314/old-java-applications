@@ -31,9 +31,23 @@ final class WindowsKey extends JButton {
    }
 
    static final int WIN = KeyEvent.VK_WINDOWS;
-   static final Color ACCENT_TEXT = new Color(110, 186, 255);
-   static final Color ACCENT_SIDE = new Color(0, 78, 150);
-   static final Color LIT = new Color(96, 182, 255);
+   /**
+    * The backlight, as on a keyboard whose light can be changed: each is {lit face, glowing legend, lit skirt, filled
+    * switch and bars}. Every cap of the window (key, shelf, tab, dock) is lit in the one picked by {@link #light(int)}.
+    */
+   static final String[] LIGHT_NAMES = {"Blue", "Green", "Amber", "Red", "Purple", "Silver"};
+   private static final Color[][] LIGHTS = {
+      {new Color(96, 182, 255), new Color(110, 186, 255), new Color(0, 78, 150), new Color(0, 120, 215)},
+      {new Color(70, 200, 120), new Color(110, 230, 150), new Color(0, 100, 45), new Color(0, 145, 70)},
+      {new Color(240, 165, 40), new Color(255, 190, 90), new Color(130, 70, 0), new Color(200, 115, 0)},
+      {new Color(240, 90, 90), new Color(255, 130, 130), new Color(130, 15, 25), new Color(195, 35, 45)},
+      {new Color(165, 120, 255), new Color(185, 155, 255), new Color(70, 35, 150), new Color(115, 65, 210)},
+      {new Color(165, 172, 186), new Color(215, 220, 230), new Color(70, 75, 88), new Color(110, 116, 130)}};
+   static int light;
+   static Color LIT = LIGHTS[0][0];
+   static Color ACCENT_TEXT = LIGHTS[0][1];
+   static Color ACCENT_SIDE = LIGHTS[0][2];
+   static Color CAP = LIGHTS[0][3];
    static final Color FACE = new Color(66, 70, 82);
    private static final Color FACE_HOVER = new Color(82, 87, 102);
    static final Color SIDE = new Color(36, 38, 46);
@@ -329,6 +343,15 @@ final class WindowsKey extends JButton {
    }
 
    /** a and b mixed, t of the way from a to b. */
+   /** Lights every cap in the i-th of LIGHT_NAMES (a number out of range is the first, blue). */
+   static void light(int i) {
+      light = i >= 0 && i < LIGHTS.length ? i : 0;
+      LIT = LIGHTS[light][0];
+      ACCENT_TEXT = LIGHTS[light][1];
+      ACCENT_SIDE = LIGHTS[light][2];
+      CAP = LIGHTS[light][3];
+   }
+
    static Color mix(Color a, Color b, double t) {
       return new Color((int) Math.round(a.getRed() + (b.getRed() - a.getRed()) * t),
          (int) Math.round(a.getGreen() + (b.getGreen() - a.getGreen()) * t), (int) Math.round(a.getBlue() + (b.getBlue() - a.getBlue()) * t));

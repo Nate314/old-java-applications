@@ -233,7 +233,7 @@ public class WindowsKeyCheck {
             l.keyPressed(new KeyEvent(shelf, KeyEvent.KEY_PRESSED, 0, 0, KeyEvent.VK_UP, KeyEvent.CHAR_UNDEFINED));
             l.keyPressed(new KeyEvent(shelf, KeyEvent.KEY_PRESSED, 0, 0, KeyEvent.VK_UP, KeyEvent.CHAR_UNDEFINED));
          }
-         check(shelf.picked() == ShortcutShelf.SCAN_ROW, "Up from the first wraps round to the last, scan to press");
+         check(shelf.picked() == ShortcutShelf.LIGHT_ROW, "Up from the first wraps round to the last, the backlight");
          log.clear();
          // Practice: the shelf asks for each shortcut by name and presses nothing while it does.
          java.awt.Rectangle practiceRow = shelf.rect(ShortcutShelf.PRACTICE_ROW);
@@ -552,6 +552,57 @@ public class WindowsKeyCheck {
       java.nio.file.Files.write(file.toPath(), "x=12\nbottom=oops\nsize=9\nshelf=on\njunk\n".getBytes("utf-8"));
       back = Placement.load(file);
       check(back.x == -1 && back.bottom == -1 && back.size == 0 && back.shelf, "damaged lines are skipped, half a place is none");
+      // The backlight: its row is the last, each click lights the caps in the next color and presses nothing, and it is kept.
+      check(WindowsKey.light == 0 && WindowsKey.LIT.equals(new java.awt.Color(96, 182, 255)) && fresh.light == 0, "the backlight starts blue");
+      left.light = 3;
+      left.save(file);
+      check(Placement.load(file).light == 3, "the backlight is kept: " + Placement.load(file).light);
+      java.nio.file.Files.write(file.toPath(), "light=99\n".getBytes("utf-8"));
+      check(Placement.load(file).light == 0, "a backlight out of range is blue");
+      SwingUtilities.invokeAndWait(() -> {
+         ShortcutShelf lighting = new ShortcutShelf(keys);
+         lighting.setSize(Test.WIDTH, ShortcutShelf.HEIGHT);
+         java.awt.Rectangle row = lighting.rect(ShortcutShelf.LIGHT_ROW);
+         check(row.y > lighting.rect(ShortcutShelf.SCAN_ROW).y && row.y + row.height <= ShortcutShelf.HEIGHT
+            && lighting.at(row.x + 5, row.y + 5) == ShortcutShelf.LIGHT_ROW, "the backlight row is below scan to press, inside the shelf");
+         int[] changed = {0};
+         lighting.lightChanged = () -> changed[0]++;
+         log.clear();
+         click(lighting, row.x + 5, row.y + 5, row.x + 5, row.y + 5);
+         check(WindowsKey.light == 1 && changed[0] == 1 && log.isEmpty() && !WindowsKey.LIT.equals(new java.awt.Color(96, 182, 255)),
+            "a click on it lights the caps green, kept, pressing nothing: " + WindowsKey.LIGHT_NAMES[WindowsKey.light] + " " + log);
+         lighting.dispatchEvent(new MouseEvent(lighting, MouseEvent.MOUSE_MOVED, 0, 0, row.x + 5, row.y + 5, 0, false, MouseEvent.NOBUTTON));
+         check(lighting.getToolTipText().startsWith("Backlight: Green"), "pointing at it names the light: " + lighting.getToolTipText());
+         BufferedImage before = new BufferedImage(Test.WIDTH, ShortcutShelf.HEIGHT, BufferedImage.TYPE_INT_ARGB);
+         lighting.paint(before.getGraphics());
+         for (int n = 2; n < WindowsKey.LIGHT_NAMES.length; n++) {
+            click(lighting, row.x + 5, row.y + 5, row.x + 5, row.y + 5);
+         }
+         check(WindowsKey.light == WindowsKey.LIGHT_NAMES.length - 1, "each click the next light, to the last: " + WindowsKey.light);
+         if (System.getProperty("lightshot") != null) {
+            try {
+               WindowsKey.light(2);
+               WindowsKey lightKey = new WindowsKey(keys);
+               lightKey.setSize(Test.WIDTH, Test.HEIGHT - 24);
+               BufferedImage image = new BufferedImage(Test.WIDTH, ShortcutShelf.HEIGHT + Test.HEIGHT - 24, BufferedImage.TYPE_INT_ARGB);
+               java.awt.Graphics g = image.getGraphics();
+               lighting.paint(g);
+               g.translate(0, ShortcutShelf.HEIGHT);
+               lightKey.paint(g);
+               javax.imageio.ImageIO.write(image, "png", new File(System.getProperty("lightshot")));
+               WindowsKey.light(WindowsKey.LIGHT_NAMES.length - 1);
+            } catch (java.io.IOException ex) {
+               throw new RuntimeException(ex);
+            }
+         }
+         click(lighting, row.x + 5, row.y + 5, row.x + 5, row.y + 5);
+         check(WindowsKey.light == 0 && WindowsKey.LIT.equals(new java.awt.Color(96, 182, 255)) && changed[0] == WindowsKey.LIGHT_NAMES.length,
+            "and after the last, blue again");
+         // The other caps are drawn in the light: the shelf in green differs from the shelf in blue.
+         BufferedImage after = new BufferedImage(Test.WIDTH, ShortcutShelf.HEIGHT, BufferedImage.TYPE_INT_ARGB);
+         lighting.paint(after.getGraphics());
+         check(differs(before, after, lighting.rect(0)), "the E cap's glow is drawn in the light");
+      });
       // A phone gets the dock: every shortcut a key a finger wide, none over another, each found where it is drawn.
       check(Test.dock(390, 776) && Test.dock(800, 366) && !Test.dock(800, 600) && !Test.dock(1920, 1080), "a phone's screen gets the dock, a bigger one the small key");
       for (int width : new int[] {360 - Test.DOCK_KEY, Test.DOCK_WIDTH - Test.DOCK_KEY}) {
@@ -580,8 +631,8 @@ public class WindowsKeyCheck {
             check(sent.equals(List.of("+" + win, "+" + ShortcutShelf.code(i), "-" + ShortcutShelf.code(i), "-" + win)), "a tap on the dock's key " + i + " makes Win+it: " + sent);
          }
          check(docked.rect(ShortcutShelf.HOVER_ROW).isEmpty(), "the dock has no hover to press switch");
-         // Practice and Scan to press: keys a finger wide too, side by side under the arrows, clear of the others.
-         for (int row : new int[] {ShortcutShelf.PRACTICE_ROW, ShortcutShelf.TOUR_ROW, ShortcutShelf.SCAN_ROW}) {
+         // Practice, Show me, Scan to press and the backlight: keys a finger wide too, side by side under the arrows, clear of the others.
+         for (int row : new int[] {ShortcutShelf.PRACTICE_ROW, ShortcutShelf.TOUR_ROW, ShortcutShelf.SCAN_ROW, ShortcutShelf.LIGHT_ROW}) {
             java.awt.Rectangle r = docked.rect(row);
             check(r.width >= 44 && r.height >= 44 && new java.awt.Rectangle(docked.getSize()).contains(r) && r.y > docked.rect(ShortcutShelf.count() - 1).y,
                "the dock's row " + row + " is a finger wide, on the dock, under the arrows: " + r);
@@ -612,6 +663,12 @@ public class WindowsKeyCheck {
          click(docked, s.x + 5, s.y + 5, s.x + 5, s.y + 5);
          check(!docked.scanning(), "a tap on it again turns it off");
          paint(docked);
+         java.awt.Rectangle l = docked.rect(ShortcutShelf.LIGHT_ROW);
+         sent.clear();
+         click(docked, l.x + 5, l.y + 5, l.x + 5, l.y + 5);
+         check(WindowsKey.light == 1 && sent.isEmpty(), "a tap on the dock's backlight lights it green, pressing nothing");
+         paint(docked);
+         WindowsKey.light(0);
       }
       // Let go partly off a side, the key tucks into it; wholly on the screen, it does not.
       check(EdgeTab.side(-1, 116, 1000) == -1 && EdgeTab.side(885, 116, 1000) == 1 && EdgeTab.side(0, 116, 1000) == 0
@@ -841,6 +898,18 @@ public class WindowsKeyCheck {
    private static void paint(javax.swing.JComponent key) {
       BufferedImage image = new BufferedImage(key.getWidth(), key.getHeight(), BufferedImage.TYPE_INT_ARGB);
       key.paint(image.getGraphics());
+   }
+
+   /** Whether two pictures differ anywhere in r. */
+   private static boolean differs(BufferedImage a, BufferedImage b, java.awt.Rectangle r) {
+      for (int y = r.y; y < r.y + r.height; y++) {
+         for (int x = r.x; x < r.x + r.width; x++) {
+            if (a.getRGB(x, y) != b.getRGB(x, y)) {
+               return true;
+            }
+         }
+      }
+      return false;
    }
 
    private static void check(boolean ok, String what) {

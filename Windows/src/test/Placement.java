@@ -33,6 +33,8 @@ final class Placement {
    int tuck;
    /** Whether scan to press was on ("scan=on"). */
    boolean scan;
+   /** The backlight picked ("light=2", an index into {@link WindowsKey#LIGHT_NAMES}), 0 (blue) until another is. */
+   int light;
 
    double scale() {
       return SCALES[this.size];
@@ -63,6 +65,11 @@ final class Placement {
                   p.scan = value.equals("on");
                } else if (name.equals("slid")) {
                   p.slid = value.equals("on");
+               } else if (name.equals("light")) {
+                  int light = Integer.parseInt(value);
+                  if (light >= 0 && light < WindowsKey.LIGHT_NAMES.length) {
+                     p.light = light;
+                  }
                } else if (name.equals("tuck")) {
                   p.tuck = value.equals("left") ? -1 : value.equals("right") ? 1 : 0;
                }
@@ -88,7 +95,7 @@ final class Placement {
          }
          writer.write("size=" + this.size + "\nshelf=" + (this.shelf ? "on" : "off") + "\nhover="
             + (this.hover ? "on" : "off") + "\nslid=" + (this.slid ? "on" : "off")
-            + "\ntuck=" + (this.tuck < 0 ? "left" : this.tuck > 0 ? "right" : "off") + "\nscan=" + (this.scan ? "on" : "off") + "\n");
+            + "\ntuck=" + (this.tuck < 0 ? "left" : this.tuck > 0 ? "right" : "off") + "\nscan=" + (this.scan ? "on" : "off") + "\nlight=" + this.light + "\n");
       } catch (IOException | RuntimeException exception) {
          System.err.println("Could not save " + file + ": " + exception);
       }
