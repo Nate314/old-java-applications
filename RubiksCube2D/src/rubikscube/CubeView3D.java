@@ -61,6 +61,7 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
    private static final double MIRROR_GAP = 1.0;
    private static final double MIRROR_SCALE = 0.45;
    private boolean mirrors = true;
+   private boolean shapes = false;
    /** The frame's row of buttons over the top of the view, which mirrors keep below. */
    private static final int TOP_ROW = 44;
    /** Each side's mirror on screen (its center), gliding to where it belongs; null while that side is in view. */
@@ -337,6 +338,12 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
 
    boolean mirrors() {
       return this.mirrors;
+   }
+
+   /** Shapes: each square marked by its color ({@link ColorMarks}), the mirrors' too. */
+   void setShapes(boolean on) {
+      this.shapes = on;
+      this.repaint();
    }
 
    /** Turns the view by a step: an arrow key. */
@@ -948,6 +955,10 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
                boolean ringed = sticker == this.marked || sticker == this.hinted;
                int[] face = this.fillSquare(null, center, a, b, ringed ? STICKER * 0.62 : STICKER, ringed ? 0.06 : 0.09, axis, angle, null);
                gloss(g, face, shade(colorOf(this.shown[sticker]), light), n);
+               if (this.shapes) {
+                  ColorMarks.draw(g, this.shown[sticker], shade(colorOf(this.shown[sticker]), light),
+                        this.fillSquare(null, center, a, b, ringed ? STICKER * 0.62 : STICKER, 0, axis, angle, null));
+               }
                int[] hit = this.fillSquare(null, center, a, b, HALF, 0, axis, angle, null);
                hit[0] = sticker;
                this.hits.add(hit);
@@ -1074,6 +1085,9 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
          double[] middle = new double[3];
          middle[k] = n[k] * (1.5 + MIRROR_GAP);
          List<int[]> polys = new ArrayList<>();
+         // Each sticker's square without its cut corners, for its mark: one after the frame's place.
+         List<int[]> quads = new ArrayList<>();
+         quads.add(null);
          polys.add(this.fillSquare(null, middle, a, b, 1.5 * MIRROR_SCALE + 0.06, 0.12, 0, 0, null));
          for (int s = face * 9; s < face * 9 + 9; s++) {
             double[] center = middle.clone();
@@ -1082,6 +1096,7 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
             int[] poly = this.fillSquare(null, center, a, b, STICKER * MIRROR_SCALE, 0.09 * MIRROR_SCALE, 0, 0, null);
             poly[0] = s;
             polys.add(poly);
+            quads.add(this.fillSquare(null, center, a, b, STICKER * MIRROR_SCALE, 0, 0, 0, null));
          }
          int[] frame = polys.get(0);
          double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
@@ -1120,8 +1135,17 @@ final class CubeView3D extends JPanel implements Cube.Watcher {
                xs[c] = poly[1 + 2 * c] += dx;
                ys[c] = poly[2 + 2 * c] += dy;
             }
-            g.setColor(i == 0 ? withAlpha(BODY, alpha * 3 / 4) : withAlpha(shade(colorOf(this.shown[poly[0]]), 0.92), alpha));
+            Color color = i == 0 ? withAlpha(BODY, alpha * 3 / 4) : withAlpha(shade(colorOf(this.shown[poly[0]]), 0.92), alpha);
+            g.setColor(color);
             g.fillPolygon(xs, ys, corners);
+            if (i > 0 && this.shapes) {
+               int[] quad = quads.get(i);
+               for (int c = 1; c < quad.length; c += 2) {
+                  quad[c] += dx;
+                  quad[c + 1] += dy;
+               }
+               ColorMarks.draw(g, this.shown[poly[0]], color, quad);
+            }
          }
          frame[0] = face;
          this.mirrorHits.add(frame);
