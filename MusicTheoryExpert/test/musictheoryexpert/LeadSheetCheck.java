@@ -105,6 +105,50 @@ public class LeadSheetCheck {
 		// A sheet as short as a phone on its side: a smaller chart in the title's place.
 		java.awt.Rectangle low = LeadSheet.chart(new java.awt.Rectangle(8, 2, 784, 223), song).get(1);
 		check(low.y == 6 && low.height < chart.get(1).height, "a smaller chart on a short sheet: " + low);
+		// Capo: Bb major's barre chords become open G-family shapes with capo 3, and G major needs none.
+		song.clear();
+		song.setKey(10, false);
+		for (int degree : new int[] { 1, 5, 6, 4 }) {
+			song.add(degree);
+		}
+		check(LeadSheet.bestCapo(song) == 3, "Bb I-V-vi-IV is easiest with capo 3: " + LeadSheet.bestCapo(song));
+		StringBuilder names = new StringBuilder();
+		for (int degree : new int[] { 1, 5, 6, 4 }) {
+			names.append(LeadSheet.shapeName(song, degree, 3)).append(' ');
+		}
+		check(names.toString().equals("G D Em C "), "capo 3 shapes: " + names);
+		check(Guitar.text(LeadSheet.shape(song, 1, 3)).equals("320003"), "Bb with capo 3 is the open G shape");
+		check(LeadSheet.shapeName(song, 1, 0).equals("Bb"), "no capo, the chord's own name");
+		check(LeadSheet.bestCapo(new Progression()) == 0, "the demo in G needs no capo");
+		// F major's I-IV-V (F and Bb are barre chords) gets a capo that leaves no barre (capo 3: D G A).
+		song.clear();
+		song.setKey(11, false);
+		for (int degree : new int[] { 1, 4, 5, 1 }) {
+			song.add(degree);
+		}
+		check(LeadSheet.bestCapo(song) == 3, "F major's I-IV-V is easiest with capo 3: " + LeadSheet.bestCapo(song));
+		// A in open chords already (A D E): no capo.
+		song.setKey(3, false);
+		check(LeadSheet.bestCapo(song) == 0, "A major's I-IV-V needs no capo: " + LeadSheet.bestCapo(song));
+		// Every chord of every key, at every capo, sounds its own notes, root in the bass, once the capo is added.
+		for (int p = 0; p < 12; p++) {
+			song.setKey(p, p % 2 == 1);
+			for (int degree = 1; degree <= 7; degree++) {
+				for (int capo = 0; capo < LeadSheet.CAPOS; capo++) {
+					int[] frets = LeadSheet.shape(song, degree, capo);
+					check(frets != null && Guitar.playable(frets), "a capo " + capo + " shape for " + song.chordName(degree));
+					List<Integer> rung = new ArrayList<>(), triad = new ArrayList<>();
+					for (int note : Guitar.notes(frets)) {
+						rung.add(note + capo);
+					}
+					for (int note : song.triad(degree)) {
+						triad.add(note);
+					}
+					check(ChordNamer.maskOf(rung) == ChordNamer.maskOf(triad) && rung.get(0) % 12 == triad.get(0) % 12,
+							song.chordName(degree) + " with capo " + capo + " sounds as itself: " + Guitar.text(frets));
+				}
+			}
+		}
 		song.clear();
 		check(LeadSheet.chart(sheet, song).isEmpty(), "no chords, no chart");
 		System.out.println("LeadSheetCheck: all checks passed.");

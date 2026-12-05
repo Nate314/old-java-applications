@@ -37,6 +37,8 @@ final class LeadSheet {
 	private static final int CHART_HEIGHT = 68, SHORT_CHART_HEIGHT = 50;
 	/** Guitar shapes by the chord's notes and bass ({@link Guitar#shape} searches, and the sheet repaints every eighth). */
 	private static final Map<Integer, int[]> SHAPES = new HashMap<>();
+	/** Capo places offered: none, or frets 1 to 7. */
+	static final int CAPOS = 8;
 
 	/** One written note, chord or rest: its start in eighths from the song's start, its written length, its pitches (none for a rest), and whether it is tied to the next mark. */
 	static final class Mark {
@@ -184,7 +186,7 @@ final class LeadSheet {
 	 * Draws the sheet in {@code box}: {@code playing} is the bar playing (or -1) and {@code beat} its beat, so the
 	 * bar is shaded and the notes sounding are inked in gold.
 	 */
-	static void paint(Graphics2D g, Rectangle box, Progression song, String title, int playing, int beat) {
+	static void paint(Graphics2D g, Rectangle box, Progression song, String title, int playing, int beat, int capo) {
 		g.setColor(PAPER);
 		g.fillRoundRect(box.x, box.y, box.width, box.height, 10, 10);
 		g.setColor(INK);
@@ -201,6 +203,12 @@ final class LeadSheet {
 		g.fillOval(qx, qy - 4, 8, 6);
 		g.drawLine(qx + 7, qy - 2, qx + 7, qy - 16);
 		g.drawString("= " + song.tempo(), qx + 14, qy + 2);
+		if (capo > 0) {
+			// As songbooks write it: the capo under the key, and the chart's boxes the shapes to finger.
+			g.setFont(new Font("Serif", Font.BOLD, 14));
+			String capoText = "Capo " + capo;
+			g.drawString(capoText, box.x + box.width - 18 - g.getFontMetrics().stringWidth(capoText), box.y + 46);
+		}
 		if (song.size() == 0) {
 			g.setFont(new Font("Serif", Font.ITALIC, 16));
 			String hint = "Pick chords (1 to 7) and they are written out here.";
@@ -216,7 +224,7 @@ final class LeadSheet {
 		boolean sharps = p <= 6;
 		int signs = sharps ? p : 12 - p;
 		int firstBar = 34 + signs * 9 + 26;
-		paintChart(g, chart, song, playing < 0 ? -1 : song.degree(playing));
+		paintChart(g, chart, song, playing < 0 ? -1 : song.degree(playing), capo);
 		Rectangle band = chart.values().iterator().next();
 		int below = band.y + band.height + 6 - box.y - 46; // how far the chart pushes the music down
 		int room = box.height - 96 - below;
@@ -363,12 +371,7 @@ final class LeadSheet {
 
 	/** The guitar chart's boxes, by degree: each chord of the song once, in the order they first come, centered under the title. */
 	static Map<Integer, Rectangle> chart(Rectangle box, Progression song) {
-		List<Integer> degrees = new ArrayList<>();
-		for (int i = 0; i < song.size(); i++) {
-			if (!degrees.contains(song.degree(i))) {
-				degrees.add(song.degree(i));
-			}
-		}
+		List<Integer> degrees = degrees(song);
 		Map<Integer, Rectangle> chart = new LinkedHashMap<>();
 		int width = degrees.isEmpty() ? 0 : Math.min(66, (box.width - 36) / degrees.size());
 		int x = box.x + (box.width - width * degrees.size()) / 2;
@@ -383,6 +386,17 @@ final class LeadSheet {
 		return chart;
 	}
 
+	/** Each chord of the song once, by degree, in the order they first come. */
+	private static List<Integer> degrees(Progression song) {
+		List<Integer> degrees = new ArrayList<>();
+		for (int i = 0; i < song.size(); i++) {
+			if (!degrees.contains(song.degree(i))) {
+				degrees.add(song.degree(i));
+			}
+		}
+		return degrees;
+	}
+
 	/** Bars a line: four, or two on a narrow sheet and while a song of up to four bars has a melody. */
 	private static int perLine(Rectangle box, Progression song) {
 		return box.width < Look.NARROW || !song.melody().isEmpty() && song.size() <= 4 ? 2 : 4;
@@ -390,11 +404,58 @@ final class LeadSheet {
 
 	/** The easiest guitar shape for the song's chord on {@code degree} (see {@link Guitar#shape}), low E first, or null. */
 	static int[] shape(Progression song, int degree) {
+		return shape(song, degree, 0);
+	}
+
+	/**
+	 * The easiest shape to finger for that chord with a capo on fret {@code capo}: the shape of the chord {@code capo}
+	 * half steps down, frets counted from the capo, which sounds as the song's chord.
+	 */
+	static int[] shape(Progression song, int degree, int capo) {
 		List<Integer> notes = new ArrayList<>();
 		for (int note : song.triad(degree)) {
-			notes.add(note);
+			notes.add(note - capo);
 		}
-		return SHAPES.computeIfAbsent(ChordNamer.maskOf(notes) * 12 + notes.get(0) % 12, key -> Guitar.shape(notes));
+		return SHAPES.computeIfAbsent(ChordNamer.maskOf(notes) * 12 + Math.floorMod(notes.get(0), 12), key -> Guitar.shape(notes));
+	}
+
+	/** The chord a player reads in the box with a capo on fret {@code capo}: G for Bb with capo 3. */
+	static String shapeName(Progression song, int degree, int capo) {
+		int[] frets = shape(song, degree, capo);
+		return capo == 0 || frets == null ? song.chordName(degree) : ChordNamer.name(Guitar.notes(frets)).get(0).name();
+	}
+
+	/**
+	 * The capo (0 to 7) that leaves the fewest of the song's chords off the open chords (a shape with an open string
+	 * and nothing past fret 3), which is what a capo is for; then the easiest shapes all told ({@link Guitar#cost}).
+	 * A capo has to save a little to be worth putting on, and ties go lower.
+	 */
+	static int bestCapo(Progression song) {
+		int best = 0, lowest = Integer.MAX_VALUE;
+		for (int capo = 0; capo < CAPOS; capo++) {
+			int cost = capo > 0 ? 50 : 0;
+			for (int degree : degrees(song)) {
+				int[] frets = shape(song, degree, capo);
+				cost += frets == null ? 100_000 : Guitar.cost(frets) + (open(frets) ? 0 : 10_000);
+			}
+			if (cost < lowest) {
+				lowest = cost;
+				best = capo;
+			}
+		}
+		return best;
+	}
+
+	/** An open chord: an open string rings and no finger goes past fret 3. */
+	private static boolean open(int[] frets) {
+		boolean ringing = false;
+		for (int f : frets) {
+			if (f > 3) {
+				return false;
+			}
+			ringing |= f == 0;
+		}
+		return ringing;
 	}
 
 	/**
@@ -402,10 +463,10 @@ final class LeadSheet {
 	 * boxes are drawn: a dot a finger, a bar for a barre, o and x over open and unplayed strings, and the nut, or the
 	 * first fret's number when the shape sits higher. The chord playing is gold.
 	 */
-	private static void paintChart(Graphics2D g, Map<Integer, Rectangle> chart, Progression song, int playingDegree) {
+	private static void paintChart(Graphics2D g, Map<Integer, Rectangle> chart, Progression song, int playingDegree, int capo) {
 		for (Map.Entry<Integer, Rectangle> entry : chart.entrySet()) {
 			Rectangle r = entry.getValue();
-			int[] frets = shape(song, entry.getKey());
+			int[] frets = shape(song, entry.getKey(), capo);
 			boolean now = entry.getKey() == playingDegree;
 			if (now) {
 				g.setColor(NOW);
@@ -413,7 +474,7 @@ final class LeadSheet {
 			}
 			Color ink = now ? NOW_INK : INK;
 			g.setColor(ink);
-			String name = song.chordName(entry.getKey());
+			String name = shapeName(song, entry.getKey(), capo);
 			boolean small = r.height < CHART_HEIGHT;
 			g.setFont(Look.fitFont(g, name, Font.BOLD, small ? 11 : 13, r.width - 6));
 			g.drawString(name, r.x + (r.width - g.getFontMetrics().stringWidth(name)) / 2, r.y + (small ? 10 : 14));
