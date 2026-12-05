@@ -54,7 +54,13 @@ export function PlayHere({ root = '', back }: { root?: string; back: string }) {
     }
     function onPop() {
       const a = byId(playing());
-      if (a) { up = true; from = null; return setApp(a); }   // Forward: the page may have been scrolled since, so no link to put back
+      if (a) {
+        // Forward: Chrome restores the sheet's entry to the scroll it was left at, from before the page grew under it,
+        // so keep the page where it is now; it may have been scrolled since, so no link to put back
+        const y = scrollY;
+        addEventListener('hashchange', () => scrollTo(scrollX, y), { once: true });
+        up = true; from = null; return setApp(a);
+      }
       if (dialog.current!.open) dialog.current!.close();
       // back from the sheet's entry (Back, or the close button's history.back): Chrome scrolls to the page's chapter
       // after popstate, before hashchange, so put the page back where it was then
