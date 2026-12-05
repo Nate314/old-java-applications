@@ -270,9 +270,14 @@ final class RunnerPanel extends JPanel {
 
    // ---- input ----
 
-   /** Whether the upright phone shows the game in close-up now: one player's game (the other screens are drawn whole). */
+   /** Whether the upright phone shows the game in close-up now: one player's game or two players' race. */
    private boolean closeUp() {
-      return this.tall > 0 && this.evolution == null && this.duel == null && this.picture == null;
+      return this.tall > 0 && this.evolution == null && this.picture == null;
+   }
+
+   /** How close the close-up's camera is: by the speed of the run it follows. */
+   private double closeUpZoom() {
+      return Upright.zoom((this.duel != null ? this.duel.view() : this.runner).speed());
    }
 
    /** Where the close-up's top is on the panel when it is drawn zoom times its size: its bottom is the band's. */
@@ -285,7 +290,7 @@ final class RunnerPanel extends JPanel {
       if (!this.closeUp()) {
          return new int[] { x, y };
       }
-      double zoom = Upright.zoom(this.runner.speed());
+      double zoom = this.closeUpZoom();
       return new int[] { (int) Math.floor(x / zoom), (int) Math.floor((y - closeUpTop(zoom)) / zoom) };
    }
 
@@ -496,7 +501,8 @@ final class RunnerPanel extends JPanel {
    /** T: the whole run just ended in one picture (with the ghost raced, if any), or back to the crash screen. */
    void togglePicture() {
       this.picture = this.picture == null && this.canPicture()
-         ? new RunPicture(Ghost.of(this.runner), this.ghost == null ? null : this.ghost.copy()) : null;
+         ? new RunPicture(Ghost.of(this.runner), this.ghost == null ? null : this.ghost.copy(),
+            this.tall > 0 ? Runner.WIDTH / 2 : Runner.WIDTH, this.tall > 0 ? Upright.BAND / 2 : STRIP) : null;
       this.repaint();
    }
 
@@ -801,21 +807,39 @@ final class RunnerPanel extends JPanel {
       }
       AffineTransform band = g.getTransform();
       if (this.closeUp()) {
-         double zoom = Upright.zoom(this.runner.speed());
+         double zoom = this.closeUpZoom();
          g.translate(0, closeUpTop(zoom));
          g.scale(zoom, zoom);
-         this.paintRun(g, this.blindfolded(), dark, false);
+         if (this.duel != null) {
+            this.paintDuel(g, dark, false);
+         } else {
+            this.paintRun(g, this.blindfolded(), dark, false);
+         }
          g.setTransform(band);
-         // The score, twice its size, its right end at the screen's.
+         // The score, twice its size, its right end at the screen's (two players' wins at its left).
          g.scale(2, 2);
          g.translate(-Runner.WIDTH / 2, 0);
-         this.paintScore(g, dark);
+         if (this.duel != null) {
+            this.paintDuelScore(g, dark, Runner.WIDTH / 2 + 14);
+         } else {
+            this.paintScore(g, dark);
+         }
          g.setTransform(band);
          this.paintUprightMessage(g, dark);
+      } else if (this.picture != null) {
+         // The whole run, laid out for half the screen's width and drawn twice its size.
+         g.scale(2, 2);
+         this.picture.paint(g);
       } else {
-         g.translate(0, (Upright.BAND - STRIP) / 2);
+         // The bots race at the game's own size along the band's bottom, so every eye shows; the numbers fill the sky, twice their size.
+         g.translate(0, Upright.BAND - STRIP);
          g.clipRect(0, 0, Runner.WIDTH, STRIP);
-         this.paintGame(g, this.blindfolded());
+         EvolveView.paintRace(g, this.evolution);
+         g.setTransform(band);
+         g.setClip(clip);
+         g.clipRect(0, 0, Runner.WIDTH, Upright.BAND);
+         g.scale(2, 2);
+         EvolveView.paintReadouts(g, this.evolution, SPEEDS[this.speed], Runner.WIDTH / 2);
       }
       g.setTransform(whole);
       g.setClip(clip);
@@ -965,20 +989,27 @@ final class RunnerPanel extends JPanel {
       if (this.evolution != null) {
          EvolveView.paint(g, this.evolution, SPEEDS[this.speed]);
       } else if (this.duel != null) {
-         Runner v = this.duel.view();
-         paintWorld(g, v, this.sky);
-         this.dust.paint(g, Sky.tint(DUST, dark), Sky.tint(PAPER, dark));
-         // Two that fell at the same obstacle stand together: P1 on top, P2's label lifted over P1's.
-         Duel d = this.duel;
-         boolean together = Math.abs(d.p2.distance() + d.p2.dinoX() - d.p1.distance() - d.p1.dinoX()) < 30;
-         this.paintBeside(g, d.p2, v, Sky.tint(P2, dark), "P2", together ? 12 : 0, dark);
-         this.paintBeside(g, d.p1, v, Sky.tint(DINO, dark), "P1", 0, dark);
-         this.paintDuelScore(g, dark);
-         this.paintMessage(g, dark);
+         this.paintDuel(g, dark, true);
       } else if (this.picture != null) {
          this.picture.paint(g);
       } else {
          this.paintRun(g, blind, dark, true);
+      }
+   }
+
+   /** Two players' race. The scores and the words between rounds are left out unless words is set (the upright phone draws its own). */
+   private void paintDuel(Graphics2D g, double dark, boolean words) {
+      Runner v = this.duel.view();
+      paintWorld(g, v, this.sky);
+      this.dust.paint(g, Sky.tint(DUST, dark), Sky.tint(PAPER, dark));
+      // Two that fell at the same obstacle stand together: P1 on top, P2's label lifted over P1's.
+      Duel d = this.duel;
+      boolean together = Math.abs(d.p2.distance() + d.p2.dinoX() - d.p1.distance() - d.p1.dinoX()) < 30;
+      this.paintBeside(g, d.p2, v, Sky.tint(P2, dark), "P2", together ? 12 : 0, dark);
+      this.paintBeside(g, d.p1, v, Sky.tint(DINO, dark), "P1", 0, dark);
+      if (words) {
+         this.paintDuelScore(g, dark, 14);
+         this.paintMessage(g, dark);
       }
    }
 
@@ -1389,8 +1420,8 @@ final class RunnerPanel extends JPanel {
       }
    }
 
-   /** Top right in a two-player race: each player's score in its color; top left, the rounds each has won. */
-   private void paintDuelScore(Graphics2D g, double dark) {
+   /** Top right in a two-player race: each player's score in its color; at winsX, the rounds each has won. */
+   private void paintDuelScore(Graphics2D g, double dark, int winsX) {
       g.setFont(SCORE);
       FontMetrics fm = g.getFontMetrics();
       String two = "P2 " + pad(this.duel.p2.score());
@@ -1401,7 +1432,7 @@ final class RunnerPanel extends JPanel {
       g.setColor(Sky.tint(DINO, dark));
       g.drawString(one, x - fm.stringWidth(one), 24);
       g.setColor(Sky.tint(MUTED, dark));
-      g.drawString("WINS " + this.duel.wins(1) + " - " + this.duel.wins(2), 14, 24);
+      g.drawString("WINS " + this.duel.wins(1) + " - " + this.duel.wins(2), winsX, 24);
    }
 
    /** Top right, as in Chrome's game: the bot's best in red, your best, then this run. */
@@ -1477,7 +1508,8 @@ final class RunnerPanel extends JPanel {
       String title = state != Runner.State.READY ? "G A M E   O V E R" : this.duel != null ? this.pads ? "Two players: tap your pad to run" : "Two players: Space, W or ↑ to run"
          : this.pads ? "Tap RUN to start" : "Space to run";
       String[] lines = state == Runner.State.READY && this.duel != null
-         ? new String[] { "P1 jumps with W or Space and ducks with S. P2 has ↑ and ↓.",
+         ? this.tall > 0 ? new String[] { "P1 (teal) has the left pad, P2 (orange) the right. One course for both, P2 a step ahead." }
+         : new String[] { "P1 jumps with W or Space and ducks with S. P2 has ↑ and ↓.",
             "One course for both, P2 a step ahead. Or tap your half of the game." }
          : state == Runner.State.READY && this.ears != Ears.Mode.OFF && !this.bot.isOn()
          ? new String[] { "Each cactus and low bird sounds two low beats: jump on the second, hold while it rings.",

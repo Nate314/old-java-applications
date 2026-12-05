@@ -34,6 +34,12 @@ final class EvolveView {
    }
 
    static void paint(Graphics2D g, Evolution ev, int speed) {
+      paintRace(g, ev);
+      paintReadouts(g, ev, speed, Runner.WIDTH);
+   }
+
+   /** The course and the dinosaurs on it, with their eyes. */
+   static void paintRace(Graphics2D g, Evolution ev) {
       Evolution.Dino lead = ev.leader();
       RunnerPanel.paintWorld(g, lead.runner);
       List<Evolution.Dino> dinos = ev.dinos();
@@ -49,20 +55,37 @@ final class EvolveView {
       }
       RunnerPanel.paintDino(g, lead.runner, RunnerPanel.DINO);
       paintLead(g, lead);
+   }
+
+   /**
+    * The badge, the record, the chart and a generation's result, laid out for width: the game's, or narrower (the
+    * upright phone draws them twice their size over the race), where the score goes under the badge and the lines wrap.
+    */
+   static void paintReadouts(Graphics2D g, Evolution ev, int speed, int width) {
+      boolean narrow = width < Runner.WIDTH;
       paintBadge(g, ev, speed);
-      paintScore(g, ev, lead);
-      paintChart(g, ev);
+      paintScore(g, ev, ev.leader(), width, narrow ? 52 : 24);
+      paintChart(g, ev, width, narrow ? 60 : 34);
       String[] result = ev.result();
       if (result != null) {
          g.setColor(ev.newRecord() ? RECORD : RunnerPanel.INK);
          g.setFont(RunnerPanel.TITLE);
-         RunnerPanel.centered(g, ev.newRecord() ? "N E W   R E C O R D" : "G E N E R A T I O N   " + ev.generation(), 82);
+         int y = narrow ? 118 : 82;
+         centered(g, ev.newRecord() ? "N E W   R E C O R D" : "G E N E R A T I O N   " + ev.generation(), width, y);
          g.setFont(RunnerPanel.TEXT);
          g.setColor(RunnerPanel.MUTED);
-         for (int i = 0; i < result.length; i++) {
-            RunnerPanel.centered(g, result[i], 104 + i * 18);
+         y += 4;
+         for (String line : result) {
+            for (String part : narrow ? Upright.wrap(g.getFontMetrics(), line, width - 24) : List.of(line)) {
+               y += 18;
+               centered(g, part, width, y);
+            }
          }
       }
+   }
+
+   private static void centered(Graphics2D g, String s, int width, int y) {
+      g.drawString(s, (width - g.getFontMetrics().stringWidth(s)) / 2, y);
    }
 
    /** The lead dinosaur's eyes, labeled, and under the ground what it is. */
@@ -97,21 +120,21 @@ final class EvolveView {
       g.drawString(text, 22, 25);
    }
 
-   /** Top right: the record in green, then how far the race has got. */
-   private static void paintScore(Graphics2D g, Evolution ev, Evolution.Dino lead) {
+   /** Top right (at y): the record in green, then how far the race has got. */
+   private static void paintScore(Graphics2D g, Evolution ev, Evolution.Dino lead, int width, int y) {
       g.setFont(RunnerPanel.SCORE);
       FontMetrics fm = g.getFontMetrics();
       String now = RunnerPanel.pad(lead.score());
-      int x = Runner.WIDTH - 14 - fm.stringWidth(now);
+      int x = width - 14 - fm.stringWidth(now);
       g.setColor(RunnerPanel.INK);
-      g.drawString(now, x, 24);
+      g.drawString(now, x, y);
       String record = "REC " + RunnerPanel.pad(ev.championScore()) + "  ";
       g.setColor(RECORD);
-      g.drawString(record, x - fm.stringWidth(record), 24);
+      g.drawString(record, x - fm.stringWidth(record), y);
    }
 
    /** Under the score: a bar for each generation's best, the record's bars green. */
-   private static void paintChart(Graphics2D g, Evolution ev) {
+   private static void paintChart(Graphics2D g, Evolution ev, int width, int y0) {
       List<Integer> history = ev.history();
       if (history.isEmpty()) {
          return;
@@ -120,8 +143,7 @@ final class EvolveView {
       for (int n : history) {
          max = Math.max(max, n);
       }
-      int x0 = Runner.WIDTH - 14 - CHART_W;
-      int y0 = 34;
+      int x0 = width - 14 - CHART_W;
       int bars = Math.min(history.size(), CHART_W / 3);
       List<Integer> shown = history.subList(history.size() - bars, history.size());
       g.setColor(RunnerPanel.MUTED);
