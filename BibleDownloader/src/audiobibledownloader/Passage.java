@@ -48,6 +48,33 @@ public final class Passage {
       return Books.NAMES[this.book] + " " + this.chapter + (this.verse > 0 ? ":" + this.verse : "");
    }
 
+   /** A verse sent to a friend rides in the page address, readable: {@code ?verse=1Corinthians.13.4}. */
+   static final String PARAM = "verse=";
+
+   /** What SEND copies: the verse's words, where it is, and a link that opens it (the page's own query and fragment left off). */
+   String message(String words, String translation, String page) {
+      return "“" + words + "” " + this.name() + " (" + translation.toUpperCase() + "). Read it in an open Bible: "
+            + page.split("[?#]")[0] + '?' + PARAM + Books.NAMES[this.book].replace(" ", "") + '.' + this.chapter + '.' + this.verse;
+   }
+
+   /** The verse a page address carries ({@code ?verse=} or {@code &verse=}), or null when it has none or it is damaged. */
+   static Passage fromLink(String page) {
+      if (page == null) {
+         return null;
+      }
+      int start = page.indexOf("?" + PARAM);
+      start = start >= 0 ? start : page.indexOf("&" + PARAM);
+      if (start < 0) {
+         return null;
+      }
+      String[] parts = page.substring(start + 1 + PARAM.length()).split("[&#]", 2)[0].split("\\.");
+      if (parts.length != 3 || !parts[0].matches("[1-3]?[A-Za-z]{2,20}") || !parts[1].matches("[0-9]{1,3}") || !parts[2].matches("[0-9]{1,3}")) {
+         return null;
+      }
+      Passage p = parse(parts[0] + " " + parts[1] + ":" + parts[2], -1);
+      return p == null || p.verse < 1 || p.chapter != Integer.parseInt(parts[1]) ? null : p;
+   }
+
    /** The best reading of the text, or null. A bare number is a chapter of the open book. */
    public static Passage parse(String text, int openBook) {
       List<Passage> all = matches(text, openBook, 1);

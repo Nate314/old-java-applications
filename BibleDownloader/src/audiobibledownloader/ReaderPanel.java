@@ -111,6 +111,8 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
    /** A single page whose text is at least this tall has room for a second row under the contents. */
    private static final int ROOMY_HEIGHT = 440;
    private static final int GLOW_MS = 2400;
+   /** A verse a friend sent glows longer, so it is found on a page opened for the first time. */
+   private static final int FRIEND_GLOW_MS = 8000;
    /** How far a dragged page must be turned to go over when let go. */
    static final double TURN_OVER = 0.2;
    /** The leather either side of the book, where the thumb index's tabs stand out from the page edges. */
@@ -189,6 +191,14 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
    /** The verse Go to landed on, glowing while its page first shows; 0 for none. */
    private int foundVerse;
    private long foundAt;
+   private int glowMs = GLOW_MS;
+   /** The page's address in the browser, for SEND's links; null on the desktop, which has no link to make. */
+   private String page;
+   /** The verse last highlighted in the open chapter, which SEND sends; 0 for none (then the page's first verse). */
+   private int picked;
+   /** Where SEND's words go: the clipboard (the browser's, in the browser). */
+   java.util.function.Consumer<String> copy = text -> Toolkit.getDefaultToolkit().getSystemClipboard()
+         .setContents(new java.awt.datatransfer.StringSelection(text), null);
    private final Timer glowTimer;
    private final PageTurn pageTurn = new PageTurn(this);
    /** Where a press on the open book began (it clicks on release unless it drags), or null. */
@@ -219,7 +229,7 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
       });
       this.flashTimer.setRepeats(false);
       this.glowTimer = new Timer(40, e -> {
-         if (System.currentTimeMillis() - this.foundAt > GLOW_MS) {
+         if (System.currentTimeMillis() - this.foundAt > this.glowMs) {
             this.foundVerse = 0;
             ((Timer) e.getSource()).stop();
          }
@@ -292,6 +302,7 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
       this.shelf.chapter = number;
       this.landAtEnd = atEnd;
       this.justMarked = 0;
+      this.picked = 0;
       this.foundVerse = 0;
       this.view = View.READ;
       this.loadError = null;
@@ -613,7 +624,43 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
       String name = Books.NAMES[this.shelf.book] + " " + this.shelf.chapter + ":" + verse;
       boolean learning = this.shelf.memory.find(this.shelf.book, this.shelf.chapter, verse) != null;
       this.justMarked = on && !learning ? verse : 0;
-      this.say(on ? "Highlighted " + name + (learning ? "" : " (L: learn it by heart)") : "Highlight removed: " + name, on ? 3200 : 2600);
+      this.picked = on ? verse : 0;
+      String hint = this.page != null ? (learning ? " (SEND: to a friend)" : " (L: by heart, SEND: to a friend)") : learning ? "" : " (L: learn it by heart)";
+      this.say(on ? "Highlighted " + name + hint : "Highlight removed: " + name, on ? 3200 : 2600);
+      this.repaint();
+   }
+
+   /**
+    * F, or SEND at the foot of the page (in the browser): copies the verse last highlighted, or else the page's first,
+    * in quotes with where it is and a link that opens the book at it for a friend.
+    */
+   private void send() {
+      if (this.page == null || this.view != View.READ || !this.chapterShown()) {
+         return;
+      }
+      int verse = this.picked > 0 ? this.picked : this.shelf.verse;
+      int i = 0;
+      while (i < this.chapter.verseNumbers.length - 1 && this.chapter.verseNumbers[i] < verse) {
+         i++;
+      }
+      Passage sent = new Passage(this.shelf.book, this.shelf.chapter, this.chapter.verseNumbers[i]);
+      try {
+         this.copy.accept(sent.message(this.chapter.verses[i], this.chapter.translation, this.page));
+         this.say("Link copied: paste it to a friend, and " + sent.name() + " opens for them", 4000);
+      } catch (RuntimeException e) {
+         this.say("Could not copy the link");   // the clipboard is busy
+      }
+   }
+
+   /** In the browser: the page's address, for SEND, and a verse a friend sent (?verse=), opened at once and glowing longer. */
+   void openLink(String address) {
+      this.page = address;
+      Passage sent = Passage.fromLink(address);
+      if (sent != null) {
+         this.goTo(sent);
+         this.glowMs = FRIEND_GLOW_MS;
+         this.say("From a friend: " + sent.name() + " (Go to ↩ goes back)", 8000);
+      }
       this.repaint();
    }
 
@@ -867,6 +914,9 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
             break;
          case 'w':
             this.togglePen();
+            break;
+         case 'f':
+            this.send();
             break;
          case 'z':
          case 26: // Ctrl+Z
@@ -1819,7 +1869,7 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
          g.fillRect(x - 1, top + 3, run.width + space + 1, lh - 4);
       }
       if (run.verse == this.foundVerse && this.foundAt > 0) {
-         float t = Math.min(1f, (System.currentTimeMillis() - this.foundAt) / (float) GLOW_MS);
+         float t = Math.min(1f, (System.currentTimeMillis() - this.foundAt) / (float) this.glowMs);
          g.setColor(new Color(GOLD.getRed(), GOLD.getGreen(), GOLD.getBlue(), Math.round(200 * (1 - t * t))));
          g.fillRect(x - 1, top + 3, run.width + space + 1, lh - 4);
       }
@@ -1844,6 +1894,14 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
          int px = folioX - 16 - fm.stringWidth(label);
          if (px >= sheet.x + 66) {
             this.headLink(g, label, px, sheet.y + sheet.height - 14, this::togglePen);
+         }
+      }
+      if (this.page != null && side == per - 1) {
+         // SEND sits right of the last page's number, clear of the ribbons' ends; it names the verse highlighted last.
+         String label = "SEND" + (this.picked > 0 ? " " + this.shelf.chapter + ":" + this.picked : "") + " ➚";
+         int sx = folioX + fm.stringWidth(folio) + 16;
+         if (sx + fm.stringWidth(label) <= sheet.x + sheet.width - 66) {
+            this.headLink(g, label, sx, sheet.y + sheet.height - 14, this::send);
          }
       }
       String compare = this.shelf.compare.toUpperCase();
@@ -2541,6 +2599,7 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
       this.spread = -1;
       this.foundVerse = passage.verse;
       this.foundAt = 0;
+      this.glowMs = GLOW_MS;
       this.shelf.save();
       this.repaint();
    }

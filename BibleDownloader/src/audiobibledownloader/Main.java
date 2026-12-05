@@ -13,6 +13,7 @@ import javax.swing.SwingUtilities;
  */
 public class Main extends JFrame {
    private static final long serialVersionUID = 1L;
+   final ReaderPanel reader;
 
    public Main(Boolean visibility) {
       this.setTitle("BibleDownloader");
@@ -27,6 +28,7 @@ public class Main extends JFrame {
       // A phone-sized screen gets a window that fills it, with one page at a time.
       Dimension screen = Toolkit.getDefaultToolkit().getScreenSize();
       reader.setPreferredSize(ReaderPanel.sizeFor(screen.width, screen.height));
+      this.reader = reader;
       this.add(reader);
       this.pack();
       this.setLocationRelativeTo(null);
@@ -35,6 +37,8 @@ public class Main extends JFrame {
    }
 
    public static void main(String[] args) {
-      SwingUtilities.invokeLater(() -> new Main(true));
+      // The browser build passes its page's address (<body data-args-page>), with ?verse= when a friend sent one.
+      String page = args.length > 0 && args[0].startsWith("http") ? args[0] : null;
+      SwingUtilities.invokeLater(() -> new Main(true).reader.openLink(page));
    }
 }
