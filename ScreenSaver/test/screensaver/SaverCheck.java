@@ -159,6 +159,7 @@ public class SaverCheck {
       checkGallery();
       checkPlay();
       checkFireworks();
+      checkLife();
       checkMusic();
       checkCalm();
       checkSwipe();
@@ -201,7 +202,7 @@ public class SaverCheck {
       check(lantern > 0 && orb > 0 && walked > 0, "calm maze from above: lantern " + lantern + ", orb " + orb + ", walked " + walked);
    }
 
-   /** The gallery (G): eleven same-sized screens inside the window, under the header, never overlapping; keys move. */
+   /** The gallery (G): twelve same-sized screens inside the window, under the header, never overlapping; keys move. */
    private static void checkGallery() {
       for (int[] size : new int[][] {{1920, 1080}, {375, 600}, {900, 600}, {400, 700}}) {
          java.awt.Rectangle[] cells = Gallery.layout(size[0], size[1], savers().size(), 16 / 9.0);
@@ -302,6 +303,59 @@ public class SaverCheck {
       gallery.move(0, -1);
       gallery.move(0, -1);
       check(gallery.selected == last % across, "Up on the top row stays: " + gallery.selected);
+   }
+
+   /** Life: Conway's rules on a board that wraps round, new life sown when it settles, and drawing in play. */
+   private static void checkLife() {
+      Life life = new Life();
+      life.reset(900, 600, new Random(6));
+      check(life.population() > life.cells() / 5 && life.population() < life.cells() / 2, "a random soup to start: " + life.population());
+      // A blinker lying across the left and right edges turns upright on the edge column.
+      life.clear();
+      int last = life.columns() - 1;
+      life.bear(last, 5, 0);
+      life.bear(0, 5, 0);
+      life.bear(1, 5, 0);
+      life.step(0);
+      check(life.population() == 3 && life.alive(0, 4) && life.alive(0, 5) && life.alive(0, 6) && !life.alive(last, 5) && !life.alive(1, 5),
+         "a blinker across the edge turns, wrapping round");
+      // An empty board settles at once: new life is sown and grows.
+      life.clear();
+      for (int i = 0; i < 3; i++) {
+         life.step(0);
+      }
+      check(life.sown() >= 1 && life.population() > 0, "an empty board is sown: " + life.population());
+      // Ten minutes at 1920x1080: one generation per step, never dying out, never full, sown again as it settles.
+      Life run = new Life();
+      run.reset(1920, 1080, new Random(3));
+      int fewest = Integer.MAX_VALUE;
+      int most = 0;
+      for (int frame = 0; frame < 600_000 / 16; frame++) {
+         run.tick(16);
+         if (frame > 100) {
+            fewest = Math.min(fewest, run.population());
+            most = Math.max(most, run.population());
+         }
+      }
+      System.out.println("Life: " + fewest + " to " + most + " of " + run.cells() + " alive over ten minutes, sown " + run.sown() + " times");
+      check(Math.abs(run.generation() - 600_000 / Life.STEP_MILLIS) <= 1, "one generation per 160 ms: " + run.generation());
+      check(fewest > 0 && most < run.cells() / 2 && run.sown() >= 1, "alive for ten minutes: " + fewest + " to " + most + " of " + run.cells()
+         + ", sown " + run.sown() + " times");
+      Life fast = new Life();
+      fast.reset(1920, 1080, new Random(3));
+      fast.tick(60_000);
+      check(fast.generation() == 50, "a long pause runs at most 50 generations: " + fast.generation());
+      // Play (T): a held drag draws living beads all along its way, and stops when let go.
+      Life play = new Life();
+      play.reset(1000, 800, new Random(2));
+      play.clear();
+      play.touch(new Point(300, 400), true);
+      play.touch(new Point(700, 400), true);
+      check(play.aliveAt(300, 400) && play.aliveAt(500, 400) && play.aliveAt(700, 400), "a drag draws all along its way");
+      int drawn = play.population();
+      play.touch(new Point(700, 400), false);
+      play.touch(new Point(500, 200), false);
+      check(play.population() == drawn && !play.aliveAt(500, 200), "nothing drawn without a press: " + drawn);
    }
 
    /** Fireworks: rockets burst at the top of their climb, a finale every 30 s, sparks bounded, and a press sends one there. */
@@ -594,7 +648,7 @@ public class SaverCheck {
    private static List<Saver> savers() {
       return Arrays.asList(new Tiles(Tiles.GREEN_CIRCLES), new Tiles(Tiles.GREEN_SQUARES), new Tiles(Tiles.BRIGHT_CIRCLES),
          new Starfield(), new Mystify(), new Pipes(), new BouncingLogo(), new DotClock(Date::new),
-         new Aquarium(new Tank(), Date::new, () -> { }), new Maze(), new Fireworks());
+         new Aquarium(new Tank(), Date::new, () -> { }), new Maze(), new Fireworks(), new Life());
    }
 
    /** The maze: one way between any two rooms, and the left-hand walker always gets through, then a new maze. */

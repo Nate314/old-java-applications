@@ -192,8 +192,12 @@ class Tiles implements Saver {
          double u = Math.min(1, age / OUT_MILLIS);
          return 1 - u * u;
       }
-      double u = Math.min(1, age / IN_MILLIS);
-      if (Main.calm()) {
+      return springIn(Math.min(1, age / IN_MILLIS), Main.calm());
+   }
+
+   /** How big a bead u (0 to 1) of the way through springing in is drawn: eased out with a little overshoot, or straight when calm. */
+   static double springIn(double u, boolean calm) {
+      if (calm) {
          return u;
       }
       // Ease out with a little overshoot, so each tile lands with a bounce.
@@ -224,13 +228,12 @@ class Tiles implements Saver {
          if (!calm && i < this.revealedCount && ringAge >= 0 && ringAge < RING_MILLIS) {
             this.ring(g, color, position.x + s / 2.0 + push[0], position.y + s / 2.0 + push[1], s, ringAge / RING_MILLIS);
          }
-         this.bead(g, color, x, y, t);
+         bead(g, color, x, y, t, this.style == GREEN_SQUARES);
       }
    }
 
    /** One tile as a lit bead (or a bevelled square): its color, a darker rim toward the bottom right and a soft shine. */
-   private void bead(Graphics2D g, Color color, int x, int y, int t) {
-      boolean square = this.style == GREEN_SQUARES;
+   static void bead(Graphics2D g, Color color, int x, int y, int t, boolean square) {
       if (t < 8) {
          g.setColor(color);
          if (square) {
