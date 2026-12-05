@@ -110,6 +110,58 @@ final class TeamPoints {
       return second < 0 || of(second) == 0 ? line + "." : line + ", then Group " + (second + 1) + " with " + of(second) + ".";
    }
 
+   /** The first {@code count} groups, most points first (a tie in group order): the order of the results' podium. */
+   List<Integer> ranking(int count) {
+      List<Integer> ranking = new ArrayList<>();
+      for (int c = 0; c < count; c++) {
+         int at = 0;
+         while (at < ranking.size() && of(ranking.get(at)) >= of(c)) {
+            at++;
+         }
+         ranking.add(at, c);
+      }
+      return ranking;
+   }
+
+   /** The group's place among the first {@code count}: 1 + the groups with more points, so tied groups share a place. */
+   int place(int group, int count) {
+      int place = 1;
+      for (int c = 0; c < count; c++) {
+         if (of(c) > of(group)) {
+            place++;
+         }
+      }
+      return place;
+   }
+
+   /** "1st", "2nd", "3rd", "4th"... "11th", "12th", "13th", "21st". */
+   static String ordinal(int n) {
+      int ten = n % 100 / 10 == 1 ? 0 : n % 10;
+      return n + (ten == 1 ? "st" : ten == 2 ? "nd" : ten == 3 ? "rd" : "th");
+   }
+
+   /** The results' line: "Group 2 wins with 5 points!", a shared first place, or a draw; null before any point. */
+   String winners(int count) {
+      List<Integer> leaders = leaders(count);
+      if (leaders.isEmpty()) {
+         return null;
+      }
+      int top = of(leaders.get(0));
+      String points = top + (top == 1 ? " point" : " points");
+      if (leaders.size() == count && count > 1) {
+         return "A draw: every group finishes on " + points + "!";
+      }
+      if (leaders.size() == 1) {
+         return "Group " + (leaders.get(0) + 1) + " wins with " + points + "!";
+      }
+      List<String> numbers = new ArrayList<>();
+      for (int c : leaders) {
+         numbers.add(String.valueOf(c + 1));
+      }
+      String last = numbers.remove(numbers.size() - 1);
+      return "Groups " + String.join(", ", numbers) + " and " + last + " share first place with " + points + "!";
+   }
+
    /** The file's {@code points=} value: each group's score, in group order. */
    String text() {
       StringBuilder text = new StringBuilder();
