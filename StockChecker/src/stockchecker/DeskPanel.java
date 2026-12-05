@@ -365,6 +365,11 @@ final class DeskPanel extends JPanel {
       if (compare && message != null && message.startsWith("Compare: ") && desk.symbols().size() > 1) {
          message = compareNote();
       }
+      // So does a trailing stop's, which names the price the stop has climbed to, not the one it was put at.
+      Desk.Order trail = trailing(symbol());
+      if (trail != null && message != null && message.startsWith("Trail ")) {
+         message = trailNote(trail);
+      }
       announceFills();
       for (Market.Headline news : desk.market.news(desk.symbols())) {
          Market.Stock reported = news.symbol == null ? null : desk.market.stock(news.symbol);
@@ -506,7 +511,12 @@ final class DeskPanel extends JPanel {
          say("Put the stop a little further from the price.", WARN);
          return;
       }
-      say(describe(order) + (held > 0 ? ", rising with " : ", falling with ") + symbol + ".", order.buy ? UP : DOWN);
+      say(trailNote(order), order.buy ? UP : DOWN);
+   }
+
+   /** "Trail 1%: Sell all if CRM falls to $72.65, rising with CRM." */
+   private String trailNote(Desk.Order order) {
+      return describe(order) + (order.above ? ", falling with " : ", rising with ") + order.symbol + ".";
    }
 
    /** K: draws every stock on the desk from the same open on the chart, or stops, and says which leads and which trails. */
@@ -575,6 +585,11 @@ final class DeskPanel extends JPanel {
          int held = desk.portfolio.shares(symbol);
          out.append(held > 0 ? ", you hold " + held + ", " + Money.change(held * (price - paid(symbol))) + " on what you paid. "
             : held < 0 ? ", you are short " + -held + ", " + Money.change(held * (price - paid(symbol))) + " on what you shorted at. " : ". ");
+         List<double[]> trips = desk.portfolio.trips(symbol);
+         if (!trips.isEmpty()) {
+            out.append(trips.size()).append(trips.size() == 1 ? " sale" : " sales").append(" of it today made ")
+               .append(Money.change(trips.stream().mapToDouble(t -> t[4]).sum())).append(". ");
+         }
          Desk.Order trail = trailing(symbol);
          if (trail != null) {
             out.append(describe(trail)).append(outcome(trail)).append(". ");
@@ -1197,6 +1212,19 @@ final class DeskPanel extends JPanel {
                g.fillRect(x1, Math.min(y, paidY), Math.max(1, xOf.applyAsInt(m + 1) - x1), Math.max(1, Math.abs(y - paidY)));
             }
          }
+         // Each stake you closed today stays shaded, fainter, over the minutes you held it, by the price it closed against.
+         for (double[] trip : desk.portfolio.trips(stock.symbol)) {
+            if (trip[5] == 1 && trip[1] <= now) {
+               int paidY = clampY(box, yOf.applyAsInt(trip[2]));
+               boolean longs = trip[3] < 0;
+               for (int m = (int) trip[0]; m < (int) trip[1]; m++) {
+                  int x1 = xOf.applyAsInt(m);
+                  int y = yOf.applyAsInt(stock.path[m]);
+                  g.setColor(withAlpha((stock.path[m] >= trip[2]) == longs ? UP : DOWN, 55));
+                  g.fillRect(x1, Math.min(y, paidY), Math.max(1, xOf.applyAsInt(m + 1) - x1), Math.max(1, Math.abs(y - paidY)));
+               }
+            }
+         }
       }
 
       // The open, dashed.
@@ -1284,6 +1312,7 @@ final class DeskPanel extends JPanel {
                marks.add(new Rectangle(x - 7, Math.min(ty[0], ty[2]) - 1, 14, 12));
             }
          }
+         paintTrips(g, stock, now, xOf, yOf, box);
          if (hindsight) {
             paintHindsight(g, stock, now, xOf, yOf, box);
          }
@@ -1491,13 +1520,7 @@ final class DeskPanel extends JPanel {
          g.fillRect(x1, y2, Math.max(1, x2 - x1), y1 - y2);
          g.setColor(WARN);
          g.setStroke(new BasicStroke(2f));
-         // Dashed by hand: the web build's BasicStroke has no dashes.
-         double length = Math.max(1, Math.hypot(x2 - x1, y2 - y1));
-         for (double d = 0; d < length; d += 9) {
-            double e = Math.min(length, d + 5);
-            g.drawLine((int) Math.round(x1 + (x2 - x1) * d / length), (int) Math.round(y1 + (y2 - y1) * d / length),
-               (int) Math.round(x1 + (x2 - x1) * e / length), (int) Math.round(y1 + (y2 - y1) * e / length));
-         }
+         dashed(g, x1, y1, x2, y2);
          g.drawOval(x1 - 6, y1 - 6, 12, 12);
          g.drawOval(x2 - 6, y2 - 6, 12, 12);
          g.setStroke(new BasicStroke(1f));
@@ -1512,6 +1535,59 @@ final class DeskPanel extends JPanel {
       g.setColor(WARN);
       g.drawRoundRect(box.x + 2, top, w, 15, 8, 8);
       text(g, tag, SMALL, TEXT, box.x + 7, top + 11);
+   }
+
+   /** A dashed line, drawn by hand: the web build's BasicStroke has no dashes. */
+   private static void dashed(Graphics2D g, int x1, int y1, int x2, int y2) {
+      double length = Math.max(1, Math.hypot(x2 - x1, y2 - y1));
+      for (double d = 0; d < length; d += 9) {
+         double e = Math.min(length, d + 5);
+         g.drawLine((int) Math.round(x1 + (x2 - x1) * d / length), (int) Math.round(y1 + (y2 - y1) * d / length),
+            (int) Math.round(x1 + (x2 - x1) * e / length), (int) Math.round(y1 + (y2 - y1) * e / length));
+      }
+   }
+
+   private static int clampY(Rectangle box, int y) {
+      return Math.max(box.y, Math.min(box.y + box.height, y));
+   }
+
+   /**
+    * What each of today's sales (and covers) in {@code stock} made: a dashed line in green or red from where its stake
+    * began, at what was paid, to the trade, and a tag beside the trade's marker with the gain or loss ("+$26.80"). A tag
+    * that would cover an earlier one is left out; the line still shows.
+    */
+   private void paintTrips(Graphics2D g, Market.Stock stock, int now, java.util.function.IntUnaryOperator xOf,
+         java.util.function.DoubleToIntFunction yOf, Rectangle box) {
+      List<Rectangle> tags = new ArrayList<>();
+      for (double[] trip : desk.portfolio.trips(stock.symbol)) {
+         if (trip[1] > now) {
+            continue;
+         }
+         Color color = trip[4] >= -0.005 ? UP : DOWN;
+         int x1 = xOf.applyAsInt((int) trip[0]);
+         int x2 = xOf.applyAsInt((int) trip[1]);
+         int y2 = yOf.applyAsInt(stock.path[(int) trip[1]]);
+         g.setColor(withAlpha(color, 200));
+         g.setStroke(new BasicStroke(1.5f));
+         dashed(g, x1, clampY(box, yOf.applyAsInt(trip[2])), x2, y2);
+         g.setStroke(new BasicStroke(1f));
+         String tag = Money.change(trip[4]);
+         int w = width(g, tag, SMALL) + 8;
+         // Over a sale's marker (it points down from above the price), under a cover's.
+         int top = trip[3] < 0 ? y2 - 31 : y2 + 16;
+         Rectangle r = new Rectangle(Math.max(box.x, Math.min(box.x + box.width - w, x2 - w / 2)),
+            Math.max(box.y + 1, Math.min(box.y + box.height - 16, top)), w, 15);
+         if (tags.stream().anyMatch(r::intersects)) {
+            continue;
+         }
+         tags.add(r);
+         marks.add(r);
+         g.setColor(new Color(10, 16, 40, 225));
+         g.fillRoundRect(r.x, r.y, r.width, r.height, 8, 8);
+         g.setColor(color);
+         g.drawRoundRect(r.x, r.y, r.width, r.height, 8, 8);
+         text(g, tag, SMALL, color, r.x + 4, r.y + 11);
+      }
    }
 
    /**

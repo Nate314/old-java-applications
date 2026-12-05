@@ -326,6 +326,25 @@ public class DeskCheck {
       }
       trailed.delete();
 
+      // Closed stakes: each sale or cover with where its stake began, the average paid, and what it made on it.
+      Portfolio trips = new Portfolio();
+      trips.holdings.put("CRM", new Portfolio.Holding());
+      trips.holdings.get("CRM").shares = 5;
+      trips.holdings.get("CRM").cost = 500;
+      trips.markOpen();
+      trips.buy("CRM", 5, 120, 30);
+      trips.sell("CRM", 4, 130, 60);
+      trips.sell("CRM", 6, 100, 90);
+      trips.sellShort("CRM", 10, 100, 120);
+      trips.buy("CRM", 10, 90, 150);
+      trips.buy("TSN", 1, 50, 160);
+      List<double[]> made = trips.trips("CRM");
+      check(made.size() == 3, "three closing trades: " + made.size());
+      check(Arrays.equals(made.get(0), new double[] {0, 60, 110, -4, 80, 0}), "a part sale of a stake held from the open: " + Arrays.toString(made.get(0)));
+      check(Arrays.equals(made.get(1), new double[] {0, 90, 110, -6, -60, 1}), "the rest, at a loss, closing it");
+      check(Arrays.equals(made.get(2), new double[] {120, 150, 100, 10, 100, 1}), "a cover from the minute it was shorted: " + Arrays.toString(made.get(2)));
+      check(trips.trips("TSN").isEmpty() && new Portfolio().trips("CRM").isEmpty(), "no sale, no trip");
+
       // Selling short: the money comes in now, the shares are owed, and the gain is what the price fell.
       Portfolio shorts = new Portfolio();
       check(shorts.sellShort("CRM", 10, 80, 5) == 10 && shorts.shares("CRM") == -10 && shorts.cash == Portfolio.START + 800, "short 10");

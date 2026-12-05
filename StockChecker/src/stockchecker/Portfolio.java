@@ -229,6 +229,40 @@ final class Portfolio {
       return true;
    }
 
+   /**
+    * Every sale of shares held and every cover of a short in {@code symbol} today, as {from, to, paid, shares, gain,
+    * flat}: the minute the position began (0 for one held at the open), the minute of the trade, the average price paid
+    * (or shorted at) then, the shares traded (below 0 for a sale), what they made on that price, and 1 when it left
+    * none held (0 for part of a position). Worked forward from the open, so none for a desk that did not keep it.
+    */
+   List<double[]> trips(String symbol) {
+      List<double[]> trips = new ArrayList<>();
+      if (atOpen == null) {
+         return trips;
+      }
+      Holding open = atOpen.holdings.get(symbol);
+      int held = open == null ? 0 : open.shares;
+      double cost = open == null ? 0 : open.cost;
+      int from = 0;
+      for (Trade trade : trades) {
+         if (!trade.symbol.equals(symbol)) {
+            continue;
+         }
+         if (held == 0 || (held > 0) == (trade.shares > 0)) {
+            from = held == 0 ? trade.minute : from;
+            held += trade.shares;
+            cost += trade.shares * trade.price;
+         } else {
+            double paid = cost / held;
+            trips.add(new double[] {from, trade.minute, paid, trade.shares, cents(-trade.shares * (trade.price - paid)),
+               held + trade.shares == 0 ? 1 : 0});
+            cost -= cost * Math.abs(trade.shares) / Math.abs(held);
+            held += trade.shares;
+         }
+      }
+      return trips;
+   }
+
    /** Net worth when today opened: the last close, or the starting cash. */
    double openingWorth() {
       return closes.isEmpty() ? START : closes.get(closes.size() - 1);
