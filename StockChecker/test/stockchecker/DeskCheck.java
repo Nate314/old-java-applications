@@ -301,6 +301,53 @@ public class DeskCheck {
       check(bear.portfolio.shares("CRM") == 0 && bear.orders.isEmpty(), "covering all drops the lines, so none turns into a buy");
       shorted.delete();
 
+      // Try again: the same day from the open, everyone back to what they held then, the market and the rivals the same.
+      File tryFile = File.createTempFile("stockchecker-again", ".txt");
+      tryFile.deleteOnExit();
+      Desk replay = Desk.load(tryFile, Arrays.asList("CRM", "NFLX"), first);
+      replay.market.minute = Market.CLOSE;
+      replay.nextDay();
+      check(!replay.canTryAgain() && !replay.tryAgain(), "no try again while the market is open");
+      double openCash = replay.portfolio.cash;
+      String halOpen = holdingsOf(replay.rivals.get(Rival.HAL).portfolio);
+      while (replay.market.minute < 100) {
+         replay.tick();
+      }
+      replay.buy("CRM", 10);
+      replay.sell("NFLX", 3);
+      while (!replay.market.closed()) {
+         replay.tick();
+      }
+      double tried = Math.round(replay.portfolio.worth(replay.market) * 100) / 100.0;
+      double[] triedLine = replay.portfolio.worthToday(replay.market);
+      String rivalsTried = rivalTrades(replay);
+      check(replay.canTryAgain() && replay.tryAgain(), "try again after the close");
+      check(replay.market.day == 2 && replay.market.minute == 0 && !replay.market.closed(), "the same day, from the open");
+      check(replay.portfolio.cash == openCash && replay.portfolio.trades.isEmpty() && replay.portfolio.holdings.isEmpty(), "your open is back");
+      check(holdingsOf(replay.rivals.get(Rival.HAL).portfolio).equals(halOpen) && rivalTrades(replay).isEmpty(), "the rivals' open is back");
+      check(replay.tries.equals(Arrays.asList(tried)) && replay.ghost.trades.size() == 2, "the try is kept as the ghost");
+      check(replay.portfolio.closes.size() == 1, "a try adds no close");
+      Desk reread = Desk.load(tryFile, Arrays.asList("CRM", "NFLX"), first);
+      check(reread.tries.equals(replay.tries) && reread.ghost.trades.size() == 2 && reread.ghost.shares("NFLX") == -3, "tries and the ghost survive a reload");
+      while (!replay.market.closed()) {
+         replay.tick();
+      }
+      check(rivalTrades(replay).equals(rivalsTried), "the rivals trade the same on a try again");
+      double[] ghostLine = replay.ghost.worthToday(replay.market);
+      for (int m = 0; m <= Market.CLOSE; m++) {
+         check(Math.abs(ghostLine[m] - triedLine[m]) < 0.01, "the ghost's line is the last try's at minute " + m);
+      }
+      Desk second = Desk.load(tryFile, Arrays.asList("CRM", "NFLX"), first);
+      check(second.canTryAgain() && second.tryAgain() && second.tries.size() == 2 && second.ghost.trades.isEmpty(), "a third try after a reload");
+      second.market.minute = Market.CLOSE;
+      second.nextDay();
+      check(second.tries.isEmpty() && second.ghost == null && second.market.day == 3, "the next day forgets the tries");
+      try (java.io.Writer oldDesk = new java.io.FileWriter(tryFile)) {
+         oldDesk.write("day=1\nminute=390\ncash=9000\nhold=CRM:10:1000\ntrade=100:CRM:10:100\n");
+      }
+      check(!Desk.load(tryFile, Arrays.asList("CRM"), first).canTryAgain(), "an old desk saved mid-day after trading cannot try again");
+      tryFile.delete();
+
       // Money text.
       check(Money.dollars(10234.5).equals("$10,234.50"), Money.dollars(10234.5));
       check(Money.dollars(-0.004).equals("$0.00") && Money.change(-12).equals("-$12.00") && Money.change(5).equals("+$5.00"), "change");
@@ -349,6 +396,22 @@ public class DeskCheck {
          "time labels: " + DeskPanel.timeLabel(30) + ", " + DeskPanel.timeLabel(60) + ", " + DeskPanel.timeLabel(390));
 
       System.out.println("DeskCheck passed");
+   }
+
+   private static String holdingsOf(Portfolio portfolio) {
+      StringBuilder out = new StringBuilder();
+      portfolio.holdings.forEach((symbol, holding) -> out.append(symbol).append(holding.shares).append('@').append(holding.cost).append(' '));
+      return out.append(portfolio.cash).toString();
+   }
+
+   private static String rivalTrades(Desk desk) {
+      StringBuilder out = new StringBuilder();
+      for (Rival rival : desk.rivals) {
+         for (Portfolio.Trade trade : rival.portfolio.trades) {
+            out.append(rival.name).append(trade.minute).append(trade.symbol).append(trade.shares).append('@').append(trade.price).append(' ');
+         }
+      }
+      return out.toString();
    }
 
    private static void check(boolean ok, String what) {

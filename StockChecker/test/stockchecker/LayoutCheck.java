@@ -78,9 +78,18 @@ public class LayoutCheck {
          panel.press(raceX, tabY);
          paintAndCheck(panel, name + ", race", width, height, 12);
          desk.market.minute = Market.CLOSE;
-         paintAndCheck(panel, name + ", standings", width, height, 8);
+         paintAndCheck(panel, name + ", standings", width, height, 9);
          panel.press(raceX - 92, tabY);
-         paintAndCheck(panel, name + ", closed", width, height, 8);
+         paintAndCheck(panel, name + ", closed", width, height, 9);
+         // Try again: the same day from the open, the last try's trades and net worth drawn as a ghost.
+         check(desk.tryAgain() && desk.ghost != null, name + ": try again");
+         desk.market.minute = 200;
+         paintAndCheck(panel, name + ", try again", width, height, 14);
+         panel.press(raceX, tabY);
+         paintAndCheck(panel, name + ", try again race", width, height, 12);
+         desk.market.minute = Market.CLOSE;
+         panel.press(raceX - 92, tabY);
+         paintAndCheck(panel, name + ", try again closed", width, height, 9);
       }
       System.out.println("LayoutCheck passed.");
       System.exit(0);
