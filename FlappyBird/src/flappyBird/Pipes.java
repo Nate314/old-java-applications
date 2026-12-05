@@ -35,6 +35,23 @@ public final class Pipes {
    }
 
    /**
+    * The title screen demo's pipes: each opening at most a fifth of the way up or down the range from the last one,
+    * where random pipes may jump all of it. Guide.pilot gets through these on any screen; on an upright phone's random
+    * pipes it got through 10 on only about a quarter of courses, the big climbs between close pipes being too steep.
+    */
+   static Random gentle(long seed) {
+      return new Random(seed) {
+         private double last = 0.5;
+
+         @Override
+         public double nextDouble() {
+            this.last = Math.max(0.0, Math.min(1.0, this.last + (super.nextDouble() - 0.5) * 0.4));
+            return this.last;
+         }
+      };
+   }
+
+   /**
     * The opening of a pair: two pipe widths, but never less than 4.5 bird heights. A flap rises about 1.75 bird
     * heights whatever the window, while pipes are as wide as the window allows, so on an upright phone two pipe
     * widths left barely more than one flap of room; a wide window keeps two pipe widths, as before.
@@ -93,6 +110,16 @@ public final class Pipes {
       this.made = (int)memory[memory.length - 2];
       this.dropped = (int)memory[memory.length - 1];
       this.countPassed();
+   }
+
+   /** Each on-screen pipe's shape as a crash counts it ({@link Hitbox#pipe}), in the order of {@link #positions}. */
+   final List<float[][]> shapes() {
+      List<float[][]> shapes = new ArrayList<>();
+      for (int i = 0; i < this.positions.size(); i++) {
+         Position pipe = this.positions.get(i);
+         shapes.add(Hitbox.pipe(pipe.collisionX, pipe.collisionY, PIPE_WIDTH, PIPE_HEIGHT, i % 2 == 0));
+      }
+      return shapes;
    }
 
    private void countPassed() {

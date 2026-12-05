@@ -60,6 +60,38 @@ public final class GuideCheck {
       assert Pipes.gapHeight(300 / 8, phoneBird) >= 2.5F * rise * phoneBird : "an upright phone's gap fits the flap";
       assert Pipes.gapHeight(675 / 8, 405 / 12) == 2 * (675 / 8) : "a wide window's gap is two pipe widths, as before";
       assert Pipes.gapHeight(1440 / 8, 810 / 12) == 2 * (1440 / 8) : "a desktop window's gap is unchanged";
+
+      // The title screen's demo pilot flies the demo's pipes without a crash, from the title's hover height, as the game checks one.
+      int pilotSteps = 120;   // a second at the game's 120 steps per second, as GamePanel gives it
+      for (int seed = 0; seed < 40; seed++) {
+         java.util.Random gentle = Pipes.gentle(seed);
+         double last = 0.5;
+         for (int i = 0; i < 50; i++) {
+            double next = gentle.nextDouble();
+            assert next >= 0.0 && next <= 1.0 && Math.abs(next - last) <= 0.2 + 1e-9 : "a demo opening moves a fifth of the range at most";
+            last = next;
+         }
+         Pipes pipes = new Pipes(null, null, Pipes.gentle(seed));
+         Bird pilot = new Bird(null);
+         pilot.position.set(new Position(pilot.position.collisionX, Main.FRAME_HEIGHT / 3.0F));
+         int flaps = 0;
+         for (int step = 0; pipes.passed < GamePanel.DEMO_PIPES; step++) {
+            assert step < 100000 : "seed " + seed + " never got through";
+            if (Guide.pilot(pilot, pilotSteps, pipes.shapes(), Background.groundY)) {
+               pilot.flap();
+               flaps++;
+            }
+            pilot.update();
+            pipes.scroll();
+            float[] body2 = Hitbox.body(pilot.position.collisionX, pilot.position.collisionY, Bird.WIDTH, pilot.rotation());
+            assert pilot.position.collisionY + Bird.HEIGHT <= Background.groundY : "seed " + seed + " hit the ground after " + pipes.passed;
+            for (float[][] shape : pipes.shapes()) {
+               assert Hitbox.touch(body2, shape) == null : "seed " + seed + " hit a pipe after " + pipes.passed;
+            }
+         }
+         // A flap about every half second or more, as a player's, not a flutter (a flap holds height for 70 steps).
+         assert flaps > GamePanel.DEMO_PIPES && flaps < GamePanel.DEMO_PIPES * 4 : "seed " + seed + ": " + flaps + " flaps";
+      }
       System.out.println("GuideCheck passed");
    }
 }
