@@ -34,6 +34,10 @@ public final class GamePanel extends JPanel implements KeyListener {
    private static final int REWINDING = 4;
    /** A rewind has ended: the world waits, frozen, for the next flap. */
    private static final int REWOUND = 5;
+   /** Left alone on the title screen, the bird flies itself through a few pipes (silent, keeps no records). */
+   private static final int DEMO = 6;
+   private static final double DEMO_IDLE_SECONDS = 6.0;
+   static final int DEMO_PIPES = 10;
    /** How far a rewind goes back, and how many times faster than real time it plays. */
    private static final double REWIND_SECONDS = 2.5;
    private static final int REWIND_SPEED = 3;
@@ -73,6 +77,10 @@ public final class GamePanel extends JPanel implements KeyListener {
    /** 1 when a pipe is passed, fading to 0: the score is drawn bigger for it. */
    private float scorePop;
    private int lastScore;
+   /** Game steps on the title screen since the last key, click or tap, for the demo. */
+   private int idleSteps;
+   /** 1 when the demo's pilot flaps, fading to 0: a ring spreads from the bird to show the flap. */
+   private float demoTap;
    /** Game steps since the title screen opened (the bird hovers) or the game over screen did (it slides in). */
    private int stateSteps;
    /** Puffs of air under each flap and feathers from a crash. */
@@ -129,7 +137,7 @@ public final class GamePanel extends JPanel implements KeyListener {
       this.addMouseListener(new MouseAdapter() {
          @Override
          public void mousePressed(MouseEvent event) {
-            if (event.getButton() != MouseEvent.BUTTON1) {
+            if (event.getButton() != MouseEvent.BUTTON1 || GamePanel.this.endDemo()) {
                return;
             }
             int x = event.getX();
@@ -195,6 +203,43 @@ public final class GamePanel extends JPanel implements KeyListener {
          this.bird.flap();
          this.sounds.flap();
          this.puff(5, new Color(255, 255, 255), Bird.HEIGHT / 10.0F);
+      }
+   }
+
+   /** Any key, click or tap: the title screen's wait for the demo starts over, and a demo in flight gives way to the title (true). */
+   private boolean endDemo() {
+      this.idleSteps = 0;
+      if (this.state != DEMO) {
+         return false;
+      }
+      this.reset();
+      return true;
+   }
+
+   /** The demo: the bird flies on from its hover through new pipes, flown by {@link Guide#pilot}. */
+   private void startDemo() {
+      this.pipes = new Pipes(this.images.get(1), this.images.get(2), Pipes.gentle(new Random().nextLong()));
+      this.state = DEMO;
+      this.stateSteps = 0;
+      this.lastScore = 0;
+      this.noticeSteps = 0;
+   }
+
+   /** A demo step: the pilot flaps (silently, a ring for each flap), and the demo ends after DEMO_PIPES or a crash. */
+   private void stepDemo() {
+      if (Guide.pilot(this.bird, (int)this.stepsPerSecond,this.pipes.shapes(), Background.groundY)) {
+         this.bird.flap();
+         this.puff(5, new Color(255, 255, 255), Bird.HEIGHT / 10.0F);
+         this.demoTap = 1.0F;
+      }
+      this.bird.update();
+      this.pipes.scroll();
+      if (this.score() > this.lastScore) {
+         this.lastScore = this.score();
+         this.scorePop = 1.0F;
+      }
+      if (this.score() >= DEMO_PIPES || this.hitsPipe() || this.onGround()) {
+         this.reset();
       }
    }
 
@@ -349,6 +394,7 @@ public final class GamePanel extends JPanel implements KeyListener {
       this.flash = Math.max(0.0F, this.flash - fade);
       this.shake = Math.max(0.0F, this.shake - fade);
       this.scorePop = Math.max(0.0F, this.scorePop - fade);
+      this.demoTap = Math.max(0.0F, this.demoTap - fade);
       this.stepPuffs();
       this.stateSteps++;
       if (this.state == GAME_OVER || this.state == REWOUND) {
@@ -375,10 +421,18 @@ public final class GamePanel extends JPanel implements KeyListener {
       }
 
       this.background.scroll();
+      if (this.state == DEMO) {
+         this.stepDemo();
+         return;
+      }
       if (this.state == READY) {
          // Hover gently on the title screen, as the original does: a bob every 0.8 seconds.
          double bob = Math.sin(this.stateSteps * 2.0 * Math.PI / (this.stepsPerSecond * 0.8)) * Bird.HEIGHT / 5.0;
          this.bird.position.set(new Position(this.bird.position.collisionX, (float)(Main.FRAME_HEIGHT / 3 + bob)));
+         // Left alone, the title shows the game played; with reduced motion it keeps still.
+         if (++this.idleSteps > this.stepsPerSecond * DEMO_IDLE_SECONDS && !calm()) {
+            this.startDemo();
+         }
          return;
       }
 
@@ -480,8 +534,8 @@ public final class GamePanel extends JPanel implements KeyListener {
    /** Whether the bird's body touches a pipe; if so, where is kept in {@link #contact} for the crash mark. */
    private boolean hitsPipe() {
       float[] body = this.body();
-      for (int pipeIndex = 0; pipeIndex < this.pipes.positions.size(); pipeIndex++) {
-         float[] touch = Hitbox.touch(body, this.pipeShape(pipeIndex));
+      for (float[][] shape : this.pipes.shapes()) {
+         float[] touch = Hitbox.touch(body, shape);
          if (touch != null) {
             this.contact = touch;
             return true;
@@ -492,11 +546,6 @@ public final class GamePanel extends JPanel implements KeyListener {
 
    private float[] body() {
       return Hitbox.body(this.bird.position.collisionX, this.bird.position.collisionY, Bird.WIDTH, this.bird.rotation());
-   }
-
-   private float[][] pipeShape(int pipeIndex) {
-      Position pipe = this.pipes.positions.get(pipeIndex);
-      return Hitbox.pipe(pipe.collisionX, pipe.collisionY, Pipes.PIPE_WIDTH, Pipes.PIPE_HEIGHT, pipeIndex % 2 == 0);
    }
 
    @Override
@@ -530,7 +579,7 @@ public final class GamePanel extends JPanel implements KeyListener {
          Image image = pipeIndex % 2 == 0 ? this.pipes.topPipeImage : this.pipes.bottomPipeImage;
          g2.drawImage(image, (int)pipe.x, (int)pipe.y, null);
          if (this.debugMode) {
-            for (float[] r : this.pipeShape(pipeIndex)) {
+            for (float[] r : this.pipes.shapes().get(pipeIndex)) {
                g2.drawRect(Math.round(r[0]), Math.round(r[1]), Math.round(r[2]), Math.round(r[3]));
             }
          }
@@ -557,6 +606,9 @@ public final class GamePanel extends JPanel implements KeyListener {
          this.drawGuide(g2);
       }
       this.drawPuffs(g2);
+      if (this.demoTap > 0.0F) {
+         this.drawDemoTap(g2);
+      }
       this.drawBird(g2);
       if (this.debugMode) {
          float[] body = this.body();
@@ -583,6 +635,10 @@ public final class GamePanel extends JPanel implements KeyListener {
          } else if (this.guide && this.state == PLAYING && this.score() == 0 && this.noticeSteps == 0) {   // not under a notice
             this.drawCaption(g2, "Yellow dots: a flap now. White: no flap. Red ring: a crash", Main.FRAME_HEIGHT * 5 / 24, new Color(255, 255, 255));
          }
+      }
+      if (this.state == DEMO) {
+         this.drawScore(g2);
+         this.drawCaption(g2, "Demo: each ring is a flap. Space, click or tap to play", Main.FRAME_HEIGHT * 5 / 24, new Color(255, 255, 255));
       }
       if (this.state == REWINDING) {
          this.drawRewinding(g2);
@@ -675,10 +731,7 @@ public final class GamePanel extends JPanel implements KeyListener {
     * ending in a red ring where it would crash.
     */
    private void drawGuide(Graphics2D g2) {
-      List<float[][]> shapes = new ArrayList<>();
-      for (int pipeIndex = 0; pipeIndex < this.pipes.positions.size(); pipeIndex++) {
-         shapes.add(this.pipeShape(pipeIndex));
-      }
+      List<float[][]> shapes = this.pipes.shapes();
       int steps = (int)this.stepsPerSecond;
       int every = Math.max(1, steps / 14);
       // Yellow kept apart from the copper pipes and the teal bird that web/clips.ps1's autopilot looks for.
@@ -928,6 +981,20 @@ public final class GamePanel extends JPanel implements KeyListener {
          tilt = Wing.flight(squash, this.bird.rotation());
       }
       Wing.draw(g, tilt);
+      g.dispose();
+   }
+
+   /** The demo's flap mark: a ring spreading out from the bird and fading, where a player's tap would be. */
+   private void drawDemoTap(Graphics2D g2) {
+      int r = Math.round(Bird.HEIGHT * (0.7F + 0.9F * (1.0F - this.demoTap)));
+      int cx = Math.round(this.bird.position.collisionX + Bird.WIDTH / 2.0F);
+      int cy = Math.round(this.bird.position.collisionY + Bird.HEIGHT / 2.0F);
+      Graphics2D g = (Graphics2D)g2.create();
+      g.setStroke(new BasicStroke(Math.max(2.0F, Bird.HEIGHT / 12.0F)));
+      g.setColor(new Color(40, 30, 20, Math.round(90 * this.demoTap)));
+      g.drawOval(cx - r + 1, cy - r + 2, r * 2, r * 2);
+      g.setColor(new Color(255, 255, 255, Math.round(230 * this.demoTap)));
+      g.drawOval(cx - r, cy - r, r * 2, r * 2);
       g.dispose();
    }
 
@@ -1412,6 +1479,8 @@ public final class GamePanel extends JPanel implements KeyListener {
       this.stateSteps = 0;
       this.lastScore = 0;
       this.scorePop = 0.0F;
+      this.idleSteps = 0;
+      this.demoTap = 0.0F;
       this.skyPhase = 0.0F;   // every run starts at sunrise
       this.puffs.clear();
       this.steps = 0;
@@ -1454,6 +1523,9 @@ public final class GamePanel extends JPanel implements KeyListener {
 
    @Override
    public final void keyPressed(KeyEvent event) {
+      if (this.endDemo()) {
+         return;
+      }
       switch (event.getKeyCode()) {
          case KeyEvent.VK_SPACE:
             this.press();
