@@ -7,7 +7,8 @@ import java.util.List;
 /**
  * A won game sent to a friend: the range and every guess, so the friend plays the same number with the guesses to
  * beat, and sees both paths in hindsight afterwards. The code is the range's digit (0 for 1-10 up to 4 for
- * 1-1,000,000) and the guesses in base 36, scrambled so the number is not plain to see, joined by dashes. On the web it
+ * 1-1,000,000, or 5 for a cracked Codes code) and the guesses in base 36, scrambled so the number is not plain to see,
+ * joined by dashes. On the web it
  * rides in a link to the game's page ({@code ?challenge=2k3-1f-9}); the desktop app has no page, so it sends the code
  * alone, which it takes as its argument.
  */
@@ -15,6 +16,8 @@ final class Challenge {
 	private static final String PARAM = "challenge=";
 	// shortcut: the scramble only hides the number from a glance; anyone who reads this file can undo it. Fine for a friendly race.
 	private static final long TIMES = 7, SHIFT = 389;
+	/** The digit a cracked Codes code starts with, after the ranges'; its guesses are scrambled as numbers below 10,000. */
+	private static final int CODES = 5, CODES_MAX = 10000;
 
 	private final Level level;
 	private final List<Integer> guesses;
@@ -24,8 +27,13 @@ final class Challenge {
 		this.guesses = Collections.unmodifiableList(guesses);
 	}
 
+	/** The range, or null for a cracked Codes code. */
 	Level level() {
 		return level;
+	}
+
+	boolean isCode() {
+		return level == null;
 	}
 
 	/** The friend's guesses; the last one is the number. */
@@ -39,27 +47,36 @@ final class Challenge {
 
 	/** The code for a won game. */
 	static String encode(Game game) {
-		long max = game.level().max();
-		StringBuilder code = new StringBuilder().append(game.level().ordinal());
-		for (int i = 0; i < game.guesses().size(); i++) {
-			code.append(i == 0 ? "" : "-").append(Long.toString(((game.guesses().get(i) - 1) * TIMES + SHIFT * (i + 1)) % max, 36));
+		return encode(game.level().ordinal(), game.guesses(), game.level().max());
+	}
+
+	/** The code for a cracked Codes game. */
+	static String encode(Codebreak code) {
+		return encode(CODES, code.guesses(), CODES_MAX);
+	}
+
+	private static String encode(int digit, List<Integer> guesses, long max) {
+		StringBuilder code = new StringBuilder().append(digit);
+		for (int i = 0; i < guesses.size(); i++) {
+			code.append(i == 0 ? "" : "-").append(Long.toString(((guesses.get(i) - 1) * TIMES + SHIFT * (i + 1)) % max, 36));
 		}
 		return code.toString();
 	}
 
-	/** The challenge in a code, or null unless it is a game won within the range's guesses. */
+	/** The challenge in a code, or null unless it is a game won within the range's (or Codes') guesses. */
 	static Challenge decode(String code) {
-		if (code == null || code.length() < 2 || code.charAt(0) < '0' || code.charAt(0) >= '0' + Level.values().length) {
+		if (code == null || code.length() < 2 || code.charAt(0) < '0' || code.charAt(0) > '0' + CODES) {
 			return null;
 		}
-		Level level = Level.values()[code.charAt(0) - '0'];
-		long max = level.max();
+		boolean codes = code.charAt(0) - '0' == CODES;
+		Level level = codes ? null : Level.values()[code.charAt(0) - '0'];
+		long max = codes ? CODES_MAX : level.max();
 		long undo = 1;
 		while (undo * TIMES % max != 1) {
 			undo++;
 		}
 		String[] parts = code.substring(1).split("-");
-		if (parts.length == 0 || parts.length > level.limit()) {
+		if (parts.length == 0 || parts.length > (codes ? Codebreak.LIMIT : level.limit())) {
 			return null;
 		}
 		List<Integer> guesses = new ArrayList<>();
@@ -75,6 +92,16 @@ final class Challenge {
 			return null;
 		}
 		// Replay it: every guess must count, and the last must find the number.
+		if (codes) {
+			Codebreak cracked = new Codebreak(guesses.get(guesses.size() - 1));
+			for (int guess : guesses) {
+				Codebreak.Read read = cracked.isFound() ? Codebreak.Read.BAD : cracked.guess(guess);
+				if (read != Codebreak.Read.SCORED && read != Codebreak.Read.FOUND) {
+					return null;
+				}
+			}
+			return new Challenge(null, guesses);
+		}
 		Game game = new Game(level, guesses.get(guesses.size() - 1));
 		for (int guess : guesses) {
 			Game.Verdict verdict = game.guess(guess);
@@ -103,8 +130,8 @@ final class Challenge {
 		return text.split("[?#]")[0];
 	}
 
-	/** What to send the friend: a link to the page with the game in it, or the code alone where there is no page. */
-	static String message(String page, Game game) {
-		return page == null ? encode(game) : page + "?" + PARAM + encode(game);
+	/** What to send the friend: a link to the page with the game's {@code code} in it, or the code alone where there is no page. */
+	static String message(String page, String code) {
+		return page == null ? code : page + "?" + PARAM + code;
 	}
 }

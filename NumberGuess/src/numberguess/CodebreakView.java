@@ -78,12 +78,13 @@ final class CodebreakView {
 		return note != null && !note.startsWith("Enter") && !note.startsWith("Type");
 	}
 
-	void paint(Graphics2D g, Codebreak code, Rectangle area) {
-		paintMeter(g, code, area.x);
+	/** {@code friend}: the guesses a friend cracked this code with (a challenge), or null. */
+	void paint(Graphics2D g, Codebreak code, List<Integer> friend, Rectangle area) {
+		paintMeter(g, code, friend, area.x);
 		Rectangle grid = grid(area);
 		paintGuesses(g, code, list(area), area.width >= 500);
 		if (code.isOver()) {
-			paintHindsight(g, code, new Rectangle(grid.x, grid.y - 22, grid.width, grid.height + 44));
+			paintHindsight(g, code, friend, new Rectangle(grid.x, grid.y - 22, grid.width, grid.height + 44));
 			return;
 		}
 		String note = code.isOver() ? null : note(code, typed);
@@ -119,15 +120,23 @@ final class CodebreakView {
 		g.drawString(count, grid.x, grid.y + grid.height + 18);
 	}
 
-	/** After the game, in the grid's place: how many codes fitted after each guess, on a log scale, beside taking the best guess every time. */
-	private static void paintHindsight(Graphics2D g, Codebreak code, Rectangle box) {
+	/** After the game, in the grid's place: how many codes fitted after each guess, on a log scale, beside taking the best guess every time (and the friend's path, in a challenge). */
+	private static void paintHindsight(Graphics2D g, Codebreak code, List<Integer> friend, Rectangle box) {
 		Codebreak best = code.bestPlay();
 		List<Codebreak.Coach> reads = new ArrayList<>();
 		for (int i = 0; i < code.guesses().size(); i++) {
 			reads.add(code.coach(i));
 		}
+		List<Integer> friendPath = null;
+		if (friend != null) {
+			Codebreak theirs = new Codebreak(code.code());
+			for (int guess : friend) {
+				theirs.guess(guess);
+			}
+			friendPath = theirs.path();
+		}
 		PathChart.paint(g, box, summary(code, best.guesses().size()), PathChart.counts(reads), reads, code.isFound(), code.path(), best.path(),
-				Codebreak.ALL.size(), "Best guess");
+				friendPath, Codebreak.ALL.size(), "Best guess");
 	}
 
 	/** The line over the chart: your guesses against the best guess every time. */
@@ -143,8 +152,8 @@ final class CodebreakView {
 		return yours == best ? "Even with the best guesses: " + best + " each." : takes + ", " + (yours - best) + " fewer.";
 	}
 
-	/** One dot per guess allowed, the used ones lit (green for the one that cracked it). */
-	private static void paintMeter(Graphics2D g, Codebreak code, int x) {
+	/** One dot per guess allowed, the used ones lit (green for the one that cracked it), and a gold ring on the one a friend cracked it on. */
+	private static void paintMeter(Graphics2D g, Codebreak code, List<Integer> friend, int x) {
 		int used = code.guesses().size(), size = 9, gap = 4;
 		for (int i = 0; i < Codebreak.LIMIT; i++) {
 			int dotX = x + i * (size + gap);
@@ -153,6 +162,10 @@ final class CodebreakView {
 			if (i >= used) {
 				g.setColor(Board.DIM);
 				g.drawOval(dotX, 117, size, size);
+			}
+			if (friend != null && i == friend.size() - 1) {
+				g.setColor(Board.GOLD);
+				g.drawOval(dotX - 2, 115, size + 4, size + 4);
 			}
 		}
 	}

@@ -254,7 +254,7 @@ final class WarmthView {
 		for (int guess : safest.guesses().subList(1, safest.guesses().size())) {
 			plan.append(' ').append(guess);
 		}
-		PathChart.paint(g, box, summary(warm, safest.guesses().size()), plan.toString(), coach, warm.isFound(), warm.path(), safest.path(), Warmth.MAX,
+		PathChart.paint(g, box, summary(warm, safest.guesses().size()), plan.toString(), coach, warm.isFound(), warm.path(), safest.path(), null, Warmth.MAX,
 				"Safest");
 	}
 

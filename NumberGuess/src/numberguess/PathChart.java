@@ -30,11 +30,11 @@ final class PathChart {
 	}
 
 	/**
-	 * {@code yours} and {@code theirs} count what was left before the first guess and after each one, out of
-	 * {@code all}; {@code reads} has one read per guess of yours.
+	 * {@code yours}, {@code theirs} and {@code friend} (a challenger's, in gold, or null) count what was left before the
+	 * first guess and after each one, out of {@code all}; {@code reads} has one read per guess of yours.
 	 */
 	static void paint(Graphics2D g, Rectangle box, String summary, String detail, List<Codebreak.Coach> reads, boolean found, List<Integer> yours,
-			List<Integer> theirs, int all, String theirName) {
+			List<Integer> theirs, List<Integer> friend, int all, String theirName) {
 		g.setColor(Board.CARD);
 		g.fillRoundRect(box.x, box.y, box.width, box.height, 10, 10);
 		g.setFont(new Font("SansSerif", Font.BOLD, 13));
@@ -51,9 +51,12 @@ final class PathChart {
 		g.drawString("0", plot.x - 6 - metrics.stringWidth("0"), plot.y + plot.height + 4);
 		g.setColor(Board.RULED_OUT);
 		g.drawLine(plot.x, plot.y + plot.height, plot.x + plot.width, plot.y + plot.height);
-		int steps = Math.max(1, Math.max(yours.size(), theirs.size()) - 1);
+		int steps = Math.max(1, Math.max(Math.max(yours.size(), theirs.size()), friend != null ? friend.size() : 0) - 1);
 		g.setStroke(new BasicStroke(2f));
 		paintPath(g, theirs, plot, steps, all, Board.DIM);
+		if (friend != null) {
+			paintPath(g, friend, plot, steps, all, Board.GOLD);
+		}
 		g.setStroke(new BasicStroke(3f));
 		paintPath(g, yours, plot, steps, all, Board.POSSIBLE);
 		g.setStroke(new BasicStroke(1f));
@@ -62,6 +65,10 @@ final class PathChart {
 			if (i < theirs.size()) {
 				g.setColor(Board.DIM);
 				g.fillOval(x - 3, yOn(plot, theirs.get(i), all) - 3, 7, 7);
+			}
+			if (friend != null && i < friend.size()) {
+				g.setColor(Board.GOLD);
+				g.drawOval(x - 4, yOn(plot, friend.get(i), all) - 4, 8, 8);
 			}
 			if (i < yours.size()) {
 				boolean missed = i == yours.size() - 1 && !found;
@@ -79,6 +86,13 @@ final class PathChart {
 		g.fillRoundRect(keyX + 48, keyY - 4, 16, 4, 3, 3);
 		g.setColor(Board.SOFT);
 		g.drawString(theirName, keyX + 68, keyY);
+		if (friend != null) {
+			int friendX = keyX - 24 - metrics.stringWidth("Friend") - 10;
+			g.setColor(Board.GOLD);
+			g.fillRoundRect(friendX, keyY - 4, 16, 4, 3, 3);
+			g.setColor(Board.SOFT);
+			g.drawString("Friend", friendX + 20, keyY);
+		}
 	}
 
 	/** {@code left} of {@code all} on a log scale: all of them at the top, none at the bottom. */
