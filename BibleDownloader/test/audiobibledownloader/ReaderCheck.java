@@ -109,6 +109,22 @@ public class ReaderCheck {
          }
       }
       check(words == 400 + 2 + 2, "every word placed once: " + words);
+      // Read on: the band's lines are every line with words, in order down each page and page by page, title passed over.
+      int readWords = 0;
+      for (int p = 0; p < pages.size(); p += 2) {
+         int[][] rows = Layout.readingLines(pages, p, 2);
+         for (int i = 0; i < rows.length; i++) {
+            readWords += rows[i][2];
+            check(rows[i][2] > 0 && rows[i][1] >= 0 && rows[i][1] < 14, "read on: a line with words");
+            check(i == 0 || rows[i][0] > rows[i - 1][0] || rows[i][0] == rows[i - 1][0] && rows[i][1] > rows[i - 1][1], "read on: lines in order");
+         }
+         check(rows.length > 0 && rows[0][0] == 0 && rows[rows.length - 1][0] == Math.min(1, pages.size() - 1 - p), "read on: both open pages");
+      }
+      check(readWords == words, "read on: every word read once: " + readWords);
+      check(Layout.readingLines(pages, 0, 1)[0][1] == Layout.TITLE_LINES, "read on starts under the book's title");
+      check(Layout.readingLines(pages, pages.size() - 1, 2)[0][0] == 0, "read on: a last page with nothing beside it");
+      check(ReaderPanel.lineMillis(12, 180) == 4000 && ReaderPanel.lineMillis(12, 400) == 1800 && ReaderPanel.lineMillis(1, 180) == ReaderPanel.LINE_MIN_MS,
+         "read on: a line's time at a pace");
       for (Layout.Page page : pages) {
          for (int i = 0; i < page.runs.size(); i++) {
             check(page.runs.get(i).kind != Layout.VERSE_NUMBER || page.runs.get(i + 1).line == page.runs.get(i).line,
@@ -279,6 +295,7 @@ public class ReaderCheck {
       shelf.size = 2;
       shelf.compare = "asv";
       shelf.night = true;
+      shelf.pace = 240;
       shelf.markRead(Books.find("PSA"), 23);
       shelf.markRead(Books.find("REV"), 22);
       check(shelf.toggleMark(Books.find("JHN"), 3, 16), "highlight on");
@@ -288,14 +305,16 @@ public class ReaderCheck {
       check(again.translation.equals("kjv") && again.book == Books.find("PSA") && again.chapter == 23 && again.verse == 4 && again.size == 2, "place kept");
       check(again.compare.equals("asv") && Shelf.load(new File(file.getPath() + ".missing")).compare.isEmpty(), "side by side kept");
       check(again.night && !Shelf.load(new File(file.getPath() + ".missing")).night, "night pages kept, day by default");
+      check(again.pace == 240 && Shelf.load(new File(file.getPath() + ".missing")).pace == 180, "read on's pace kept, 180 by default");
       check(again.readCount() == 2 && again.isRead(Books.find("REV"), 22) && again.readCount(Books.find("PSA")) == 1, "read chapters kept");
       check(again.isMarked(Books.find("JHN"), 3, 16) && again.markCount() == 2, "highlights kept");
       int[] next = again.nextMark(Books.find("JHN"), 3, 16);
       check(next[0] == Books.find("GEN"), "next highlight wraps to Genesis");
       check(!again.toggleMark(Books.find("JHN"), 3, 16) && again.markCount() == 1, "highlight off");
-      java.nio.file.Files.write(file.toPath(), "junk\nat=ZZZ.9.9\nsize=x\nread=LUK.99,JHN.1\nmarks=bad\n".getBytes("UTF-8"));
+      java.nio.file.Files.write(file.toPath(), "junk\nat=ZZZ.9.9\nsize=x\npace=9999\nread=LUK.99,JHN.1\nmarks=bad\n".getBytes("UTF-8"));
       Shelf damaged = Shelf.load(file);
-      check(damaged.book == Books.find("LUK") && damaged.isRead(Books.find("JHN"), 1) && damaged.readCount() == 1 && damaged.markCount() == 0,
+      check(damaged.book == Books.find("LUK") && damaged.isRead(Books.find("JHN"), 1) && damaged.readCount() == 1 && damaged.markCount() == 0
+         && damaged.pace == Shelf.MAX_PACE,
          "damaged lines skipped");
 
       // Three ribbons: each keeps its own place, the open one the reading place, across a reload.

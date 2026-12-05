@@ -35,6 +35,10 @@ public final class Shelf {
    public int size = 1;
    /** Night pages: dark paper and light ink. */
    public boolean night;
+   /** Read on's pace, in words a minute, and its bounds. */
+   public static final int MIN_PACE = 100;
+   public static final int MAX_PACE = 400;
+   public int pace = 180;
    private final BitSet read = new BitSet(Books.TOTAL);
    /** "LUK.1.3": a highlighted verse, in any translation. */
    private final TreeSet<String> marks = new TreeSet<>();
@@ -121,6 +125,9 @@ public final class Shelf {
          case "night":
             this.night = value.equals("1");
             break;
+         case "pace":
+            this.pace = clamp(Integer.parseInt(value), MIN_PACE, MAX_PACE);
+            break;
          case "read":
             for (String ref : value.split(",")) {
                int ordinal = parseChapter(ref);
@@ -199,6 +206,7 @@ public final class Shelf {
          + "place=" + Books.NAMES[this.book] + " " + this.chapter + ":" + this.verse + "\n"
          + "at=" + Books.IDS[this.book] + "." + this.chapter + "." + this.verse + "\n"
          + "size=" + this.size + "\n"
+         + "pace=" + this.pace + "\n"
          + "ribbon=" + this.ribbon + "\n"
          + "ribbons=" + this.ribbonRef(0) + "," + this.ribbonRef(1) + "," + this.ribbonRef(2) + "\n"
          + (this.night ? "night=1\n" : "")
