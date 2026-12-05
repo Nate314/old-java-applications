@@ -182,6 +182,8 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
    private int goPick;
    /** The first of Go to's click areas in {@link #hits}. */
    private int goHitsFrom;
+   /** Set by the first real key press: until then Go to brings its own keypad, as a phone raises no keyboard. */
+   private boolean keyboard;
    /** Places left by Go to, newest first, to go back to. */
    private final List<Passage> goneFrom = new ArrayList<>();
    /** The verse Go to landed on, glowing while its page first shows; 0 for none. */
@@ -252,6 +254,7 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
       this.addKeyListener(new KeyAdapter() {
          @Override
          public void keyPressed(KeyEvent e) {
+            ReaderPanel.this.keyboard = true;
             ReaderPanel.this.key(e.getKeyCode(), e.getKeyChar());
          }
       });
@@ -2258,8 +2261,11 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
       int rowH = 30;
       int pw = Math.min(field.width, 440);
       int px = field.x + (field.width - pw) / 2;
+      int top = y - 10 - (this.keyboard ? 0 : this.paintKeypad(g, px, y - 8, pw, h >= 500 ? 38 : 30, !options.isEmpty()) + 8);
+      // Choices that would rise into the top 28 px (an installed app's Menu tab) are left out.
+      options = options.subList(0, Math.max(Math.min(1, options.size()), Math.min(options.size(), (top - 30 - 28) / rowH)));
       int rows = Math.max(1, options.size());
-      Rectangle panel = new Rectangle(px, y - 10 - rows * rowH - 30, pw, rows * rowH + 30);
+      Rectangle panel = new Rectangle(px, top - rows * rowH - 30, pw, rows * rowH + 30);
       g.setColor(new Color(0, 0, 0, 70));
       g.fillRoundRect(panel.x + 2, panel.y + 4, panel.width, panel.height, 14, 14);
       g.setColor(PAPER);
@@ -2292,6 +2298,46 @@ public class ReaderPanel extends JPanel implements DownloadManager.Progress {
          g.drawString(note, row.x + row.width - 10 - g.getFontMetrics().stringWidth(note), row.y + 20);
          this.hits.add(new Hit(row, () -> this.goTo(p), 0));
       }
+   }
+
+   /**
+    * Go to's keypad, standing on {@code bottom}: digits, letters, the colon, a key that takes a letter back and Go.
+    * A key that could no longer spell a passage is dimmed and does nothing, so a tap only ever leads somewhere.
+    * Returns its height.
+    */
+   private int paintKeypad(Graphics2D g, int x, int bottom, int width, int keyH, boolean canGo) {
+      String typed = this.goTo.toString();
+      int rows = Passage.KEYS.length;
+      int height = rows * keyH + 10;
+      Rectangle pad = new Rectangle(x, bottom - height, width, height);
+      g.setColor(new Color(0, 0, 0, 70));
+      g.fillRoundRect(pad.x + 2, pad.y + 4, pad.width, pad.height, 14, 14);
+      g.setColor(LEATHER_LIGHT);
+      g.fillRoundRect(pad.x, pad.y, pad.width, pad.height, 14, 14);
+      this.hits.add(new Hit(pad, () -> { }, 0));
+      int keyW = (width - 10) / 10;
+      int left = x + (width - keyW * 10) / 2;
+      for (int r = 0; r < rows; r++) {
+         String row = Passage.KEYS[r];
+         for (int k = 0; k < row.length(); k++) {
+            char c = row.charAt(k);
+            boolean go = c == '>';
+            Rectangle key = new Rectangle(left + k * keyW + 2, pad.y + 5 + r * keyH + 2, (go ? 2 : 1) * keyW - 4, keyH - 4);
+            boolean live = c == '<' ? !typed.isEmpty() : go ? canGo : Passage.leads(typed, c, this.shelf.book);
+            g.setColor(!live ? LEATHER : go ? RUBRIC : this.over(key) ? HOVER : PAPER);
+            g.fillRoundRect(key.x, key.y, key.width, key.height, 8, 8);
+            String label = go ? "Go" : c == '<' ? "⌫" : String.valueOf(Character.toUpperCase(c));
+            g.setFont(UI);
+            g.setColor(!live ? MUTED : go ? ON_RUBRIC : INK);
+            label = fit(g.getFontMetrics(), label, key.width - 2);
+            g.drawString(label, key.x + (key.width - g.getFontMetrics().stringWidth(label)) / 2, key.y + key.height / 2 + 5);
+            if (live) {
+               int code = go ? KeyEvent.VK_ENTER : c == '<' ? KeyEvent.VK_BACK_SPACE : 0;
+               this.hits.add(new Hit(key, () -> this.goToKey(code, c), 0));
+            }
+         }
+      }
+      return height;
    }
 
    /** Toolbar subtitles from longest to shortest; the longest that fits is shown. */
