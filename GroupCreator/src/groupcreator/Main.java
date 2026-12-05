@@ -63,6 +63,7 @@ public class Main extends JFrame implements GroupBoard.Actions {
       board = new GroupBoard(roster.history, roster.picks, roster.rules, this);
       board.roles = roster.roles;
       board.work = roster.work;
+      board.points = roster.points;
       if (handout != null) {
          board.handout(handout.round);
          inputs.setVisible(false);
@@ -203,6 +204,7 @@ public class Main extends JFrame implements GroupBoard.Actions {
       roster.min = String.valueOf(min);
       roster.max = String.valueOf(max);
       roster.again = 0;
+      roster.points.clear();   // new groups, new teams
       String problem = save(groups);
       board.showRound(typed, true);
       if (problem != null) {
@@ -225,6 +227,7 @@ public class Main extends JFrame implements GroupBoard.Actions {
       roster.history.add(groups);
       roster.names = textField.getText().trim();
       roster.again = from;
+      roster.points.clear();
       String problem = save(groups);
       board.showRound(typed, true);
       board.dealtAgain(from);
@@ -249,6 +252,7 @@ public class Main extends JFrame implements GroupBoard.Actions {
    public void clearHistory() {
       roster.history.clear();
       roster.again = 0;
+      roster.points.clear();
       save(null);
       board.showRound(GroupMaker.parseNames(roster.names), false);
    }

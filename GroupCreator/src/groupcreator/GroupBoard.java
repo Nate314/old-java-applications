@@ -149,6 +149,18 @@ public class GroupBoard extends JPanel {
    private Timer workTick;
    private final Rectangle workLess = new Rectangle();
    private final Rectangle workMore = new Rectangle();
+   /** The newest round's team points (the window gives it the class's own), and each card's + and - in the last paint. */
+   TeamPoints points = new TeamPoints();
+   private Rectangle[] plusButtons = new Rectangle[0];
+   private Rectangle[] minusButtons = new Rectangle[0];
+   /** The + or - under the pointer: its group, and whether it is the +. */
+   private int hoverPoint = -1;
+   private boolean hoverPlus;
+   /** The group whose "+1" rises from its score, and since when. */
+   private int flashGroup = -1;
+   private long flashStart;
+   private static final int FLASH_MS = 700;
+   static final Color GOLD = new Color(232, 172, 24);
    private final Button spin;
    private final Button putBack;
    private final Button startOver;
@@ -334,7 +346,7 @@ public class GroupBoard extends JPanel {
          repaint();
       });
       dealTimer = new Timer(16, event -> {
-         if (!dealing() && !gliding()) {
+         if (!dealing() && !gliding() && !flashing()) {
             ((Timer) event.getSource()).stop();
          }
          repaint();
@@ -488,6 +500,34 @@ public class GroupBoard extends JPanel {
 
    private boolean gliding() {
       return !glideFrom.isEmpty() && System.currentTimeMillis() - glideStart < FLY_MS;
+   }
+
+   private boolean flashing() {
+      return flashGroup >= 0 && System.currentTimeMillis() - flashStart < FLASH_MS;
+   }
+
+   /** Team points are given on the newest round's cards (not an earlier round's, or one that came by link). */
+   private boolean scoring() {
+      return handoutRound == 0 && shownRound == 0 && !groups.isEmpty() && !picking && !chart && !rollCall;
+   }
+
+   /** A point for group c, with a "+1" rising from its score (not with reduced motion on), saved with the class. */
+   private void givePoint(int c) {
+      if (!points.add(c)) {
+         return;
+      }
+      if (!reducedMotion()) {
+         flashGroup = c;
+         flashStart = System.currentTimeMillis();
+         dealTimer.start();
+      }
+      actions.picksChanged();
+   }
+
+   /** Where group c's + (or -) was drawn in the last paint, for the self-check; empty when it was not drawn. */
+   Rectangle pointButton(int c, boolean plus) {
+      Rectangle[] buttons = plus ? plusButtons : minusButtons;
+      return c < buttons.length ? buttons[c] : new Rectangle();
    }
 
    /** Where the name held in a drag is drawn: under the pointer, as far from it as where it was pressed. */
@@ -647,6 +687,20 @@ public class GroupBoard extends JPanel {
       if (chart) {
          return;
       }
+      if (scoring()) {
+         for (int c = 0; c < Math.min(groups.size(), plusButtons.length); c++) {
+            if (grown(plusButtons[c]).contains(x, y)) {
+               givePoint(c);
+               return;
+            }
+            if (grown(minusButtons[c]).contains(x, y)) {
+               if (points.remove(c)) {
+                  actions.picksChanged();
+               }
+               return;
+            }
+         }
+      }
       for (int i = 0; i < dots.length; i++) {
          if (dots[i].contains(x, y)) {
             lookAt(dotRounds[i]);
@@ -737,6 +791,17 @@ public class GroupBoard extends JPanel {
       }
       if (key == '+' || key == '=' || key == '-') {
          adjustWork(key == '-' ? -1 : 1);
+         return;
+      }
+      // On the newest round's cards, 1 to 9 give that group a point, and Backspace takes back the last one given.
+      if (scoring() && event.getKeyCode() == KeyEvent.VK_BACK_SPACE) {
+         if (points.takeBack() >= 0) {
+            actions.picksChanged();
+         }
+         return;
+      }
+      if (scoring() && key >= '1' && key <= '9' && key - '1' < groups.size()) {
+         givePoint(key - '1');
          return;
       }
       if (key == ' ') {
@@ -1015,6 +1080,10 @@ public class GroupBoard extends JPanel {
       Font title = zoomed(BOLD, zoom);
       Font small = zoomed(SMALL, zoom);
       chips = new Rectangle[groups.size()][];
+      plusButtons = new Rectangle[groups.size()];
+      minusButtons = new Rectangle[groups.size()];
+      hoverPoint = -1;
+      List<Integer> leaders = scoring() ? points.leaders(groups.size()) : Collections.<Integer>emptyList();
       for (int c = 0; c < groups.size(); c++) {
          Rectangle card = cards[c];
          chips[c] = new Rectangle[groups.get(c).size()];
@@ -1027,7 +1096,17 @@ public class GroupBoard extends JPanel {
          g.fillRoundRect(card.x, card.y, card.width, band, 14, 14);
          g.fillRect(card.x, card.y + 14, card.width, band - 14);
          int baseline = card.y + band / 2 + (int) Math.round(5 * zoom);
-         text(g, "Group " + (c + 1), title, Color.WHITE, card.x + 10, baseline);
+         int titleRight = card.x + card.width - 10;
+         plusButtons[c] = new Rectangle();
+         minusButtons[c] = new Rectangle();
+         if (scoring()) {
+            titleRight = paintScore(g, c, card, band, zoom, leaders.contains(c)) - 6;
+         }
+         String name = "Group " + (c + 1);
+         if (card.x + 10 + width(g, name, title) > titleRight) {
+            name = String.valueOf(c + 1);   // a narrow card keeps its score's buttons, and says only its number
+         }
+         text(g, name, title, Color.WHITE, card.x + 10, baseline);
          if (work.running()) {
             // The work time left, as a strip along the bottom of the card's band that runs down.
             int track = card.width - 20;
@@ -1037,12 +1116,13 @@ public class GroupBoard extends JPanel {
             g.fillRect(card.x + 10, card.y + band - 4, Math.round(track * (1 - work.gone(System.currentTimeMillis()))), 2);
          }
          String size = groups.get(c).size() + (groups.get(c).size() == 1 ? " name" : " names");
-         if (card.width >= 30 + width(g, "Group " + (c + 1), title) + width(g, size, small)) {
-            text(g, size, small, Color.WHITE, card.x + card.width - 10 - width(g, size, small), baseline);
+         if (titleRight - card.x >= 20 + width(g, name, title) + width(g, size, small)) {
+            text(g, size, small, Color.WHITE, titleRight - width(g, size, small), baseline);
          }
-         if (handoutRound > 0 && c == pickedGroup) {
-            // The found name's group, ringed.
-            g.setColor(INK);
+         boolean ringed = handoutRound > 0 && c == pickedGroup;
+         if (ringed || leaders.contains(c) && leaders.size() < groups.size()) {
+            // The found name's group, or the group in the lead (not when every group is level), ringed.
+            g.setColor(ringed ? INK : GOLD);
             g.setStroke(new BasicStroke(3f));
             g.drawRoundRect(card.x - 2, card.y - 2, card.width + 4, card.height + 4, 16, 16);
             g.setStroke(new BasicStroke(1f));
@@ -1119,6 +1199,60 @@ public class GroupBoard extends JPanel {
          paintChip(g, groups.get(dragGroup).get(dragIndex), -1, false, null, held.x - 3, held.y - 8, held.width, held.height, false, true, true, zoom);
       }
       return summary();
+   }
+
+   /**
+    * Group c's team points at the right of its band: a + at first, then the score between a - and the + (the - left
+    * off when the card is too narrow), on gold for a group in the lead. Returns the left edge.
+    */
+   private int paintScore(Graphics2D g, int c, Rectangle card, int band, double zoom, boolean leads) {
+      int score = points.of(c);
+      Font font = zoomed(BOLD, zoom);
+      int d = Math.max(18, band - 10);
+      int pad = 3;
+      int y = card.y + (band - d) / 2;
+      int right = card.x + card.width - 6;
+      Rectangle plus = new Rectangle(right - pad - d, y, d, d);
+      plusButtons[c] = plus;
+      int left = plus.x;
+      if (score > 0) {
+         String text = String.valueOf(score);
+         int textX = plus.x - 4 - width(g, text, font);
+         int minusX = textX - 4 - d;
+         boolean minus = minusX - pad >= card.x + 16 + width(g, String.valueOf(c + 1), font);
+         left = (minus ? minusX : textX - 4) - pad;
+         g.setColor(leads ? GOLD : new Color(0, 0, 0, 45));
+         g.fillRoundRect(left, y - pad, right - left, d + 2 * pad, d + 2 * pad, d + 2 * pad);
+         text(g, text, font, Color.WHITE, textX, y + d / 2 + (int) Math.round(5 * zoom));
+         if (minus) {
+            minusButtons[c] = new Rectangle(minusX, y, d, d);
+         }
+      }
+      for (Rectangle button : new Rectangle[] {plus, minusButtons[c]}) {
+         if (button.isEmpty()) {
+            continue;
+         }
+         boolean hover = grown(button).contains(mouseX, mouseY);
+         if (hover) {
+            hoverPoint = c;
+            hoverPlus = button == plus;
+         }
+         g.setColor(new Color(255, 255, 255, hover ? 130 : 65));
+         g.fillOval(button.x, button.y, d, d);
+         centered(g, button == plus ? "+" : "-", font, Color.WHITE, button.x + d / 2, button.y + d / 2 + (int) Math.round(5 * zoom));
+      }
+      if (flashGroup == c && flashing()) {
+         // "+1" rises from the + and fades.
+         double t = (System.currentTimeMillis() - flashStart) / (double) FLASH_MS;
+         g.setColor(new Color(INK.getRed(), INK.getGreen(), INK.getBlue(), (int) Math.round(255 * (1 - t))));
+         centered(g, "+1", font, g.getColor(), plus.x + d / 2, (int) Math.round(card.y - 4 - t * 22 * zoom));
+      }
+      return left;
+   }
+
+   /** A + or - with a few px more around it, so a finger finds it; an empty one stays empty. */
+   private static Rectangle grown(Rectangle button) {
+      return button.isEmpty() ? button : new Rectangle(button.x - 4, button.y - 4, button.width + 8, button.height + 8);
    }
 
    /** The wheel on the left, and on the right who it picked, how far round the class it is, and the turns so far. */
@@ -1348,6 +1482,11 @@ public class GroupBoard extends JPanel {
          return new String[] {title, groups.get(pickedGroup).get(pickedIndex)
             + " is picked: click a name in another group to swap them, or drag it onto any name (Esc cancels).", ""};
       }
+      if (hoverPoint >= 0) {
+         return new String[] {title, hoverPlus
+            ? "A point for Group " + (hoverPoint + 1) + (hoverPoint < 9 ? " (or press " + (hoverPoint + 1) + ")" : "") + ". Backspace takes back the last point."
+            : "A point less for Group " + (hoverPoint + 1) + ".", ""};
+      }
       if (hoverGroup >= 0) {
          return new String[] {title, describe(hoverGroup, hoverIndex), metAgain(hoverGroup, hoverIndex) ? "again" : "fresh"};
       }
@@ -1356,6 +1495,10 @@ public class GroupBoard extends JPanel {
             + "; Esc goes back to round " + history.size() + ".", ""};
       }
       List<String[]> broken = rules.broken(groups);
+      String standing = points.standing(groups.size());
+      if (standing != null && broken.isEmpty()) {
+         return new String[] {title, standing, "fresh"};
+      }
       if (reusedFrom > 0) {
          return new String[] {title, "Round " + reusedFrom + "'s groups again, with the roles rotated"
             + (broken.isEmpty() ? "." : ", but a keep-apart pair shares a group (ringed in red)."), broken.isEmpty() ? "fresh" : "error"};

@@ -65,6 +65,7 @@ public class WindowsECheck {
       touchChecks();
       showChecks();
       matchChecks();
+      tidyChecks();
       System.out.println("WindowsECheck: all checks passed");
       System.exit(0);
    }
@@ -100,7 +101,7 @@ public class WindowsECheck {
             if (c == field) {
                continue;
             }
-            if (c instanceof ScreenTouch) {   // over the little monitor: on the board, clear of the keys (checked after them)
+            if (!(c instanceof KeyCap)) {   // the monitor's touch layer (checked after the keys), Tidy's offer
                continue;
             }
             KeyCap cap = (KeyCap) c;
@@ -621,6 +622,92 @@ public class WindowsECheck {
          check(("" + ReadyList.RECIPES.length + " cards").equals(got[4]), "the ready lists come back after Match" + where + ": " + got[4]);
          check(keys.log.isEmpty(), "Match presses nothing" + where);
       }
+   }
+
+   /**
+    * Tidy: the fewest presses that leave the same screen, checked against trying every shorter list on small ones;
+    * with a display, on all three keyboards, a list with presses to spare offers Tidy, a click lists the shorter one in
+    * its place and the offer goes, Match hides it, and none of it presses a key.
+    */
+   static void tidyChecks() throws Exception {
+      String[][] cases = {{"Ex10-Left-Right", "Ex10"}, {"Tabx3", "Tab"}, {"E-Up-Down", "E"}, {"Ex3-D-D", "Ex3"},
+         {"Ex999", "Ex40"}, {"Winx2-E", "E"}, {"E-Left-Tab-Tab-E-Right", "E-Left-E-Right"}, {"Dx2", null}, {"Ex10", null}};
+      for (String[] c : cases) {
+         List<Step> got = Screen.fewest(Step.parse(c[0]), ShortcutBoard.TIDY_BUDGET);
+         check(c[1] == null ? got == null : got != null && Step.code(got).equals(c[1]), c[0] + " tidies to " + c[1] + ": " + (got == null ? null : Step.code(got)));
+      }
+      for (ReadyList.Recipe r : ReadyList.RECIPES) {
+         check(Screen.fewest(r.steps, ShortcutBoard.TIDY_BUDGET) == null, "the ready list " + r.name + " has no shorter list");
+      }
+      for (ReadyList.Recipe r : ReadyList.GOALS) {
+         check(Screen.fewest(r.steps, ShortcutBoard.TIDY_BUDGET) == null, "the goal " + r.name + " has no shorter list");
+      }
+      java.util.Random random = new java.util.Random(614);
+      for (int t = 0; t < 400; t++) {
+         List<Step> list = new ArrayList<>();
+         for (int i = 1 + random.nextInt(5); i > 0; i--) {
+            list.add(new Step(Shortcut.values()[random.nextInt(Shortcut.values().length)], 1));
+         }
+         String look = Screen.after(list).look();
+         int presses = ShortcutBoard.presses(list);
+         List<Step> got = Screen.fewest(list, ShortcutBoard.TIDY_BUDGET);
+         if (got == null) {
+            check(look.equals(new Screen().look()) || !fewer(new ArrayList<>(), presses - 1, look), Step.code(list) + " has a shorter list that Tidy missed");
+         } else {
+            int n = ShortcutBoard.presses(got);
+            check(n < presses && Screen.after(got).look().equals(look) && !fewer(new ArrayList<>(), n - 1, look),
+               Step.code(list) + " tidies to the fewest presses with the same screen: " + Step.code(got));
+         }
+      }
+      long started = System.nanoTime();
+      Screen.fewest(Step.parse("Ex6-Left-Tab-Up-Win-R-Down-Right"), ShortcutBoard.TIDY_BUDGET);
+      long millis = (System.nanoTime() - started) / 1000000;
+      check(millis < 1000, "a hard list gives up in time: " + millis + " ms");
+      if (java.awt.GraphicsEnvironment.isHeadless()) {
+         return;
+      }
+      for (int pad = 0; pad < 3; pad++) {
+         boolean pocket = pad > 0, lap = pad == 2;
+         Recorder keys = new Recorder();
+         String[] got = new String[5];
+         SwingUtilities.invokeAndWait(() -> {
+            WindowsEWindow w = new WindowsEWindow(keys, t -> { }, null, null, pocket, lap);
+            ShortcutBoard board = (ShortcutBoard) touch(w).getParent();
+            javax.swing.JButton tidy = tidy(board);
+            got[0] = tidy.isVisible() + "";
+            button(w, "Record").doClick();
+            for (Shortcut s : new Shortcut[] {Shortcut.EXPLORER, Shortcut.EXPLORER, Shortcut.TASKS, Shortcut.TASKS, Shortcut.LEFT}) {
+               cap(w, s).doClick();
+            }
+            got[1] = tidy.isVisible() + "";
+            button(w, "Done").doClick();
+            java.awt.Rectangle r = tidy.getBounds();
+            got[2] = tidy.isVisible() + (r.x >= 0 && r.x + r.width <= board.getPreferredSize().width && pills(w).stream().noneMatch(p -> p.getBounds().intersects(r)) ? " in place, " : " off its place, ")
+               + tidy.getAccessibleContext().getAccessibleName();
+            button(w, "Match").doClick();
+            got[3] = tidy.isVisible() + "";
+            button(w, "End match").doClick();
+            tidy.doClick();
+            got[4] = tidy.isVisible() + " " + pills(w).size() + " frames, " + button(w, "DO IT!!!").getAccessibleContext().getAccessibleName();
+            w.dispose();
+         });
+         String where = " (pad " + pad + ")";
+         check("false".equals(got[0]), "the opening Win+E x10 offers no Tidy" + where);
+         check("false".equals(got[1]), "no Tidy while recording" + where);
+         check(got[2].startsWith("true in place, Tidy the list: Win+E x2, Win+Left leaves the same screen in 3 presses instead of 5"), "E E Tab Tab Left offers Tidy" + where + ": " + got[2]);
+         check("false".equals(got[3]), "Match hides Tidy" + where);
+         check(got[4].startsWith("false 2 frames, DO IT!!! presses the 2 steps: Win+E x2, Win+Left. After:"), "Tidy lists the shorter list and its offer goes" + where + ": " + got[4]);
+         check(keys.log.isEmpty(), "Tidy presses nothing" + where);
+      }
+   }
+
+   private static javax.swing.JButton tidy(ShortcutBoard board) {
+      for (java.awt.Component c : board.getComponents()) {
+         if (c instanceof javax.swing.JButton && !(c instanceof KeyCap) && !(c instanceof ReadyList) && !(c instanceof StepPill)) {
+            return (javax.swing.JButton) c;
+         }
+      }
+      return null;
    }
 
    /** Whether some sequence of up to left more presses after these makes a screen that looks like look. */

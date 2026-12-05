@@ -197,15 +197,22 @@ public class GameStateCheck {
          check(review.better[k] == 2 * 9 + 5, "the better move wins the game");
          check("c6".equals(last) == (review.grade(k) == Review.Grade.BEST), "grade of " + last + ": " + review.grade(k));
          // Play from here: after the best move, play on from the position shown (and from the start at the start).
-         check(!"c6".equals(last) || GameFrame.playFromAt(review, k + 1, true) == k + 1, "play on after the best move");
-         check(GameFrame.playFromAt(review, 0, true) == 0, "play from the start");
+         check(!"c6".equals(last) || GameFrame.playFromAt(review, k + 1, true, true) == k + 1, "play on after the best move");
+         check(GameFrame.playFromAt(review, 0, true, true) == 0, "play from the start");
       }
-      // A slip is taken again from just before it: against the computer only X's, in Two players O's too.
+      // A slip is taken again from just before it: against the computer only your side's (X's or O's), in Two players both.
       for (int k = 0; k < review.length(); k++) {
          Review.Grade grade = review.grade(k);
-         check(GameFrame.playFromAt(review, k + 1, false) == (grade.slip() ? k : k + 1), "two players' play from at " + k);
-         check(GameFrame.playFromAt(review, k + 1, true) == (grade.slip() && review.byX(k) ? k : k + 1), "computer game's play from at " + k);
+         check(GameFrame.playFromAt(review, k + 1, false, true) == (grade.slip() ? k : k + 1), "two players' play from at " + k);
+         check(GameFrame.playFromAt(review, k + 1, true, true) == (grade.slip() && review.byX(k) ? k : k + 1), "computer game's play from at " + k);
+         check(GameFrame.playFromAt(review, k + 1, true, false) == (grade.slip() && !review.byX(k) ? k : k + 1), "as O, play from at " + k);
       }
+      // Rematches: only a finished game you played against the computer, followed by another against it, swaps sides.
+      check(GameFrame.swapsSides(Mode.EASY, Mode.HARD, "O", false), "a rematch swaps sides");
+      check(!GameFrame.swapsSides(Mode.EASY, Mode.EASY, null, false), "a restart mid-game keeps sides");
+      check(!GameFrame.swapsSides(Mode.EASY, Mode.EASY, "X", true), "after watching, sides stay");
+      check(!GameFrame.swapsSides(Mode.TWO_PLAYERS, Mode.EASY, "X", false), "from Two players, sides stay");
+      check(!GameFrame.swapsSides(Mode.HARD, Mode.FRIEND, GameState.DRAW, false), "to Friend by link, sides stay");
 
       checkLesson();
       checkSounds();

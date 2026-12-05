@@ -328,6 +328,7 @@ public final class RunnerCheck {
       gfile.delete();
       friendChecks();
       rewindChecks();
+      rivalChecks();
 
       // Two players (P): one course for both, started together, P2 ahead of P1 and clear of it; the further one wins
       // the round, and duel runs count for nobody's best.
@@ -1034,6 +1035,82 @@ public final class RunnerCheck {
       assert fp.ghost() != null && fp.ghost().score == mine.score && fp.ghost() != sent :"G again races your own ghost";
       ffile.delete();
       System.out.println("friend's link: Send run carries the run, and a page opened with it races it (" + link.length() + " characters for " + sent.score + ")");
+   }
+
+   /**
+    * Race the bot (V): a bot plays each new course before you start, and runs beside you as a ghost; the rounds are counted.
+    */
+   private static void rivalChecks() throws Exception {
+      // A bot's run is a ghost: replayed from its keys it crashes with the same score; past the finish it runs into the next obstacle.
+      Brain strong = Brain.decode("144,146,65,117,120,299");
+      long t0 = System.nanoTime();
+      Ghost long1 = Ghost.ofBot(strong, 1);
+      long ms = (System.nanoTime() - t0) / 1_000_000;
+      assert long1.score >= Evolution.FINISH && long1.encode().equals(Ghost.ofBot(strong, 1).encode()) : long1.score;
+      Ghost replay = long1.copy();
+      replay.start();
+      while (replay.runner().state() == Runner.State.RUNNING) {
+         replay.step();
+      }
+      assert replay.runner().score() == long1.score : "the bot's ghost replays to its score";
+
+      File file = File.createTempFile("dinogame", ".txt");
+      file.delete();
+      RunnerPanel p = new RunnerPanel(Records.load(file), 21);
+      key(p, java.awt.event.KeyEvent.VK_V, true);
+      p.runner().press();
+      p.step();
+      long course = p.runner().course();
+      Ghost bot = p.ghost();
+      assert bot != null && bot.course == course && bot.score == Ghost.ofBot(Brain.original(), course).score
+         : "with no champion, the original bot races you on this course";
+      run(p);   // no keys: the first cactus ends it, and the bot runs on
+      String[] lines = p.crashLines();
+      assert lines[1].equals("The bot runs on to " + bot.score + ". Rounds: you 0, the bot 1.") : lines[1];
+      assert Records.load(file).ghost != null : "your run still counts for your best and your ghost";
+      // The next run is a new course, played by the bot again.
+      for (int i = 0; i < 30; i++) {
+         p.step();
+      }
+      key(p, java.awt.event.KeyEvent.VK_SPACE, true);
+      key(p, java.awt.event.KeyEvent.VK_SPACE, false);
+      p.step();
+      assert p.runner().course() != course && p.ghost() != bot && p.ghost().course == p.runner().course() : "a new course each run";
+      runYou(p);
+      int mine = p.runner().score();
+      int theirs = p.ghost().score;
+      String expect = mine > theirs ? "You beat the bot by " + (mine - theirs) + ". Rounds: you 1, the bot 1."
+         : mine == theirs ? "A dead heat with the bot. Rounds: you 0, the bot 1."
+         : "The bot runs on to " + theirs + ". Rounds: you 0, the bot 2.";
+      assert p.crashLines()[1].equals(expect) : p.crashLines()[1] + " / " + expect;
+      // V again: no bot; P leaves it too.
+      key(p, java.awt.event.KeyEvent.VK_V, true);
+      p.runner().press();
+      p.step();
+      assert p.ghost() == null : "V again races nobody";
+      key(p, java.awt.event.KeyEvent.VK_V, true);
+      p.togglePlayers();
+      p.togglePlayers();
+      p.runner().press();
+      p.step();
+      assert p.ghost() == null : "P leaves the bot race";
+      file.delete();
+
+      // From Evolve a bot, V leaves the evolution and races the saved champion.
+      File cfile = File.createTempFile("dinogame", ".txt");
+      cfile.delete();
+      Records rec = Records.load(cfile);
+      rec.champion = strong;
+      RunnerPanel cp = new RunnerPanel(rec, 22);
+      key(cp, java.awt.event.KeyEvent.VK_E, true);
+      assert cp.evolution() != null;
+      key(cp, java.awt.event.KeyEvent.VK_V, true);
+      cp.runner().press();
+      cp.step();
+      assert cp.evolution() == null && cp.ghost() != null
+         && cp.ghost().encode().equals(Ghost.ofBot(strong, cp.runner().course()).encode()) : "V races the champion";
+      cfile.delete();
+      System.out.println("race the bot: the champion's run to " + long1.score + " was played in " + ms + " ms; the rounds count");
    }
 
    /**

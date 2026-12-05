@@ -22,6 +22,9 @@ public class Shell
     /** Where the shell was before its last move (the tank's center for a new shell), to find the wall it crossed. */
     private double           lastX;
     private double           lastY;
+    /** Where the shell was before this tick's move, so two shells' paths through the tick can be compared. */
+    private double           beforeX;
+    private double           beforeY;
     private double           dx;
     private double           dy;
     private int              bounces;
@@ -39,8 +42,8 @@ public class Shell
     public Shell(Tank owner, double x, double y, double dx, double dy)
     {
         this.owner = owner;
-        this.x = lastX = x;
-        this.y = lastY = y;
+        this.x = lastX = beforeX = x;
+        this.y = lastY = beforeY = y;
         this.dx = dx;
         this.dy = dy;
     }
@@ -85,6 +88,8 @@ public class Shell
     {
         bounced = false;
         struck = null;
+        beforeX = x;
+        beforeY = y;
         double fromX = lastX;
         double fromY = lastY;
         x += dx * SPEED;
@@ -133,6 +138,22 @@ public class Shell
         lastX = x;
         lastY = y;
         return x >= -SIZE && x <= width + SIZE && y >= -SIZE && y <= height + SIZE;
+    }
+
+    /**
+     * Whether two shells of different tanks met in the air on this tick's moves: their centers, each moving straight
+     * from where it was to where it is, came within a shell's width of each other.
+     */
+    public static boolean meet(Shell a, Shell b)
+    {
+        if (a.owner == b.owner) return false;
+        double ox = a.beforeX - b.beforeX;
+        double oy = a.beforeY - b.beforeY;
+        double vx = (a.x - a.beforeX) - (b.x - b.beforeX);
+        double vy = (a.y - a.beforeY) - (b.y - b.beforeY);
+        double v2 = vx * vx + vy * vy;
+        double t = v2 == 0 ? 0 : Math.max(0, Math.min(1, -(ox * vx + oy * vy) / v2));
+        return Math.hypot(ox + vx * t, oy + vy * t) < SIZE;
     }
 
     /** A shell never hurts the tank that fired it. */
