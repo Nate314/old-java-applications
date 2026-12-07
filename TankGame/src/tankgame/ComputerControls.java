@@ -9,8 +9,8 @@ import java.util.Random;
  * Drives a tank against the player. It turns toward where the player will be when a shell gets there, keeps a middle
  * distance, backs or drives out of the way of shells it notices, and fires when its aim is close. It has the same
  * speed, turning rate and reload as a player, and a human-sized reaction time, aim error and trigger delay, and it
- * misses some shells, so it can be beaten. When a wall is in the way it does not fire, but drives round to a spot with
- * a clear shot, and it backs out and turns when it finds itself stuck against a wall. It goes for a supply crate it can
+ * misses some shells, so it can be beaten. When a wall is in the way it looks for a bank shot off the edge or a wall
+ * and plays it from where it stands; with none it drives round to a spot with a clear shot, and it backs out and turns when it finds itself stuck against a wall. It goes for a supply crate it can
  * reach about as soon as the player can, unless the crate would do it no good (a repair at full health, a second
  * shield).
  */
@@ -36,6 +36,8 @@ public class ComputerControls implements Controls
     private static final int     CRATE_PATIENCE = 360;
     /** It fights instead of fetching a crate when the enemy is this close. */
     private static final double  CRATE_FIGHT    = Tank.SIZE * 2.6;
+    /** How far from the barrage (see {@link Battle#BARRAGE_TICKS}) it keeps its center: a little more than it burns at. */
+    private static final double  FIRE_BERTH     = Tank.SIZE / 2.0 + 15;
     private final Random         random;
     /** The crate it last went for, and for how many ticks. */
     private Supply               chased;
@@ -55,6 +57,8 @@ public class ComputerControls implements Controls
     private boolean              clearShot      = true;
     /** Where it is driving to get a clear shot, or null. */
     private double[]             spot;
+    /** The heading of a bank shot round a wall into the player, seen at the last look, or -1 for none. */
+    private int                  bank           = -1;
     private double               lastX;
     private double               lastY;
     private int                  unstick;
@@ -89,7 +93,8 @@ public class ComputerControls implements Controls
             aimError = (random.nextDouble() * 2 - 1) * AIM_ERROR;
             clearShot = arena.clear(self.x(), self.y(), enemy.x(), enemy.y())
                             && arena.clear(self.x(), self.y(), aimX, aimY);
-            if (clearShot) spot = null;
+            bank = clearShot ? -1 : findBank(self, enemy, width, height, arena, supply);
+            if (clearShot || bank >= 0) spot = null;
             else if (spot == null) spot = findSpot(self, enemy, width, height, arena);
             // Wanted to move but did not: stuck on a wall (or the other tank), so back out and turn.
             if ((forward || back) && Math.hypot(self.x() - lastX, self.y() - lastY) < 3) unstick = UNSTICK_TICKS;
@@ -106,6 +111,16 @@ public class ComputerControls implements Controls
             back = right = true;
             return;
         }
+        if (arena.inFire(self.x(), self.y(), FIRE_BERTH))
+        {
+            // The barrage is on it, or about to be: drive for the middle of the field before anything else.
+            steer(self, width / 2.0, height / 2.0, 0);
+            forward = Math.abs(turnTo(self, width / 2.0, height / 2.0, 0)) < 50;
+            back = false;
+            spot = null;
+            dodgeShells(self, shells, width, height);
+            return;
+        }
         if (supply != chased)
         {
             chased = supply;
@@ -117,6 +132,18 @@ public class ComputerControls implements Controls
             steer(self, supply.x(), supply.y(), 0);
             forward = Math.abs(turnTo(self, supply.x(), supply.y(), 0)) < 50;
             back = false;
+            dodgeShells(self, shells, width, height);
+            return;
+        }
+        if (bank >= 0)
+        {
+            // A bank shot: hold still, turn the barrel onto the heading and fire once the shell would still land.
+            double turn = normalize(bank - self.rotation());
+            left = turn < -Tank.SPEED / 2.0;
+            right = turn > Tank.SPEED / 2.0;
+            forward = back = false;
+            fire = !left && !right && self.reload() == 0 && random.nextDouble() < TRIGGER_CHANCE
+                            && self.sight(width, height, arena, enemy, supply).target != null;
             dodgeShells(self, shells, width, height);
             return;
         }
@@ -137,7 +164,10 @@ public class ComputerControls implements Controls
 
         double distance = self.distanceTo(enemy);
         forward = distance > FAR && Math.abs(turn) < 60;
-        back = distance < NEAR;
+        double heading = Math.toRadians(self.rotation());
+        // It does not back into the barrage to keep its distance.
+        back = distance < NEAR && !arena.inFire(self.x() - Math.sin(heading) * Tank.SPEED * 4,
+                        self.y() + Math.cos(heading) * Tank.SPEED * 4, FIRE_BERTH);
         dodgeShells(self, shells, width, height);
     }
 
@@ -168,6 +198,25 @@ public class ComputerControls implements Controls
     }
 
     /**
+     * The heading nearest the barrel's of a shot that bounces round the walls into the enemy where it stands now, tried
+     * in the 5 degree steps the tank turns by; -1 if there is none.
+     */
+    private static int findBank(Tank self, Tank enemy, int width, int height, Arena arena, Supply supply)
+    {
+        for (int step = 0; step <= 180; step += Tank.SPEED)
+            for (int angle : new int[] { step, -step })
+                if (self.sight(width, height, arena, enemy, supply, angle).target != null)
+                    return Math.floorMod(self.rotation() + angle, 360);
+        return -1;
+    }
+
+    /** Whether it is lining up a bank shot round a wall, so the field can show the line its barrel is on. */
+    public boolean banking()
+    {
+        return bank >= 0;
+    }
+
+    /**
      * The nearest spot at a middle distance from the enemy with a clear shot at it and room for the tank, preferring
      * spots it can drive straight to; null if there is none.
      */
@@ -180,7 +229,8 @@ public class ComputerControls implements Controls
             for (int y = Tank.SIZE; y <= height - Tank.SIZE; y += SPOT_STEP)
             {
                 double range = Math.hypot(x - enemy.x(), y - enemy.y());
-                if (range < NEAR || range > FAR + 60 || arena.blocks(x, y, Tank.SIZE + 2)) continue;
+                if (range < NEAR || range > FAR + 60 || arena.blocks(x, y, Tank.SIZE + 2) || arena.inFire(x, y, FIRE_BERTH))
+                    continue;
                 // A wide berth, so the shot is still clear from wherever near the spot the tank stops.
                 if (arena.firstHit(x, y, enemy.x(), enemy.y(), Shell.RADIUS + SPOT_STEP) != null) continue;
                 double cost = Math.hypot(x - self.x(), y - self.y());

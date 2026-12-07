@@ -115,27 +115,65 @@ public class SaverCheck {
       settings.cycle = false;
       settings.speed = 2.5;
       settings.tileSize = 64;
+      settings.light = 0.35;
       settings.save();
       Settings loaded = new Settings(file);
       loaded.load();
-      check(loaded.saver == 5 && !loaded.cycle && loaded.speed == 2.5 && loaded.tileSize == 64, "settings round-trip");
+      check(loaded.saver == 5 && !loaded.cycle && loaded.speed == 2.5 && loaded.tileSize == 64 && loaded.light == 0.35, "settings round-trip");
       try (java.io.FileWriter out = new java.io.FileWriter(file)) {
-         out.write("saver x\nspeed 99999\ngarbage\ncycle off\n");
+         out.write("saver x\nspeed 99999\ngarbage\ncycle off\nlight NaN\n");
       }
       Settings damaged = new Settings(file);
       damaged.load();
-      check(damaged.saver == 0 && damaged.speed == Main.MAX_SPEED && !damaged.cycle, "damaged lines keep defaults");
+      check(damaged.saver == 0 && damaged.speed == Main.MAX_SPEED && !damaged.cycle && damaged.light == 1, "damaged lines keep defaults");
+      try (java.io.FileWriter out = new java.io.FileWriter(file)) {
+         out.write("light -3\n");
+      }
+      Settings dark = new Settings(file);
+      dark.load();
+      check(dark.light == Swipe.MIN_LIGHT, "a light below the dimmest is read as the dimmest, never black");
       Settings missing = new Settings(new File(file.getPath() + ".missing"));
       missing.load();
-      check(missing.cycle && missing.speed == 1.0, "no file: defaults");
+      check(missing.cycle && missing.speed == 1.0 && missing.light == 1, "no file: defaults");
+
+      // Turns: savers left out are skipped by the cycling, the last one in stays in, and the choice is kept.
+      Settings turns = new Settings(file);
+      turns.toggleTurn(1, 11);
+      turns.toggleTurn(2, 11);
+      check(turns.nextInTurn(0, 11) == 3, "the turn after 1 skips 2 and 3 left out: " + turns.nextInTurn(0, 11));
+      check(turns.nextInTurn(10, 11) == 0, "round the list from the last");
+      turns.save();
+      Settings kept = new Settings(file);
+      kept.load();
+      check(kept.out.equals(turns.out), "left out savers round-trip: " + kept.out);
+      turns.toggleTurn(2, 11);
+      check(!turns.out.get(2), "ticked back in");
+      for (int i = 0; i < 11; i++) {
+         turns.toggleTurn(i, 11);
+      }
+      check(turns.out.get(0, 11).cardinality() == 10, "the last saver in stays in: " + turns.out);
+      int only = turns.out.nextClearBit(0);
+      check(turns.nextInTurn(only, 11) == only, "with one in turn it follows itself");
+      try (java.io.FileWriter out = new java.io.FileWriter(file)) {
+         out.write("skip 99999999\nskip -3\nskip x\nskip 4\n");
+      }
+      Settings badSkips = new Settings(file);
+      badSkips.load();
+      check(badSkips.out.cardinality() == 1 && badSkips.out.get(4), "damaged skip lines ignored: " + badSkips.out);
 
       checkTank();
       checkMaze();
       checkGallery();
       checkPlay();
+      checkFireworks();
+      checkLife();
       checkMusic();
       checkCalm();
       checkSwipe();
+      checkMirror();
+      checkNote();
+      checkSleep();
+      checkAway();
 
       System.out.println("SaverCheck passed");
    }
@@ -174,10 +212,10 @@ public class SaverCheck {
       check(lantern > 0 && orb > 0 && walked > 0, "calm maze from above: lantern " + lantern + ", orb " + orb + ", walked " + walked);
    }
 
-   /** The gallery (G): ten same-sized screens inside the window, under the header, never overlapping; keys move. */
+   /** The gallery (G): twelve same-sized screens inside the window, under the header, never overlapping; keys move. */
    private static void checkGallery() {
       for (int[] size : new int[][] {{1920, 1080}, {375, 600}, {900, 600}, {400, 700}}) {
-         java.awt.Rectangle[] cells = Gallery.layout(size[0], size[1], 10, 16 / 9.0);
+         java.awt.Rectangle[] cells = Gallery.layout(size[0], size[1], savers().size(), 16 / 9.0);
          String at = " at " + size[0] + "x" + size[1];
          for (int i = 0; i < cells.length; i++) {
             java.awt.Rectangle c = cells[i];
@@ -201,10 +239,12 @@ public class SaverCheck {
          for (java.awt.Rectangle c : cells) {
             java.awt.Rectangle b = Gallery.badge(c, Gallery.textSize(size[0], size[1]));
             check(c.contains(b) && b.height >= 16 && b.width >= 36, "the Play badge inside its screen and tappable" + at + ": " + b);
+            java.awt.Rectangle t = Gallery.turnBox(c, Gallery.textSize(size[0], size[1]));
+            check(c.contains(t) && t.height >= 16 && t.width >= 44 && !t.intersects(b), "the In turn box inside its screen, tappable, apart from Play" + at + ": " + t);
          }
          System.out.println("Gallery" + at + ": " + Gallery.columns(cells) + " across, " + cells[0].width + "x" + cells[0].height);
       }
-      check(Gallery.columns(Gallery.layout(1920, 1080, 10, 16 / 9.0)) == 4, "four across on 1920x1080 (larger than five)");
+      check(Gallery.columns(Gallery.layout(1920, 1080, savers().size(), 16 / 9.0)) == 4, "four across on 1920x1080 (larger than five)");
       List<Saver> list = savers();
       for (Saver s : list) {
          s.reset(1920, 1080, new Random(5));
@@ -215,13 +255,13 @@ public class SaverCheck {
       Graphics2D g = image.createGraphics();
       gallery.paint(g, 960, 540, 1920, 1080);
       g.dispose();
-      for (int i = 0; i < 10; i++) {
+      for (int i = 0; i < list.size(); i++) {
          java.awt.Rectangle c = gallery.cell(i);
          check(gallery.at(c.x + c.width / 2, c.y + c.height / 2) == i, "a click on screen " + i + " picks it");
          check(litPixels(image.getSubimage(c.x, c.y, c.width, c.height)) > 0, list.get(i).name() + " shows on its little screen");
       }
       check(gallery.at(0, 0) == -1, "a click on the header picks nothing");
-      for (int i = 0; i < 10; i++) {
+      for (int i = 0; i < list.size(); i++) {
          java.awt.Rectangle c = gallery.cell(i);
          java.awt.Rectangle b = Gallery.badge(c, Gallery.textSize(960, 540));
          check(gallery.playAt(b.x + b.width / 2, b.y + b.height / 2) == i, "a click on screen " + i + "'s Play badge plays with it");
@@ -235,14 +275,157 @@ public class SaverCheck {
          check(litPixels(image.getSubimage(r.x, r.y, r.width, r.height)) > 0, "button " + k + " is drawn");
       }
       check(gallery.button(0, 0) == -1, "a click on the header presses no button");
+      for (int i = 0; i < list.size(); i++) {
+         java.awt.Rectangle t = Gallery.turnBox(gallery.cell(i), Gallery.textSize(960, 540));
+         check(gallery.turnAt(t.x + t.width / 2, t.y + t.height / 2) == i && gallery.playAt(t.x + t.width / 2, t.y + t.height / 2) == -1,
+            "a click on screen " + i + "'s In turn box presses only it");
+      }
+      // Left out of the turns: the screen dims and the box empties, the rest stay as they were.
+      java.awt.Rectangle first = gallery.cell(0);
+      java.awt.Rectangle box = Gallery.turnBox(first, Gallery.textSize(960, 540));
+      int greenBefore = greenPixels(image.getSubimage(box.x, box.y, box.width, box.height));
+      gallery.out.set(0);
+      BufferedImage dimmed = new BufferedImage(960, 540, BufferedImage.TYPE_INT_RGB);
+      g = dimmed.createGraphics();
+      gallery.paint(g, 960, 540, 1920, 1080);
+      g.dispose();
+      check(greenBefore > 20 && greenPixels(dimmed.getSubimage(box.x, box.y, box.width, box.height)) < greenBefore / 4,
+         "a saver left out has an empty box: " + greenBefore);
+      // The Aquarium's screen under its box and left of its Play badge.
+      java.awt.Rectangle tank = gallery.cell(8);
+      java.awt.Rectangle chip = Gallery.turnBox(tank, Gallery.textSize(960, 540));
+      java.awt.Rectangle mid = new java.awt.Rectangle(tank.x, chip.y + chip.height, tank.width / 2 - 4, tank.y + tank.height - chip.y - chip.height);
+      long lit = brightness(image.getSubimage(mid.x, mid.y, mid.width, mid.height));
+      check(lit > 0 && brightness(dimmed.getSubimage(mid.x, mid.y, mid.width, mid.height)) == lit, "a saver in turn is not dimmed");
+      gallery.out.set(8);
+      g = dimmed.createGraphics();
+      gallery.paint(g, 960, 540, 1920, 1080);
+      g.dispose();
+      long dim = brightness(dimmed.getSubimage(mid.x, mid.y, mid.width, mid.height));
+      check(dim < lit / 2, "a saver left out is dimmed on the wall: " + dim + " of " + lit);
+      gallery.out.clear();
       gallery.move(-1, 0);
-      check(gallery.selected == 9, "Left from the first wraps to the last");
+      int last = list.size() - 1;
+      check(gallery.selected == last, "Left from the first wraps to the last");
       gallery.move(0, -1);
-      int across = Gallery.columns(Gallery.layout(960, 540, 10, 16 / 9.0));
-      check(gallery.selected == 9 - across, "Up goes a row up (" + across + " across): " + gallery.selected);
+      int across = Gallery.columns(Gallery.layout(960, 540, list.size(), 16 / 9.0));
+      check(gallery.selected == last - across, "Up goes a row up (" + across + " across): " + gallery.selected);
       gallery.move(0, -1);
       gallery.move(0, -1);
-      check(gallery.selected == 9 % across, "Up on the top row stays: " + gallery.selected);
+      check(gallery.selected == last % across, "Up on the top row stays: " + gallery.selected);
+   }
+
+   /** Life: Conway's rules on a board that wraps round, new life sown when it settles, and drawing in play. */
+   private static void checkLife() {
+      Life life = new Life();
+      life.reset(900, 600, new Random(6));
+      check(life.population() > life.cells() / 5 && life.population() < life.cells() / 2, "a random soup to start: " + life.population());
+      // A blinker lying across the left and right edges turns upright on the edge column.
+      life.clear();
+      int last = life.columns() - 1;
+      life.bear(last, 5, 0);
+      life.bear(0, 5, 0);
+      life.bear(1, 5, 0);
+      life.step(0);
+      check(life.population() == 3 && life.alive(0, 4) && life.alive(0, 5) && life.alive(0, 6) && !life.alive(last, 5) && !life.alive(1, 5),
+         "a blinker across the edge turns, wrapping round");
+      // An empty board settles at once: new life is sown and grows.
+      life.clear();
+      for (int i = 0; i < 3; i++) {
+         life.step(0);
+      }
+      check(life.sown() >= 1 && life.population() > 0, "an empty board is sown: " + life.population());
+      // Ten minutes at 1920x1080: one generation per step, never dying out, never full, sown again as it settles.
+      Life run = new Life();
+      run.reset(1920, 1080, new Random(3));
+      int fewest = Integer.MAX_VALUE;
+      int most = 0;
+      for (int frame = 0; frame < 600_000 / 16; frame++) {
+         run.tick(16);
+         if (frame > 100) {
+            fewest = Math.min(fewest, run.population());
+            most = Math.max(most, run.population());
+         }
+      }
+      System.out.println("Life: " + fewest + " to " + most + " of " + run.cells() + " alive over ten minutes, sown " + run.sown() + " times");
+      check(Math.abs(run.generation() - 600_000 / Life.STEP_MILLIS) <= 1, "one generation per 160 ms: " + run.generation());
+      check(fewest > 0 && most < run.cells() / 2 && run.sown() >= 1, "alive for ten minutes: " + fewest + " to " + most + " of " + run.cells()
+         + ", sown " + run.sown() + " times");
+      Life fast = new Life();
+      fast.reset(1920, 1080, new Random(3));
+      fast.tick(60_000);
+      check(fast.generation() == 50, "a long pause runs at most 50 generations: " + fast.generation());
+      // Play (T): a held drag draws living beads all along its way, and stops when let go.
+      Life play = new Life();
+      play.reset(1000, 800, new Random(2));
+      play.clear();
+      play.touch(new Point(300, 400), true);
+      play.touch(new Point(700, 400), true);
+      check(play.aliveAt(300, 400) && play.aliveAt(500, 400) && play.aliveAt(700, 400), "a drag draws all along its way");
+      int drawn = play.population();
+      play.touch(new Point(700, 400), false);
+      play.touch(new Point(500, 200), false);
+      check(play.population() == drawn && !play.aliveAt(500, 200), "nothing drawn without a press: " + drawn);
+   }
+
+   /** Fireworks: rockets burst at the top of their climb, a finale every 30 s, sparks bounded, and a press sends one there. */
+   private static void checkFireworks() {
+      Fireworks show = new Fireworks();
+      show.reset(1920, 1080, new Random(9));
+      int most = 0;
+      int before = 0;
+      for (int frame = 0; frame < 20_000 / 16 - 2; frame++) {
+         show.tick(16);
+         most = Math.max(most, show.sparkCount());
+      }
+      before = show.bursts();
+      check(before >= 8, "rockets go up and burst on their own: " + before + " in 20 s");
+      int rockets = 0;
+      for (int frame = 0; frame < 3000 / 16; frame++) {
+         show.tick(16);
+         rockets = Math.max(rockets, show.rocketCount());
+      }
+      check(rockets >= Fireworks.FINALE_ROCKETS && show.bursts() - before >= Fireworks.FINALE_ROCKETS, "the finale at 20 s: " + rockets + " up at once");
+      for (int frame = 0; frame < 120_000 / 16; frame++) {
+         show.tick(16);
+         most = Math.max(most, show.sparkCount());
+      }
+      check(most > 100 && most <= Fireworks.MAX_SPARKS, "sparks fly and stay bounded: at most " + most);
+      // A fast speed ticks in big steps: a rocket still climbs to its top and bursts, never off the screen.
+      Fireworks fast = new Fireworks();
+      fast.reset(1920, 1080, new Random(2));
+      fast.launchAt(960, 300);
+      fast.tick(5000);
+      check(fast.bursts() >= 1 && fast.rocketCount() <= 3, "a big step still bursts the rockets");
+      // Play (T): a press sends a rocket that bursts where it was pressed; held, more follow.
+      Fireworks play = new Fireworks();
+      play.reset(1000, 800, new Random(4));
+      play.touch(new Point(700, 250), true);
+      check(play.rocketCount() >= 1, "a press sends a rocket up");
+      for (int frame = 0; frame < 1000 / 16; frame++) {
+         play.touch(new Point(700, 250), true);
+         play.tick(16);
+      }
+      play.touch(new Point(700, 250), false);
+      check(play.bursts() + play.rocketCount() >= 4, "held, a volley follows: " + (play.bursts() + play.rocketCount()));
+      Fireworks aimed = new Fireworks();
+      aimed.reset(1000, 800, new Random(4));
+      aimed.launchAt(300, 200);
+      BufferedImage image = new BufferedImage(1000, 800, BufferedImage.TYPE_INT_RGB);
+      for (int frame = 0; aimed.bursts() == 0 && frame < 500; frame++) {
+         aimed.tick(4);
+      }
+      Graphics2D g = image.createGraphics();
+      aimed.paint(g);
+      g.dispose();
+      int near = 0;
+      for (int y = 170; y < 230; y++) {
+         for (int x = 270; x < 330; x++) {
+            Color c = new Color(image.getRGB(x, y));
+            near += c.getRed() + c.getGreen() + c.getBlue() > 300 ? 1 : 0;
+         }
+      }
+      check(aimed.bursts() == 1 && near > 0, "a rocket bursts where it was aimed: " + near + " bright pixels there");
    }
 
    /** Play (T): what the pointer does to each saver, and that letting go or a reset puts it back. */
@@ -450,10 +633,236 @@ public class SaverCheck {
       Music.listen(null);
    }
 
+   /** The away note (A): steps round to none, says how long its owner has been away, stays on screen as it drifts, and is kept. */
+   private static void checkNote() throws Exception {
+      int note = 0;
+      for (int i = 1; i < Note.NOTES.length; i++) {
+         note = Note.next(note);
+         check(note == i && Note.NOTES[note] != null && Note.chip(note).equals("Note: " + Note.NOTES[note]), "the next note: " + Note.chip(note));
+      }
+      check(Note.next(note) == 0 && Note.chip(0).equals("Note: off"), "and round to none");
+      Date left = new Date(2026 - 1900, 10, 2, 14, 5);
+      check(Note.since(left, new Date(left.getTime() + 30_000)).equals("Away since 2:05, just now"), Note.since(left, new Date(left.getTime() + 30_000)));
+      check(Note.since(left, new Date(left.getTime() + 12 * 60_000)).equals("Away since 2:05, 12 min"), "twelve minutes away");
+      check(Note.since(left, new Date(left.getTime() + 95 * 60_000)).equals("Away since 2:05, 1 h 35 min"), "over an hour away");
+      check(Note.since(left, new Date(left.getTime() - 60_000)).endsWith("just now"), "a clock set back is not a negative time");
+      for (int[] size : new int[][] {{1920, 1080}, {390, 800}, {800, 390}, {900, 600}}) {
+         String at = " at " + size[0] + "x" + size[1];
+         java.awt.Rectangle first = null;
+         for (double millis = 0; millis < 120_000; millis += 1_000) {
+            BufferedImage image = new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = image.createGraphics();
+            java.awt.Rectangle r = Note.paint(g, 5, left, new Date(left.getTime() + 95 * 60_000), size[0], size[1], millis);
+            g.dispose();
+            check(r.x >= 0 && r.y >= 0 && r.x + r.width <= size[0] && r.y + r.height <= size[1], "the note stays on the screen" + at + ": " + r);
+            check(greenPixels(image.getSubimage(r.x, r.y, r.width, r.height)) > r.width * r.height / 60, "the note is written in green" + at);
+            first = first == null ? r : first;
+            if (millis == 20_000) {
+               check(r.getLocation().distance(first.getLocation()) > Math.min(size[0], size[1]) / 10.0, "the note drifts" + at);
+            }
+         }
+      }
+      // The Note chip on the wall: inside the header, clear of every screen and button, big enough to tap.
+      for (int[] size : new int[][] {{1920, 1080}, {375, 600}, {900, 600}, {400, 700}, {800, 390}}) {
+         String at = " at " + size[0] + "x" + size[1];
+         java.awt.Rectangle chip = Gallery.noteChip(size[0], size[1]);
+         check(chip.x >= 0 && chip.y >= 0 && chip.x + chip.width <= size[0] && chip.height >= 22 && chip.width >= 80, "the Note chip fits and can be tapped" + at + ": " + chip);
+         for (java.awt.Rectangle c : Gallery.layout(size[0], size[1], savers().size(), 16 / 9.0)) {
+            check(!chip.intersects(c), "the Note chip clear of the screens" + at);
+         }
+         for (java.awt.Rectangle b : Gallery.buttons(size[0], size[1])) {
+            check(!chip.intersects(b), "the Note chip clear of the buttons" + at);
+         }
+         List<Saver> list = savers();
+         for (Saver s : list) {
+            s.reset(1920, 1080, new Random(5));
+         }
+         Gallery gallery = new Gallery(list, 0);
+         gallery.note = 2;
+         BufferedImage image = new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_RGB);
+         Graphics2D g = image.createGraphics();
+         gallery.paint(g, size[0], size[1], 1920, 1080);
+         g.dispose();
+         check(gallery.button(chip.x + chip.width / 2, chip.y + chip.height / 2) == Gallery.NOTE, "a click on the Note chip presses it" + at);
+         check(greenPixels(image.getSubimage(chip.x, chip.y, chip.width, chip.height)) > chip.width * chip.height / 30, "the Note chip is lit with a note on" + at);
+      }
+      File file = File.createTempFile("screensaver-note", ".txt");
+      file.deleteOnExit();
+      Settings settings = new Settings(file);
+      check(settings.note == 0, "no note at first");
+      settings.note = 3;
+      settings.save();
+      Settings kept = new Settings(file);
+      kept.load();
+      check(kept.note == 3, "the note is kept");
+      try (java.io.FileWriter out = new java.io.FileWriter(file)) {
+         out.write("note 99\n");
+      }
+      Settings bad = new Settings(file);
+      bad.load();
+      check(bad.note == 0, "a damaged note line is no note");
+   }
+
+   /** The sleep timer (Z): its choices, the winding down of light, music and speed, and its chip on the wall. */
+   private static void checkSleep() {
+      int choice = 0;
+      for (int minutes : new int[] {15, 30, 60}) {
+         choice = Sleep.next(choice);
+         check(Sleep.MINUTES[choice] == minutes && Sleep.chip(choice, minutes * 60_000.0).equals("Sleep: " + minutes + " min"), "the next sleep timer: " + Sleep.chip(choice, minutes * 60_000.0));
+      }
+      check(Sleep.next(choice) == 0 && Sleep.chip(0, 0).equals("Sleep: off"), "and round to off");
+      check(Sleep.chip(1, 61_000).equals("Sleep: 2 min") && Sleep.chip(1, 500).equals("Sleep: 1 min"), "minutes left rounded up, never 0");
+      check(Sleep.left(30 * 60_000) == 1 && Sleep.left(Sleep.WIND_MILLIS) == 1 && Sleep.speed(Sleep.WIND_MILLIS) == 1, "nothing winds down before the last ten minutes");
+      check(Math.abs(Sleep.left(Sleep.WIND_MILLIS / 2) - 0.5) < 1e-9, "half the light halfway through the winding down");
+      check(Sleep.left(0) == 0 && Sleep.left(-5_000) == 0 && Sleep.speed(0) == Sleep.SLOWEST, "dark, and at the slowest, at the end");
+      double was = 2;
+      for (double millis = Sleep.WIND_MILLIS; millis >= 0; millis -= 10_000) {
+         check(Sleep.left(millis) <= was && Sleep.speed(millis) >= Sleep.SLOWEST && Sleep.speed(millis) <= 1, "it only ever winds down");
+         was = Sleep.left(millis);
+      }
+      // The music winds down with it.
+      List<Integer> velocities = new java.util.ArrayList<>();
+      Music.listen(new Music.Voice() {
+         @Override
+         public void on(int part, int note, int velocity) {
+            velocities.add(velocity);
+         }
+
+         @Override
+         public void off(int part, int note) {
+         }
+      });
+      Music.live(true);
+      Music.tick(1_000);
+      Music.ring(Music.BEADS, 0.5, 1);
+      Music.volume(0.5);
+      Music.tick(1_000);
+      Music.ring(Music.BEADS, 0.5, 1);
+      Music.volume(0);
+      Music.tick(1_000);
+      check(!Music.ring(Music.BEADS, 0.5, 1), "no note once the music has wound down");
+      Music.volume(1);
+      Music.live(false);
+      Music.listen(null);
+      check(velocities.size() == 2 && velocities.get(0) == 100 && velocities.get(1) == 50, "half the volume, half as hard: " + velocities);
+      // The Sleep chip on the wall: inside the header beside the Note chip, clear of everything else, big enough to tap.
+      for (int[] size : new int[][] {{1920, 1080}, {375, 600}, {900, 600}, {400, 700}, {800, 390}}) {
+         String at = " at " + size[0] + "x" + size[1];
+         java.awt.Rectangle chip = Gallery.sleepChip(size[0], size[1]);
+         check(chip.x > size[0] / 3 && chip.y >= 0 && chip.height >= 22 && chip.width >= 70, "the Sleep chip fits and can be tapped" + at + ": " + chip);
+         check(!chip.intersects(Gallery.noteChip(size[0], size[1])), "the Sleep chip clear of the Note chip" + at);
+         for (java.awt.Rectangle c : Gallery.layout(size[0], size[1], savers().size(), 16 / 9.0)) {
+            check(!chip.intersects(c), "the Sleep chip clear of the screens" + at);
+         }
+         for (java.awt.Rectangle b : Gallery.buttons(size[0], size[1])) {
+            check(!chip.intersects(b), "the Sleep chip clear of the buttons" + at);
+         }
+         List<Saver> list = savers();
+         for (Saver s : list) {
+            s.reset(1920, 1080, new Random(5));
+         }
+         Gallery gallery = new Gallery(list, 0);
+         gallery.sleep = Sleep.chip(2, 23 * 60_000.0);
+         BufferedImage image = new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_RGB);
+         Graphics2D g = image.createGraphics();
+         gallery.paint(g, size[0], size[1], 1920, 1080);
+         g.dispose();
+         check(gallery.button(chip.x + chip.width / 2, chip.y + chip.height / 2) == Gallery.SLEEP, "a click on the Sleep chip presses it" + at);
+         check(greenPixels(image.getSubimage(chip.x, chip.y, chip.width, chip.height)) > chip.width * chip.height / 30, "the Sleep chip is lit while the timer runs" + at);
+      }
+   }
+
+   /** While you were away: what the savers count, their tags in words, and the tags drawn on the wall in their own place. */
+   private static void checkAway() {
+      List<Saver> list = savers();
+      int[] counts = new int[list.size()];
+      for (int i = 0; i < list.size(); i++) {
+         Saver s = list.get(i);
+         s.reset(1920, 1080, new Random(3));
+         for (int t = 0; t < 6_000; t++) {
+            int before = s.count();
+            s.tick(100);
+            check(s.count() >= before, s.name() + "'s count never goes back");
+         }
+         counts[i] = s.count();
+         boolean counts10 = s instanceof Tiles || s instanceof Pipes || s instanceof Maze || s instanceof Fireworks || s instanceof Life;
+         check(!counts10 || counts[i] > 0, s.name() + " counts what it did in ten minutes: " + counts[i]);
+         check((s.tally(1) == null) == (counts[i] == 0 && !(s instanceof BouncingLogo)), s.name() + " has words only if it counts: " + s.tally(1));
+      }
+      BouncingLogo logo = new BouncingLogo();
+      logo.reset(1920, 1080, new Random(1));
+      logo.place(100, 50, 5, 5, -0.1, -0.1);
+      logo.tick(100);
+      check(logo.count() == 1 && logo.tally(1).equals("1 corner hit") && logo.tally(2).equals("2 corners hit"), "the logo counts its corners: " + logo.tally(2));
+      check(new Maze().tally(3).equals("3 mazes solved") && new Fireworks().tally(1).equals("1 firework"), "tags in words");
+      check(Note.ago(-5_000).equals("just now") && Note.ago(12 * 60_000).equals("12 min") && Note.ago(65 * 60_000).equals("1 h 5 min"), "how long away");
+      String[] tags = Main.missedTags(list, counts);
+      check(tags[6] == null && tags[9] != null && tags[9].endsWith("solved"), "only savers that did something get a tag: " + Arrays.toString(tags));
+      for (int[] size : new int[][] {{1920, 1080}, {375, 600}, {900, 600}, {400, 700}, {390, 800}, {800, 390}}) {
+         String at = " at " + size[0] + "x" + size[1];
+         int text = Gallery.textSize(size[0], size[1]);
+         Gallery gallery = new Gallery(list, 0);
+         gallery.woke = true;
+         gallery.missed = tags;
+         gallery.awayMillis = 23 * 60_000;
+         BufferedImage image = new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_RGB);
+         Graphics2D g = image.createGraphics();
+         gallery.paint(g, size[0], size[1], 1920, 1080);
+         g.dispose();
+         // Life's pill, where paint put it (drawn again on a scratch image to learn where).
+         java.awt.Rectangle life = gallery.cell(11);
+         Graphics2D scratch = new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_RGB).createGraphics();
+         java.awt.Rectangle pill = Gallery.paintTag(scratch, life, text, tags[11], new java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.PLAIN, Math.max(10, text * 4 / 5)));
+         scratch.dispose();
+         check(life.contains(pill) && pill.width >= 30 && !pill.intersects(Gallery.turnBox(life, text)) && !pill.intersects(Gallery.badge(life, text)),
+            "Life's tag inside its screen, clear of In turn and Play" + at + ": " + pill);
+         check(amberPixels(image.getSubimage(pill.x, pill.y, pill.width, pill.height)) > pill.width * pill.height / 3, "the tag is drawn in amber" + at);
+         gallery.missed = new String[list.size()];
+         BufferedImage plain = new BufferedImage(size[0], size[1], BufferedImage.TYPE_INT_RGB);
+         g = plain.createGraphics();
+         gallery.paint(g, size[0], size[1], 1920, 1080);
+         g.dispose();
+         check(amberPixels(plain.getSubimage(pill.x, pill.y, pill.width, pill.height)) == 0, "no tag where nothing happened" + at);
+      }
+   }
+
+   private static int amberPixels(BufferedImage image) {
+      int n = 0;
+      for (int y = 0; y < image.getHeight(); y++) {
+         for (int x = 0; x < image.getWidth(); x++) {
+            Color c = new Color(image.getRGB(x, y));
+            n += c.getRed() > 220 && c.getGreen() > 150 && c.getGreen() < 230 && c.getBlue() < 120 ? 1 : 0;
+         }
+      }
+      return n;
+   }
+
+   private static int greenPixels(BufferedImage image) {
+      int n = 0;
+      for (int y = 0; y < image.getHeight(); y++) {
+         for (int x = 0; x < image.getWidth(); x++) {
+            Color c = new Color(image.getRGB(x, y));
+            n += c.getGreen() > 200 && c.getRed() < 180 && c.getBlue() < 180 ? 1 : 0;
+         }
+      }
+      return n;
+   }
+
+   private static long brightness(BufferedImage image) {
+      long sum = 0;
+      for (int y = 0; y < image.getHeight(); y++) {
+         for (int x = 0; x < image.getWidth(); x++) {
+            int rgb = image.getRGB(x, y);
+            sum += ((rgb >> 16) & 255) + ((rgb >> 8) & 255) + (rgb & 255);
+         }
+      }
+      return sum;
+   }
+
    private static List<Saver> savers() {
       return Arrays.asList(new Tiles(Tiles.GREEN_CIRCLES), new Tiles(Tiles.GREEN_SQUARES), new Tiles(Tiles.BRIGHT_CIRCLES),
          new Starfield(), new Mystify(), new Pipes(), new BouncingLogo(), new DotClock(Date::new),
-         new Aquarium(new Tank(), Date::new, () -> { }), new Maze());
+         new Aquarium(new Tank(), Date::new, () -> { }), new Maze(), new Fireworks(), new Life());
    }
 
    /** The maze: one way between any two rooms, and the left-hand walker always gets through, then a new maze. */
@@ -482,9 +891,54 @@ public class SaverCheck {
          }
          check(maze.showingMap() && maze.atGoal(), "the walker reaches the orb in maze " + seed);
          check(maze.steps < Maze.SIZE * Maze.SIZE * 2, "and walks no block more than twice each way: " + maze.steps);
+         check(!maze.led && maze.steps == maze.leftSteps && maze.mapLine().equals("Through in " + maze.steps + " steps"),
+            "unled, it walks the left wall's " + maze.leftSteps + " steps: " + maze.steps);
          maze.tick(Maze.MAP_MILLIS);
          check(!maze.showingMap() && maze.bx == 1 && maze.by == 1 && maze.steps == 0, "then a new maze from the start");
       }
+      // Play (T): the pointer in the right third leads by the right wall, which arrives too, and the map compares.
+      int differed = 0;
+      for (int seed = 0; seed < 30; seed++) {
+         Maze led = new Maze();
+         led.reset(800, 600, new Random(seed));
+         led.touch(new Point(700, 300), false);
+         double walked = 0;
+         while (!led.showingMap() && walked < 4_000_000) {
+            led.tick(50);
+            walked += 50;
+         }
+         check(led.showingMap() && led.atGoal() && led.steps < Maze.SIZE * Maze.SIZE * 2, "led right, it reaches the orb in maze " + seed);
+         if (led.steps != led.leftSteps) {
+            differed++;
+            check(led.led && led.mapLine().equals("You led it through in " + led.steps + " steps, the left wall takes " + led.leftSteps),
+               "a led walk's map compares: " + led.mapLine());
+         }
+      }
+      check(differed > 5, "the right wall's way differs from the left's in most mazes: " + differed);
+      // In the middle third it goes straight on past a left turning the left wall would take.
+      Maze ahead = new Maze();
+      ahead.reset(800, 600, new Random(3));
+      ahead.touch(new Point(400, 300), false);
+      for (int i = 0; i < 4000 && !ahead.led; i++) {
+         ahead.tick(50);
+      }
+      check(ahead.led, "the middle third leads it straight on");
+      Maze bare = new Maze();
+      bare.reset(800, 600, new Random(3));
+      bare.touch(new Point(400, 300), false);
+      Maze kept = new Maze();
+      kept.reset(800, 600, new Random(3));
+      kept.touch(new Point(400, 300), true);
+      kept.pointerLeft();
+      for (int i = 0; i < 4000 && !kept.led; i++) {
+         kept.tick(50);
+      }
+      check(kept.led, "a finger lifted (the pointer left), it keeps going the way it was led");
+      bare.touch(null, false);
+      while (!bare.showingMap()) {
+         bare.tick(50);
+      }
+      check(!bare.led && bare.steps == bare.leftSteps, "out of play (the pointer gone) it keeps to the left wall");
    }
 
    /** The aquarium's tank: arrivals by day, growth, feeding, and the saved lines. */
@@ -567,15 +1021,34 @@ public class SaverCheck {
    /** A finger across the saver: a tap stays a tap, a sideways drag follows the finger and goes on across or springs back. */
    private static void checkSwipe() {
       Swipe tap = new Swipe(200, 400);
-      tap.dragTo(206, 404);
-      check(tap.tap() && tap.dx == 0, "a finger that barely moves is a tap");
-      tap.dragTo(210, 480);
-      check(tap.tap(), "a drag up or down is no swipe");
+      tap.dragTo(206, 404, 800);
+      check(tap.tap() && tap.dx == 0 && !tap.slide(), "a finger that barely moves is a tap");
+      tap.dragTo(210, 240, 800);
+      check(!tap.tap() && tap.slide() && tap.dx == 0 && tap.direction() == 0 && tap.rise == 0.2, "a drag up is a slide, not a swipe: " + tap.rise);
+      tap.dragTo(390, 240, 800);
+      check(tap.slide() && tap.dx == 0 && tap.direction() == 0, "and stays a slide when it wanders sideways");
+      check(tap.onLeft(500) && !tap.onLeft(390), "pressed on the left half it sets the light, on the right the speed");
+      check(Swipe.light(1, 0.2) == 1 && Swipe.light(0.5, -2) == Swipe.MIN_LIGHT, "the light stays between the dimmest and full");
+      check(Math.abs(Swipe.light(1, -0.5) - 0.325) < 1e-9 && Swipe.light(Swipe.MIN_LIGHT, 2 / 3.0) > 0.999, "two thirds of the screen goes from dimmest to full");
+      check(Math.abs(Swipe.speed(1, 1 / 6.0) - 2) < 1e-9 && Math.abs(Swipe.speed(1, -1 / 3.0) - 0.25) < 1e-9, "a sixth of the screen up doubles the speed, down halves it");
+      check(Swipe.speed(100, 1) == Main.MAX_SPEED && Swipe.speed(1, -1) == Main.MIN_SPEED, "the speed stays between its slowest and fastest");
+      for (int[] size : new int[][] {{1920, 1080}, {900, 600}, {390, 800}, {800, 390}, {400, 700}}) {
+         int text = Gallery.textSize(size[0], size[1]);
+         java.awt.Rectangle light = Main.slideBar(size[0], size[1], true, text);
+         java.awt.Rectangle speed = Main.slideBar(size[0], size[1], false, text);
+         String at = " at " + size[0] + "x" + size[1];
+         check(light.x > 0 && light.x + light.width < size[0] / 2 && speed.x > size[0] / 2 && speed.x + speed.width < size[0], "the light's bar on the left half, the speed's on the right" + at);
+         check(light.y - text * 2 >= 0 && light.y + light.height < size[1] && light.height >= size[1] / 3, "a tall bar with room over it for its name" + at);
+      }
+      Swipe sideways = new Swipe(300, 400);
+      sideways.dragTo(280, 400, 800);
+      sideways.dragTo(280, 200, 800);
+      check(!sideways.slide() && sideways.dx == -20, "a swipe that wanders up stays a swipe");
       Swipe next = new Swipe(300, 400);
-      next.dragTo(180, 410);
+      next.dragTo(180, 410, 800);
       check(!next.tap() && next.dx == -120 && next.direction() == 1, "dragged left, the next saver follows the finger in");
       next.release(390);
-      next.dragTo(0, 0);
+      next.dragTo(0, 0, 800);
       check(next.dx == -120, "let go, the finger no longer moves it");
       int steps = 0;
       double last = next.dx;
@@ -585,14 +1058,14 @@ public class SaverCheck {
       }
       check(next.dx == -390 && next.result() == 1 && steps < 40, "and the next saver has the screen in well under a second: " + steps + " frames");
       Swipe back = new Swipe(100, 400);
-      back.dragTo(160, 400);
+      back.dragTo(160, 400, 800);
       check(back.direction() == -1, "dragged right, the previous saver comes in");
       back.release(390);
       check(!back.settle(16, false), "let go short of a fifth across, it takes a moment to spring back");
       check(back.settle(16, true) && back.dx == 0 && back.result() == 0, "and with less motion asked for it is back at once");
       Swipe turned = new Swipe(100, 400);
-      turned.dragTo(160, 400);
-      turned.dragTo(100, 400);
+      turned.dragTo(160, 400, 800);
+      turned.dragTo(100, 400, 800);
       check(!turned.tap() && turned.direction() == 0, "dragged back to where it started, it is still a swipe, with nothing beside");
       check(Main.phone(390, 800) && Main.phone(800, 390) && !Main.phone(900, 600) && !Main.phone(1920, 1080), "a phone's screen, upright or sideways");
       for (boolean play : new boolean[] {false, true}) {
@@ -601,6 +1074,78 @@ public class SaverCheck {
          }
       }
       check(Main.phoneCaption("Aquarium   9 of 10", new Aquarium(new Tank(), Date::new, () -> { }), false).length == 4, "the aquarium keeps its status line on a phone");
+   }
+
+   /** Mirror (K): the kaleidoscope draws each spot from where source says, so play lands under the finger; kept and on the wall. */
+   private static void checkMirror() throws Exception {
+      Random random = new Random(11);
+      for (int[] size : new int[][] {{1920, 1080}, {390, 800}, {900, 600}}) {
+         int w = size[0];
+         int h = size[1];
+         String at = " at " + w + "x" + h;
+         // A patchwork of colors, one per 30 px block, so a wrong source shows as a wrong color.
+         BufferedImage src = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+         for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+               src.setRGB(x, y, 0x101010 + (x / 30) * 0x0b0300 + (y / 30) * 0x00050d);
+            }
+         }
+         BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+         Graphics2D g = out.createGraphics();
+         Kaleidoscope.paint(g, src, w, h);
+         g.dispose();
+         int tried = 0;
+         for (int i = 0; i < 3000; i++) {
+            int x = random.nextInt(w);
+            int y = random.nextInt(h);
+            java.awt.Point s = Kaleidoscope.source(x, y, w, h);
+            check(s.x >= 0 && s.x < w && s.y >= 0 && s.y < h, "every spot comes from inside the picture" + at + ": " + x + "," + y + " from " + s);
+            double angle = Math.toDegrees(Math.atan2(y - h / 2.0, x - w / 2.0)) + (w >= h ? 0 : -90);
+            double fromEdge = Math.abs(((angle % 30) + 30 + 15) % 30 - 15);
+            boolean nearBlockEdge = s.x % 30 < 3 || s.x % 30 > 27 || s.y % 30 < 3 || s.y % 30 > 27;
+            if (Math.hypot(x - w / 2.0, y - h / 2.0) < 20 || Math.abs(fromEdge - 15) < 1.5 || nearBlockEdge) {
+               continue;
+            }
+            tried++;
+            check(out.getRGB(x, y) == src.getRGB(s.x, s.y), "the mirror shows at " + x + "," + y + " what source says (" + s + ")" + at);
+         }
+         check(tried > 1000, "enough spots tried" + at + ": " + tried);
+         // Six-fold: a spot and the same spot turned a sixth of the way round show the same.
+         java.awt.Point p = Kaleidoscope.source(w / 2 + 100, h / 2 + 37, w, h);
+         double turn = Math.PI / 3;
+         int rx = (int)Math.round(w / 2.0 + 100 * Math.cos(turn) - 37 * Math.sin(turn));
+         int ry = (int)Math.round(h / 2.0 + 100 * Math.sin(turn) + 37 * Math.cos(turn));
+         check(Kaleidoscope.source(rx, ry, w, h).distance(p) <= 2, "turned a sixth of the way round, the same spot" + at);
+      }
+      // Kept in the settings file, off by default.
+      File file = File.createTempFile("screensaver", ".txt");
+      file.deleteOnExit();
+      Settings settings = new Settings(file);
+      check(!settings.mirror, "the mirror starts off");
+      settings.mirror = true;
+      settings.save();
+      Settings loaded = new Settings(file);
+      loaded.load();
+      check(loaded.mirror, "the mirror round-trips");
+      // On the wall: the Mirror button lights and every little screen still shows its saver.
+      List<Saver> list = savers();
+      for (Saver s : list) {
+         s.reset(1920, 1080, new Random(5));
+         s.tick(2000);
+      }
+      Gallery gallery = new Gallery(list, 0);
+      gallery.mirror = true;
+      BufferedImage image = new BufferedImage(960, 540, BufferedImage.TYPE_INT_RGB);
+      Graphics2D g = image.createGraphics();
+      gallery.paint(g, 960, 540, 1920, 1080);
+      g.dispose();
+      java.awt.Rectangle button = Gallery.buttons(960, 540)[Gallery.MIRROR];
+      check(greenPixels(image.getSubimage(button.x, button.y, button.width, button.height)) > button.width * button.height / 30, "the Mirror button is lit");
+      check(gallery.button(button.x + button.width / 2, button.y + button.height / 2) == Gallery.MIRROR, "a click on Mirror presses it");
+      for (int i = 0; i < list.size(); i++) {
+         java.awt.Rectangle c = gallery.cell(i);
+         check(litPixels(image.getSubimage(c.x, c.y, c.width, c.height)) > 0, list.get(i).name() + " shows mirrored on its little screen");
+      }
    }
 
    private static int litPixels(BufferedImage image) {

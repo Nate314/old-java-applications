@@ -16,7 +16,7 @@ import javax.swing.SwingUtilities;
 public final class Main extends JFrame {
    private static final long serialVersionUID = 1L;
 
-   private Main() {
+   private Main(String page) {
       this.setTitle("Dino Game");
       this.setDefaultCloseOperation(3);
       this.setResizable(false);
@@ -28,6 +28,10 @@ public final class Main extends JFrame {
       boolean pads = screen.width < Runner.WIDTH + 24;
       RunnerPanel panel = new RunnerPanel(records, System.nanoTime(), Sounds.open(records.sound), pads,
          Upright.height(screen.width, screen.height));
+      if (page != null) {
+         int query = page.indexOf('?') >= 0 ? page.indexOf('?') : page.indexOf('#');
+         panel.linked(query < 0 ? page : page.substring(0, query), Ghost.fromLink(page));
+      }
       this.add(panel);
       this.pack();
       this.setLocationRelativeTo(null);
@@ -41,6 +45,9 @@ public final class Main extends JFrame {
          DinosaurGamePlayer.main(new String[0]);
          return;
       }
-      SwingUtilities.invokeLater(Main::new);
+      // The browser build passes its page's address (<body data-args-page>), with ?race= when a friend's link opened it.
+      // Only the browser makes links: the desktop's courses differ (TeaVM's Random.nextInt is not the JDK's).
+      String page = args.length > 0 && args[0].startsWith("http") ? args[0] : null;
+      SwingUtilities.invokeLater(() -> new Main(page));
    }
 }

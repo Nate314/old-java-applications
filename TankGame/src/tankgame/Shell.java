@@ -22,6 +22,9 @@ public class Shell
     /** Where the shell was before its last move (the tank's center for a new shell), to find the wall it crossed. */
     private double           lastX;
     private double           lastY;
+    /** Where the shell was before this tick's move, so two shells' paths through the tick can be compared. */
+    private double           beforeX;
+    private double           beforeY;
     private double           dx;
     private double           dy;
     private int              bounces;
@@ -30,6 +33,8 @@ public class Shell
     private double           bounceX;
     private double           bounceY;
     private boolean          burst;
+    /** The wall the last move struck (bounced off or burst on), or null. */
+    private Arena.Wall       struck;
     private final Tank       owner;
     /** The shells of one Triple shot share a volley, which can hit a tank only once; null for a single shell. */
     private Object           volley;
@@ -37,8 +42,8 @@ public class Shell
     public Shell(Tank owner, double x, double y, double dx, double dy)
     {
         this.owner = owner;
-        this.x = lastX = x;
-        this.y = lastY = y;
+        this.x = lastX = beforeX = x;
+        this.y = lastY = beforeY = y;
         this.dx = dx;
         this.dy = dy;
     }
@@ -48,6 +53,14 @@ public class Shell
     {
         lastX = x;
         lastY = y;
+    }
+
+    /** A still copy of the shell where it is now, for the replay. */
+    Shell copy()
+    {
+        Shell copy = new Shell(owner, x, y, dx, dy);
+        copy.maxBounces = maxBounces;
+        return copy;
     }
 
     /** Lets the shell bounce {@code bounces} times instead of once (Ricochet). */
@@ -82,6 +95,9 @@ public class Shell
     public boolean move(int width, int height, Arena arena)
     {
         bounced = false;
+        struck = null;
+        beforeX = x;
+        beforeY = y;
         double fromX = lastX;
         double fromY = lastY;
         x += dx * SPEED;
@@ -93,6 +109,7 @@ public class Shell
             double t = Math.max(0, hit[0] - 0.01);
             x = fromX + (x - fromX) * t;
             y = fromY + (y - fromY) * t;
+            struck = arena.walls().get((int) hit[2]);
             if (bounces >= maxBounces || hit[1] < 0)
             {
                 burst = true;
@@ -131,6 +148,22 @@ public class Shell
         return x >= -SIZE && x <= width + SIZE && y >= -SIZE && y <= height + SIZE;
     }
 
+    /**
+     * Whether two shells of different tanks met in the air on this tick's moves: their centers, each moving straight
+     * from where it was to where it is, came within a shell's width of each other.
+     */
+    public static boolean meet(Shell a, Shell b)
+    {
+        if (a.owner == b.owner) return false;
+        double ox = a.beforeX - b.beforeX;
+        double oy = a.beforeY - b.beforeY;
+        double vx = (a.x - a.beforeX) - (b.x - b.beforeX);
+        double vy = (a.y - a.beforeY) - (b.y - b.beforeY);
+        double v2 = vx * vx + vy * vy;
+        double t = v2 == 0 ? 0 : Math.max(0, Math.min(1, -(ox * vx + oy * vy) / v2));
+        return Math.hypot(ox + vx * t, oy + vy * t) < SIZE;
+    }
+
     /** A shell never hurts the tank that fired it. */
     public boolean hits(Tank tank)
     {
@@ -147,6 +180,12 @@ public class Shell
     public double[] bouncePoint()
     {
         return new double[] { bounceX, bounceY };
+    }
+
+    /** The wall the last move bounced off or burst on, or null. */
+    public Arena.Wall struck()
+    {
+        return struck;
     }
 
     /** Whether the shell ended on a wall (rather than flying out). */

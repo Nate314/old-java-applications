@@ -28,6 +28,7 @@ public class LayoutCheck {
             checkLayout(frame, name + (pass == 0 ? ", 3D" : ", net"), true);
             frame.toggleView();
          }
+         checkTimerPad(frame, name);
          frame.dispose();
       }
       for (int[] screen : new int[][]{{900, 560}, {1024, 480}, {1366, 650}, {760, 700}, {1920, 739}}) {
@@ -56,12 +57,48 @@ public class LayoutCheck {
          check(cube.height == screen[1] && cube.width == screen[0] - CubeFrame.CONTROLS, name + ": the cube takes the height at the left, " + cube);
          check(findButton(frame, "Solve").getX() > cube.width, name + ": the controls stand right of the cube");
          check(helpOf(frame).contains("Hint shows") && !helpOf(frame).contains("Keys:"), name + ": the help speaks of fingers, not keys");
+         checkTimerPad(frame, name);
          frame.dispose();
       }
       check(helpOf(new CubeFrame(new Dimension(1920, 1080))).contains("Keys:"), "the desktop help still lists the keys");
       check(new CubeFrame(new Dimension(1366, 768)).getHeight() == 700, "a screen tall enough keeps the desktop window");
+      check(CardPaint.forFingers("Retry (R) or Next (N) for another go.").equals("Retry or Next for another go."), "phone words drop keys");
+      check(CardPaint.forFingers("turn it back (or Undo, Z). ").equals("turn it back (or Undo). "), "phone words drop Z");
+      CubeFrame deskTimer = new CubeFrame(new Dimension(1920, 1080));
+      deskTimer.toggleTimer();
+      deskTimer.timerKey(java.awt.event.KeyEvent.KEY_PRESSED, java.awt.event.KeyEvent.VK_SPACE);
+      check(timerOf(deskTimer).getHeight() == 294, "the desktop's Timer card stays a card while Space is held");
+      deskTimer.dispose();
       System.out.println("LayoutCheck passed.");
       System.exit(0);
+   }
+
+   /**
+    * A phone's Timer: held (or running), the card becomes one big pad over all the controls, beside or under the
+    * cube and inside the window, topmost so a tap anywhere on it is the timer's; let go early, it is a card again.
+    */
+   private static void checkTimerPad(CubeFrame frame, String name) {
+      frame.toggleTimer();
+      Component card = timerOf(frame);
+      Rectangle small = card.getBounds();
+      frame.timerKey(java.awt.event.KeyEvent.KEY_PRESSED, java.awt.event.KeyEvent.VK_SPACE);
+      Rectangle pad = card.getBounds();
+      check(card.getParent().getComponentZOrder(card) == 0, name + ": the timer pad lies over every control");
+      check(pad.contains(findButton(frame, "Solve").getBounds()) && pad.contains(small), name + ": the held timer covers the controls, " + pad);
+      check(!pad.intersects(cubeOf(frame)), name + ": the timer pad leaves the cube clear, " + pad);
+      check(pad.x + pad.width <= frame.getWidth() && pad.y + pad.height <= frame.getHeight(), name + ": the timer pad inside the window, " + pad);
+      frame.timerKey(java.awt.event.KeyEvent.KEY_RELEASED, java.awt.event.KeyEvent.VK_SPACE);
+      check(card.getBounds().equals(small), name + ": a short hold leaves the card as it was");
+      frame.toggleTimer();
+   }
+
+   private static Component timerOf(CubeFrame frame) {
+      for (Component c : ((JPanel) frame.getContentPane().getComponent(0)).getComponents()) {
+         if (c instanceof TimerPanel) {
+            return c;
+         }
+      }
+      throw new AssertionError("no timer");
    }
 
    private static Rectangle cubeOf(CubeFrame frame) {

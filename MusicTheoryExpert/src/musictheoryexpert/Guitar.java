@@ -164,7 +164,7 @@ final class Guitar {
 	 * an empty shape costs nothing;
 	 * ties go to the shape with more strings ringing.
 	 */
-	private static int cost(int[] frets) {
+	static int cost(int[] frets) {
 		int position = Integer.MAX_VALUE, high = 0, muted = 0;
 		boolean open = false;
 		for (int s = 0; s < 6; s++) {

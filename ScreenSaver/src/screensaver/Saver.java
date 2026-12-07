@@ -25,6 +25,32 @@ interface Saver {
    }
 
    /**
+    * Play (T): the pointer has left the screen, as it does in the browser each time a finger lifts. Most savers take it
+    * as the pointer gone; the Maze keeps being led by the third it was last in.
+    */
+   default void pointerLeft() {
+      this.touch(null, false);
+   }
+
+   /**
+    * How many times its headline thing has happened so far (corners hit, mazes solved), for the wall's "while you were
+    * away" tags. Savers with nothing to count keep 0.
+    */
+   default int count() {
+      return 0;
+   }
+
+   /** What n of those come to in words, "2 corners hit", or null for a saver that counts nothing. */
+   default String tally(int n) {
+      return null;
+   }
+
+   /** "1 maze" or "3 mazes". */
+   static String of(int n, String thing) {
+      return n + " " + thing + (n == 1 ? "" : "s");
+   }
+
+   /**
     * How far a thing at (x, y) is pushed away from the pointer: up to most pixels when on it, fading to nothing at
     * radius. Returns {dx, dy}, both 0 with no pointer.
     */

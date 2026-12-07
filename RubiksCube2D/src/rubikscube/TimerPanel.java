@@ -27,6 +27,8 @@ final class TimerPanel extends ClickCard {
    private String scramble = "";
    private SolveTimer timer = new SolveTimer();
    private List<Long> times = new ArrayList<>();
+   /** On a phone its words name no keys, and a held or running time takes over the controls as one big pad. */
+   boolean phone = false;
 
    TimerPanel(IntConsumer onClick) {
       super(onClick);
@@ -48,6 +50,38 @@ final class TimerPanel extends ClickCard {
       this.repaint();
    }
 
+   /** The big pad (a phone, the time held or running): the window gives it all the controls' room. */
+   boolean big() {
+      return this.phone && this.timer.state() != SolveTimer.State.IDLE;
+   }
+
+   /** The time alone, as big as the pad allows, on red or green while held: read from arm's length, hit anywhere. */
+   private void paintBig(Graphics2D g, long now, int width, int height) {
+      boolean holding = this.timer.state() == SolveTimer.State.HOLDING;
+      Color hold = this.timer.ready(now) ? GO : HELD;
+      CardPaint.card(g, width, height);
+      if (holding) {
+         g.setColor(CubeView3D.mix(hold, CardPaint.CARD, 0.8));
+         g.fillRoundRect(0, 0, width - 1, height - 1, 14, 14);
+      }
+      g.setFont(new Font("Dialog", Font.BOLD, 10));
+      g.setColor(CardPaint.MUTED);
+      g.drawString("TIMER", 9, 16);
+      String time = holding ? "0.00" : SolveTimer.format(Math.max(0L, this.timer.shown(now)));
+      Font font = new Font(Font.MONOSPACED, Font.BOLD, 100);
+      int fit = 100 * (width - 32) / g.getFontMetrics(font).stringWidth(time);
+      g.setFont(font.deriveFont((float) Math.min(height * 2 / 5, fit)));
+      int baseline = height / 2 + g.getFontMetrics().getAscent() / 3;
+      g.setColor(holding ? hold : CardPaint.INK);
+      g.drawString(time, (width - g.getFontMetrics().stringWidth(time)) / 2, baseline);
+      String say = !holding ? "Solve it! Tap anywhere here to stop."
+            : this.timer.ready(now) ? "Let go to start." : "Keep holding until it turns green...";
+      g.setFont(new Font("Dialog", Font.BOLD, 14));
+      g.setColor(CardPaint.MUTED);
+      g.drawString(say, (width - g.getFontMetrics().stringWidth(say)) / 2, baseline + 34);
+      this.target(0, 0, width, height, PAD);
+   }
+
    @Override
    protected void paintComponent(Graphics graphics) {
       Graphics2D g = (Graphics2D) graphics;
@@ -55,8 +89,12 @@ final class TimerPanel extends ClickCard {
       long now = System.currentTimeMillis();
       int width = this.getWidth();
       int height = this.getHeight();
-      CardPaint.card(g, width, height);
       this.clearTargets();
+      if (this.big()) {
+         this.paintBig(g, now, width, height);
+         return;
+      }
+      CardPaint.card(g, width, height);
       int x = 9;
       int inner = width - 2 * x;
       SolveTimer.State state = this.timer.state();
@@ -96,6 +134,8 @@ final class TimerPanel extends ClickCard {
          say = "Your best yet! The next scramble is up.";
       } else if (this.timer.last() >= 0) {
          say = "The next scramble is up.";
+      } else if (this.phone) {
+         say = "Then hold the time until it turns green, let go to start, and tap to stop. No cube? Use the one on screen.";
       } else {
          say = "Then hold Space (or press here), let go to start, press again to stop. No cube? Use the one on screen.";
       }

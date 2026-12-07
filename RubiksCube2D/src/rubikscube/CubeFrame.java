@@ -4,6 +4,7 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Insets;
+import java.awt.Rectangle;
 import java.awt.KeyboardFocusManager;
 import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
@@ -15,6 +16,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -47,6 +49,8 @@ public final class CubeFrame extends JFrame implements ActionListener {
    private final JLabel movesLabel = new JLabel();
    private final JLabel bestLabel = new JLabel();
    private final JLabel totalLabel = new JLabel();
+   /** Shapes: a mark on every square by its color, for players who cannot tell red, orange and green apart. */
+   private final JCheckBox shapesBox = new JCheckBox("Shapes");
    private final JLabel messageLabel = new JLabel();
    private final JLabel helpLabel = new JLabel(
          // Lines are broken by hand: the browser build's labels do not wrap.
@@ -67,7 +71,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
    private final String helpNet;
    private final JButton viewButton = new JButton();
    private final JButton teachButton = new JButton("Teach me");
-   private final CoachPanel coachPanel = new CoachPanel();
+   private final CoachPanel coachPanel = new CoachPanel(this::practice);
    private final JButton patternButton = new JButton("Patterns");
    private final PatternPanel patternPanel = new PatternPanel(this::patternClick);
    private final JButton paintButton = new JButton("My cube");
@@ -75,6 +79,8 @@ public final class CubeFrame extends JFrame implements ActionListener {
    private final JButton timerButton = new JButton("Timer");
    private final TimerPanel timerPanel = new TimerPanel(this::timerClick);
    private final SolveTimer solveTimer = new SolveTimer();
+   /** Where the Timer card sits, until a phone's big pad takes the controls' room. */
+   private Rectangle timerCardBounds;
    /** Repaints the Timer card's time while it is held or running. */
    private final Timer timerTick = new Timer(40, event -> this.timerCard());
    /** The Timer card is up in place of the message and help, with this scramble on the cube. */
@@ -112,6 +118,9 @@ public final class CubeFrame extends JFrame implements ActionListener {
    private int coachTurn = 0;
    /** The step the 3D cube was last turned to show (its yellow side up, its front toward the player), or null. */
    private Coach.Step coachShown = null;
+   /** Practice: the step being practiced alone (-1 for none), and whether it has been made (its card shown once). */
+   private int practiceStage = -1;
+   private boolean practiceDone = false;
    /** The layer turn of the player's last move, to see whether it was the one the coach asked for; -1 for none. */
    private int lastTurn = -1;
    private CubeView3D view = null;
@@ -169,6 +178,21 @@ public final class CubeFrame extends JFrame implements ActionListener {
    private boolean complete = false;
    private long startMillis = 0L;
    private long solvedMillis = 0L;
+   /** Replay: the cube as the level's mix left it, the move it is at (-1 when not playing) and which moves went round a loop. */
+   private String[] mixed = null;
+   private int replayAt = -1;
+   private boolean[] replayLoops = new boolean[0];
+   /** A Replay turn's arrow when the turn went round a loop (later turned back): amber, apart from white for every eye. */
+   private static final Color LOOP = new Color(255, 160, 20);
+   /** The page's address in the browser (null on the desktop, where Send has no link to make). */
+   private String page = null;
+   /** The friend's dare being played (Retry mixes it again), or null on a level of one's own. */
+   private Challenge friend = null;
+   /** The level's mixing moves as played, so Send can give a friend the very same cube. */
+   private final List<String[]> mixMoves = new ArrayList<>();
+   /** Where Send's words go: the clipboard (the browser's, in the browser). Self-checks catch them instead. */
+   java.util.function.Consumer<String> copy = text -> Toolkit.getDefaultToolkit().getSystemClipboard()
+         .setContents(new java.awt.datatransfer.StringSelection(text), null);
 
    public CubeFrame() {
       this(Toolkit.getDefaultToolkit().getScreenSize());
@@ -235,6 +259,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
             this.startLevel(this.level + 1);
          }
       };
+      this.view.onReplay = this::replay;
       this.setTitle("Rubik's Cube");
       this.setLocationRelativeTo(null);
       this.setDefaultCloseOperation(3);
@@ -287,9 +312,16 @@ public final class CubeFrame extends JFrame implements ActionListener {
       this.panel.add(this.timerButton);
       this.timerPanel.setVisible(false);
       this.panel.add(this.timerPanel);
+      this.timerPanel.phone = this.phone;
+      this.coachPanel.phone = this.phone;
+      if (this.phone) {
+         // Over the level controls, which its big pad covers while a solve is timed.
+         this.panel.setComponentZOrder(this.timerPanel, 0);
+      }
       // Last, so it lies under every other control.
       this.panel.add(this.view);
       this.view.setMirrors(this.records.mirrors());
+      this.showShapes(this.records.shapes());
       this.showView(this.records.netView());
       this.startLevel(this.records.lastLevel());
    }
@@ -312,7 +344,16 @@ public final class CubeFrame extends JFrame implements ActionListener {
          buttons[index].addActionListener(this);
          this.panel.add(buttons[index]);
       }
-      this.totalLabel.setBounds(x, y + 196, width, 18);
+      // Shapes at the right of the stars' line: "Stars: 60 of 60" needs about 90 px.
+      this.totalLabel.setBounds(x, y + 196, width - 74, 18);
+      this.shapesBox.setFont(new Font("Dialog", Font.BOLD, 11));
+      this.shapesBox.setToolTipText("A shape on each color, for color-blind eyes" + (this.phone ? "" : " (L)"));
+      this.shapesBox.setOpaque(false);
+      // Black like the stars' line beside it: the browser's skins otherwise draw a box's words pale.
+      this.shapesBox.setForeground(Color.BLACK);
+      this.shapesBox.setBounds(x + width - 72, y + 195, 72, 20);
+      this.shapesBox.addActionListener(this);
+      this.panel.add(this.shapesBox);
       int left = this.compact ? this.controlsLeft + 6 : (int)(0.3 * this.cellWidth);
       int leftWidth = this.compact ? x - 20 - this.controlsLeft : (int)(3.5 * this.cellWidth);
       this.messageLabel.setFont(new Font("Dialog", Font.BOLD, 14));
@@ -322,7 +363,8 @@ public final class CubeFrame extends JFrame implements ActionListener {
       this.coachPanel.setBounds(left, y - 4, leftWidth + 8, 294);
       this.patternPanel.setBounds(left, y - 4, leftWidth + 8, 294);
       this.paintPanel.setBounds(left, y - 4, leftWidth + 8, 294);
-      this.timerPanel.setBounds(left, y - 4, leftWidth + 8, 294);
+      this.timerCardBounds = new Rectangle(left, y - 4, leftWidth + 8, 294);
+      this.timerPanel.setBounds(this.timerCardBounds);
       for (JLabel label : new JLabel[]{this.levelLabel, this.goalLabel, this.movesLabel, this.bestLabel, this.totalLabel, this.messageLabel, this.helpLabel}) {
          this.panel.add(label);
       }
@@ -419,6 +461,22 @@ public final class CubeFrame extends JFrame implements ActionListener {
       }
    }
 
+   /** L: Shapes off or on (saved). */
+   final void toggleShapes() {
+      this.showShapes(!this.shapesBox.isSelected());
+   }
+
+   /** Marks every square by its color (or not) in both views, the mirrors and My cube's swatches, and saves it. */
+   private void showShapes(boolean on) {
+      this.shapesBox.setSelected(on);
+      this.view.setShapes(on);
+      this.cube.shapes = on;
+      this.cube.refresh();
+      this.paintPanel.shapes = on;
+      this.paintPanel.repaint();
+      this.records.setShapes(on);
+   }
+
    /** The arrow keys: turn the 3D cube to look at another side. */
    final void orbit(int right, int down) {
       if (this.view.isVisible()) {
@@ -510,6 +568,16 @@ public final class CubeFrame extends JFrame implements ActionListener {
          return;
       }
       int stars = LevelRecords.starsFor(this.par, moves, this.usedHint);
+      if (this.friend != null) {
+         // A friend's cube: their count to beat, nothing saved (it is not a level reached here).
+         int theirs = this.friend.moves;
+         this.view.cheer(stars, moves < theirs ? "You beat them!" : moves == theirs ? "A tie!" : "Solved!", still);
+         this.message((moves < theirs ? "You beat your friend:<br>" + count(moves) + " to their " + theirs + "!"
+               : moves == theirs ? "A tie: " + count(theirs) + " each."
+               : "Your friend took " + theirs + ",<br>you " + moves + ". Retry (R)<br>for the same cube.")
+               + (this.page != null ? "<br>Send (F) dares them<br>back." : ""));
+         return;
+      }
       this.view.cheer(stars, "Level " + this.level + " solved!", still);
       int before = this.records.stars(this.level);
       this.records.record(this.level, stars, moves);
@@ -524,31 +592,142 @@ public final class CubeFrame extends JFrame implements ActionListener {
       } else {
          text += "<br>That was the last level!";
       }
+      if (this.page != null) {
+         text += "<br>Send (F) dares a friend.";
+      } else if (this.view.isVisible()) {
+         text += "<br>Replay (E) to watch it.";
+      }
       this.message(text);
+   }
+
+   /** Whether Replay can play now: a level the player solved, in the 3D cube, with nothing else playing. */
+   private boolean replayable() {
+      return !this.freePlay && this.solvedMillis != 0L && !this.userMoves.isEmpty() && this.mixed != null
+            && this.view.isVisible() && !this.busy();
+   }
+
+   /**
+    * Replay (E, or the round button on the strip): the player's moves played again from the mix (Undo has taken its
+    * moves off, so they end on the cube as it is), a turn at a time with its arrow, amber with "Loop" on the strip for
+    * a turn that went round a loop (turned back later). Nothing is counted or saved.
+    */
+   final void replay() {
+      if (!this.replayable()) {
+         return;
+      }
+      this.clearHint();
+      this.markSquare(null, 0);
+      this.setColors(this.mixed);
+      List<Integer> turns = new ArrayList<>();
+      for (String[] move : this.userMoves) {
+         turns.add(CubeGeometry.turnOf(move[0], move[1], Integer.parseInt(move[2])).id());
+      }
+      this.replayLoops = MoveHistory.loops(this.stickers(), turns);
+      this.replayAt = 0;
+      this.message("Your solve again.<br>An amber arrow: a<br>turn that went round<br>a loop, undone later.");
+      this.playback = new Timer(650, event -> {
+         if (this.replayAt < this.userMoves.size()) {
+            String[] move = this.userMoves.get(this.replayAt);
+            this.view.arcInk(this.replayLoops[this.replayAt++] ? LOOP : null);
+            new Move(move[0], move[1], Integer.parseInt(move[2]), this.cube);
+            this.cube.refresh();
+            this.showStrip();
+            return;
+         }
+         this.stopPlayback();
+         this.view.arcInk(null);
+         int loops = 0;
+         for (boolean loop : this.replayLoops) {
+            loops += loop ? 1 : 0;
+         }
+         int moves = this.userMoves.size();
+         this.message(loops > 0 ? loops + " of " + moves + " turns went<br>round a loop and got<br>you nowhere. Retry (R)<br>for a cleaner solve."
+               : moves > this.par ? "No loops, but par is " + this.par + ":<br>there was a shorter<br>way back."
+               : "Not one turn wasted:<br>straight back to<br>solved.");
+         this.updateStatus();
+      });
+      this.playback.setInitialDelay(700);
+      this.playback.start();
+      this.updateStatus();
+   }
+
+   /**
+    * Send (F, or the green button on the strip): copies a dare with a link that gives a friend this level's very
+    * mix and the moves to beat. Only in the browser, once the player has turned the level back.
+    */
+   final void send() {
+      if (this.page == null || this.freePlay || this.solvedMillis == 0L || this.userMoves.isEmpty() || this.mixed == null || this.busy()) {
+         return;
+      }
+      Challenge dare = new Challenge(this.level, this.userMoves.size(), new ArrayList<>(this.mixMoves));
+      try {
+         this.copy.accept(dare.message(this.page));
+         this.message("Link copied: paste it<br>to a friend. They get<br>this very cube and<br>your " + count(dare.moves) + " to beat.");
+      } catch (RuntimeException e) {
+         this.message("Could not copy the<br>link.");   // the clipboard is busy
+      }
+   }
+
+   /** In the browser: the page's address, and a friend's dare when it carries one (?cube=). */
+   final void open(String address) {
+      this.page = address;
+      this.view.onSend = address == null ? null : this::send;
+      Challenge dare = Challenge.from(address);
+      if (dare != null) {
+         this.startFriend(dare);
+      }
+   }
+
+   /** A friend's dare: their level's mix played move for move, then their count to beat. */
+   final void startFriend(Challenge dare) {
+      this.friend = dare;
+      this.mixLevel(dare.level, dare.mix);
+   }
+
+   /** Puts these 54 colors on the cube (face by face, as {@link #paintColors} reads them) and shows it at once. */
+   private void setColors(String[] colors) {
+      Face[] faces = this.cube.faces();
+      for (int s = 0; s < 54; s++) {
+         faces[s / 9].stickers[s % 9] = colors[s];
+      }
+      this.cube.refresh();
+      this.view.reset();
    }
 
    /** Starts level n: a solved cube mixed with n moves, shown one at a time. */
    final void startLevel(int n) {
+      this.friend = null;
+      this.mixLevel(n, null);
+   }
+
+   /** Level n mixed with random moves, or with {@code given} (a friend's mix) when it is not null. */
+   private void mixLevel(int n, List<String[]> given) {
       this.stopAll();
       this.level = Math.max(1, Math.min(LevelRecords.LEVELS, n));
       this.freePlay = false;
       this.par = this.level;
-      this.records.setLastLevel(this.level);
+      if (given == null) {
+         this.records.setLastLevel(this.level);
+      }
       this.closeTimer();
       this.endPatternRun();
       this.resetRun();
       this.cube.reset();
       this.history.restart();
-      this.message("Watch the mix...");
+      this.message(given == null ? "Watch the mix..." : "Watch your friend's<br>mix...");
       this.coachAgain();
+      this.mixMoves.clear();
+      this.mixed = null;
       int interval = Math.max(60, Math.min(350, 2800 / this.par));
       String[][] previous = {null};
       int[] ticks = {0};
       this.playback = new Timer(interval, event -> {
-         if (this.history.depth() < this.par || this.cube.isSolved()) {
-            String[] move = Scrambler.randomMoveAfter(previous[0], this.random);
+         String[] move = given != null ? (ticks[0] < given.size() ? given.get(ticks[0]) : null)
+               : this.history.depth() < this.par || this.cube.isSolved() ? Scrambler.randomMoveAfter(previous[0], this.random) : null;
+         if (move != null) {
             Scrambler.apply(this.history, move);
             previous[0] = move;
+            this.mixMoves.add(move);
             this.markSquare(move[0], Integer.parseInt(move[2]));
             this.cube.refresh();
             this.showStrip();
@@ -557,9 +736,15 @@ public final class CubeFrame extends JFrame implements ActionListener {
             }
          }
          this.stopPlayback();
+         if (given != null && this.cube.isSolved()) {
+            this.startLevel(this.level);   // a link whose mix comes back to solved: a level of one's own instead
+            return;
+         }
          this.par = this.history.depth();
+         this.mixed = this.paintColors();
          this.markSquare(null, 0);
-         this.message("Your turn:<br>turn it back.");
+         this.message(this.friend != null ? "Your friend's cube:<br>beat their " + count(this.friend.moves) + "."
+               : "Your turn:<br>turn it back.");
          this.updateStatus();
          this.coachAgain();
          this.showMeHow();
@@ -581,6 +766,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
       this.clearHint();
       this.clock.stop();
       this.complete = true;
+      this.practiceDone = true;
       this.message(layers == null ? "Watch the way back..." : "Watch it solved layer<br>by layer (Teach me<br>shows how).");
       int[] next = {0};
       int interval = Math.max(15, Math.min(300, 6000 / (layers == null ? this.history.depth() : layers.size())));
@@ -655,8 +841,26 @@ public final class CubeFrame extends JFrame implements ActionListener {
    /** Says how to make the hinted move, in the words of the view shown. */
    private void hintMessage() {
       String key = this.hinted[1].toUpperCase();
-      this.message(this.view.isVisible() ? "Hint: drag the ringed<br>square along the arrow<br>(or press " + key + ")."
-            : "Hint: press " + key + " on<br>the ringed square.");
+      if (this.view.isVisible()) {
+         this.message("Hint: drag the ringed<br>square along the arrow" + (this.phone ? "." : "<br>(or press " + key + ")."));
+      } else {
+         this.message(this.phone ? "Hint: tap the ringed<br>square, then " + this.hinted[1] + "."
+               : "Hint: press " + key + " on<br>the ringed square.");
+      }
+   }
+
+   /** How to make the ringed move, in the words of the view shown: on a phone a finger's, with no keys. */
+   private String how(String[] move) {
+      String key = move[1].toUpperCase();
+      if (this.view.isVisible()) {
+         return "Drag the ringed square along the arrow" + (this.phone ? "." : ", or press " + key + ".");
+      }
+      return this.phone ? "Tap the ringed square, then " + move[1] + "." : "Press " + key + " on the ringed square.";
+   }
+
+   /** Words as they are, or on a phone with the keys taken out. */
+   private String say(String text) {
+      return this.phone ? CardPaint.forFingers(text) : text;
    }
 
    /** Rings the square of a move on the cube, with its arrow in 3D, and lights its key in green. */
@@ -692,6 +896,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
          this.playback.stop();
          this.playback = null;
       }
+      this.replayAt = -1;
    }
 
    private void stopAll() {
@@ -710,6 +915,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
       this.usedHint = false;
       this.complete = false;
       this.painted = false;
+      this.practiceStage = -1;
       this.startMillis = 0L;
       this.solvedMillis = 0L;
       this.selectedCubie = 0;
@@ -718,7 +924,12 @@ public final class CubeFrame extends JFrame implements ActionListener {
    }
 
    private void message(String html) {
-      this.messageLabel.setText("<html>" + html + "</html>");
+      this.messageLabel.setText("<html>" + this.say(html) + "</html>");
+   }
+
+   /** "1 move", "5 moves". */
+   private static String count(int moves) {
+      return moves + (moves == 1 ? " move" : " moves");
    }
 
    private static String stars(int count) {
@@ -736,20 +947,24 @@ public final class CubeFrame extends JFrame implements ActionListener {
       long seconds = this.startMillis == 0L ? 0L : (end - this.startMillis) / 1000L;
       String time = seconds / 60 + ":" + (seconds % 60 < 10 ? "0" : "") + seconds % 60;
       this.movesLabel.setText("Moves: " + moves + "    Time: " + time);
-      if (this.painted) {
+      if (this.practiceStage >= 0) {
+         this.levelLabel.setText("Practice");
+         this.goalLabel.setText("Step " + (this.practiceStage + 1) + ": " + Coach.STAGES[this.practiceStage]);
+         this.bestLabel.setText(this.say("Retry (R) for level " + this.level));
+      } else if (this.painted) {
          this.levelLabel.setText("Your cube");
          this.goalLabel.setText("Painted: Teach me solves it");
-         this.bestLabel.setText("Retry (R) for level " + this.level);
+         this.bestLabel.setText(this.say("Retry (R) for level " + this.level));
       } else if (this.onCube != null) {
          this.levelLabel.setText("Pattern");
          this.goalLabel.setText(this.onCube.name + ": " + this.onCube.turns.size() + " turns");
-         this.bestLabel.setText("Retry (R) for level " + this.level);
+         this.bestLabel.setText(this.say("Retry (R) for level " + this.level));
       } else if (this.freePlay) {
          this.levelLabel.setText("Free play");
          this.goalLabel.setText("Mixed: solve it any way");
-         this.bestLabel.setText("Retry (R) for level " + this.level);
+         this.bestLabel.setText(this.say("Retry (R) for level " + this.level));
       } else {
-         this.levelLabel.setText("Level " + this.level + " of " + LevelRecords.LEVELS);
+         this.levelLabel.setText(this.friend != null ? "Friend's level " + this.level : "Level " + this.level + " of " + LevelRecords.LEVELS);
          this.goalLabel.setText(this.playback != null && !this.complete ? "Mixing " + this.par + (this.par == 1 ? " move" : " moves")
                : "Par: " + this.par + (this.par == 1 ? " move" : " moves"));
          int best = this.records.stars(this.level);
@@ -770,7 +985,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
       } else if (playerSolved) {
          this.setTitle("Rubik's Cube: solved in " + moves + (moves == 1 ? " move!" : " moves!"));
       } else {
-         this.setTitle("Rubik's Cube: " + (this.painting ? "painting your cube" : this.painted ? "your cube" : this.onCube != null ? this.onCube.name : this.freePlay ? "free play" : "level " + this.level) + ", " + moves + (moves == 1 ? " move" : " moves"));
+         this.setTitle("Rubik's Cube: " + (this.painting ? "painting your cube" : this.practiceStage >= 0 ? "practicing step " + (this.practiceStage + 1) : this.painted ? "your cube" : this.onCube != null ? this.onCube.name : this.freePlay ? "free play" : "level " + this.level) + ", " + moves + (moves == 1 ? " move" : " moves"));
       }
    }
 
@@ -780,16 +995,19 @@ public final class CubeFrame extends JFrame implements ActionListener {
     */
    private void showStrip() {
       int moves = this.userMoves.size();
+      int stars = LevelRecords.starsFor(this.par, moves, this.usedHint);
       if (this.freePlay || this.painted || this.painting || this.onCube != null || this.complete && this.solvedMillis == 0L) {
-         this.view.strip(null, 0, 0, -1, false);
+         this.view.strip(null, 0, 0, -1, false, false);
+      } else if (this.replayAt >= 0) {
+         boolean loop = this.replayAt > 0 && this.replayLoops[this.replayAt - 1];
+         this.view.strip(loop ? "Loop" : "Replay", this.par, this.replayAt, stars, false, false);
       } else if (this.playback != null && !this.complete) {
-         this.view.strip("Watch the mix", this.par, this.history.depth(), -1, false);
+         this.view.strip("Watch the mix", this.par, this.history.depth(), -1, false, false);
       } else if (this.complete) {
          boolean next = this.level < LevelRecords.LEVELS && this.level < this.records.unlocked();
-         this.view.strip(next ? "Next: level " + (this.level + 1) : "Solved", this.par, moves,
-               LevelRecords.starsFor(this.par, moves, this.usedHint), next);
+         this.view.strip(next ? "Next: level " + (this.level + 1) : "Solved", this.par, moves, stars, next, this.replayable());
       } else {
-         this.view.strip("Your turn", this.par, moves, LevelRecords.starsFor(this.par, moves, this.usedHint), false);
+         this.view.strip(this.friend != null ? "Beat " + this.friend.moves : "Your turn", this.par, moves, stars, false, false);
       }
    }
 
@@ -815,6 +1033,29 @@ public final class CubeFrame extends JFrame implements ActionListener {
          this.clearHint();
       }
       this.panel.repaint();
+   }
+
+   /**
+    * A click on a step of the Teach me card (or 1 to 7 while it is up): a new scramble with the steps before that one
+    * already made, so that step can be practiced alone, again and again.
+    */
+   private void practice(int stage) {
+      if (!this.coaching || stage < 0 || stage >= Coach.STAGES.length) {
+         return;
+      }
+      this.stopAll();
+      this.endPatternRun();
+      this.freePlay = true;
+      this.resetRun();
+      this.setColors(Coach.practice(stage, this.random));
+      this.history.restart();
+      // No recorded way back, as for a painted cube: Hint and Solve take the coach's way.
+      this.painted = true;
+      this.practiceStage = stage;
+      this.practiceDone = false;
+      this.message("Practice step " + (stage + 1) + ":<br>" + Coach.STAGES[stage] + ".");
+      this.coachAgain();
+      this.updateStatus();
    }
 
    /** The cube changed in a way the coach did not ask for: work the steps out again and show them. */
@@ -871,13 +1112,27 @@ public final class CubeFrame extends JFrame implements ActionListener {
          this.coachPanel.show(-1, "Teach me", "I cannot work this cube out. Mix it or Retry (R).", "");
          return;
       }
+      if (this.practiceStage >= 0 && !this.practiceDone
+            && (this.coachSteps.isEmpty() || this.coachSteps.get(this.coachStep).stage > this.practiceStage)) {
+         this.practiceDone = true;
+         this.clearHint();
+         int stage = this.practiceStage;
+         String again = this.phone ? "Tap " + (stage + 1) + " above" : "Press " + (stage + 1) + " (or click it above)";
+         this.coachPanel.show(stage + 1, "Step " + (stage + 1) + " done!", Coach.STAGES[stage] + " in "
+               + count(this.userMoves.size()) + ". " + again + " for a new cube at this step, to make it again"
+               + (stage < 6 ? ", or " + (stage + 2) + " to practice the next one." : "."), this.coachSteps.isEmpty()
+               ? "That was the last step: the cube is solved." : "Hint (H) or any turn carries on teaching from here.");
+         this.updateStatus();
+         return;
+      }
       if (this.coachSteps.isEmpty()) {
          this.clearHint();
          int moves = this.userMoves.size();
          this.coachPanel.show(7, "Solved!", moves > 0 && this.solvedMillis != 0L
                ? "Solved in " + moves + (moves == 1 ? " move" : " moves") + ". That is the whole method: a white cross,"
                      + " the white corners, the middle layer, then the yellow layer in four steps."
-               : "A solved cube. Mix it (or Retry) and I will take you through solving it, one layer at a time.",
+               : "A solved cube. Mix it (or Retry) and I will take you through solving it, one layer at a time, or pick a"
+                     + " step above to practice it alone.",
                this.freePlay ? "Mix for another go." : "Retry (R) or Next (N) for another go.");
          return;
       }
@@ -899,9 +1154,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
          colors.add(this.centerColor(Coach.faceOf(turn)));
          clockwise.add(Coach.clockwise(turn));
       }
-      String key = move[1].toUpperCase();
-      String how = this.view.isVisible() ? "Drag the ringed square along the arrow, or press " + key + "."
-            : "Press " + key + " on the ringed square.";
+      String how = this.how(move);
       this.coachPanel.step(step.stage, step.text, colors, clockwise, this.coachTurn, "Turn " + (this.coachTurn + 1)
             + " of " + step.turns.size() + ": " + this.centerColor(Coach.faceOf(id))
             + (Coach.clockwise(id) ? " clockwise" : " back (counterclockwise)") + ". " + how);
@@ -915,11 +1168,9 @@ public final class CubeFrame extends JFrame implements ActionListener {
          this.usedHint = true;
       }
       this.pointAt(move);
-      String key = move[1].toUpperCase();
       this.coachPanel.show(-1, "Turn the mix back", "This cube is only " + back + (back == 1 ? " turn" : " turns")
             + " from solved, so the quickest way is to undo the mix, one turn at a time. To learn the whole method,"
-            + " Mix it (any number of moves) with Teach me on.", (this.view.isVisible()
-            ? "Drag the ringed square along the arrow, or press " + key + "." : "Press " + key + " on the ringed square."));
+            + " Mix it (any number of moves) with Teach me on, or pick a step above to practice it alone.", this.how(move));
       this.updateStatus();
    }
 
@@ -1026,10 +1277,14 @@ public final class CubeFrame extends JFrame implements ActionListener {
       }
    }
 
-   /** 1 to 7: that pattern's card (opening the Patterns card first). */
+   /** 1 to 7: that pattern's card (opening the Patterns card first); with Teach me up, practice that step. */
    final void pickPattern(int index) {
       if (this.painting) {
          this.paintClick(index < 6 ? index : ClickCard.NO_ACTION);
+         return;
+      }
+      if (this.coaching) {
+         this.practice(index);
          return;
       }
       if (index < 0 || index >= Patterns.ALL.size() || this.scrambler != null) {
@@ -1176,10 +1431,8 @@ public final class CubeFrame extends JFrame implements ActionListener {
       int id = off ? Patterns.inverse(this.offTurns.get(this.offTurns.size() - 1)) : this.pattern.turns.get(this.patternDone);
       String[] move = this.appMove(id);
       this.pointAt(move);
-      String key = move[1].toUpperCase();
-      String how = this.view.isVisible() ? "Drag the ringed square along the arrow, or press " + key + "."
-            : "Press " + key + " on the ringed square.";
-      this.patternStatus = off ? "That turn is not in the pattern: turn it back (or Undo, Z). " + how
+      String how = this.how(move);
+      this.patternStatus = off ? this.say("That turn is not in the pattern: turn it back (or Undo, Z). ") + how
             : "Turn " + (this.patternDone + 1) + " of " + this.pattern.turns.size() + ": " + this.turnWords(id) + ". " + how;
       this.patternCard();
    }
@@ -1274,12 +1527,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
       }
       this.painting = false;
       if (restore) {
-         Face[] faces = this.cube.faces();
-         for (int s = 0; s < 54; s++) {
-            faces[s / 9].stickers[s % 9] = this.beforePaint[s];
-         }
-         this.cube.refresh();
-         this.view.reset();
+         this.setColors(this.beforePaint);
       }
       this.paintButton.setText("My cube");
       this.paintPanel.setVisible(false);
@@ -1333,6 +1581,7 @@ public final class CubeFrame extends JFrame implements ActionListener {
       this.freePlay = true;
       this.history.restart();
       this.painted = !this.cube.isSolved();
+      this.practiceStage = -1;
       this.message(this.painted ? "Your cube. Make each<br>turn on it too, and<br>it will be solved." : "Your cube is solved<br>already.");
       if (!this.coaching) {
          this.toggleCoach();
@@ -1469,9 +1718,16 @@ public final class CubeFrame extends JFrame implements ActionListener {
       }
    }
 
+   /** A phone's big timer pad: all of the controls' room, under the cube upright or beside it on its side. */
+   private Rectangle padBounds() {
+      return this.controlsLeft > 0 ? new Rectangle(this.controlsLeft, 0, this.frameWidth - this.controlsLeft, this.viewHeight)
+            : new Rectangle(0, this.controlsTop, this.frameWidth, CONTROLS_HEIGHT);
+   }
+
    /** Repaints the Timer card, ticking while the time is held or running. */
    private void timerCard() {
       this.timerPanel.show(this.scramble, this.solveTimer, this.records.times());
+      this.timerPanel.setBounds(this.timerPanel.big() ? this.padBounds() : this.timerCardBounds);
       if (this.timing && this.solveTimer.state() != SolveTimer.State.IDLE) {
          this.timerTick.start();
       } else {
@@ -1487,12 +1743,16 @@ public final class CubeFrame extends JFrame implements ActionListener {
          case 'r': this.retry(); break;
          case 'n': if (this.nextButton.isEnabled()) { this.startLevel(this.level + 1); } break;
          case 'p': if (this.prevButton.isEnabled()) { this.startLevel(this.level - 1); } break;
+         case 'e': this.replay(); break;
+         case 'f': this.send(); break;
          default: break;
       }
    }
 
    private void retry() {
-      if (this.scrambler == null) {
+      if (this.scrambler == null && this.friend != null && !this.freePlay) {
+         this.startFriend(this.friend);
+      } else if (this.scrambler == null) {
          this.startLevel(this.level);
       }
    }
@@ -1507,6 +1767,9 @@ public final class CubeFrame extends JFrame implements ActionListener {
       }
       if (source == this.viewButton) {
          this.toggleView();
+      } else if (source == this.shapesBox) {
+         // The box has already flipped itself.
+         this.showShapes(this.shapesBox.isSelected());
       } else if (source == this.teachButton) {
          this.toggleCoach();
       } else if (source == this.patternButton) {

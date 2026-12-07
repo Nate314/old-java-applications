@@ -143,6 +143,12 @@ public class GameStateCheck {
       for (int board = 0; board < 9; board++) {
          check(java.util.Arrays.equals(game.marks[board], replayed.marks[board]), "replayed marks on board " + board);
       }
+      // Send: a finished game opens to be watched, unless it carries on the game with a friend kept here.
+      String whole = code.toString();
+      String unfinished = whole.substring(0, whole.length() - 2);
+      check(GameFrame.sentGame(replayed, whole, "") && GameFrame.sentGame(replayed, whole, "zz"), "a finished game sent is watched");
+      check(!GameFrame.sentGame(replayed, whole, unfinished) && !GameFrame.sentGame(replayed, whole, whole), "a friend's winning move carries the game on");
+      check(!GameFrame.sentGame(FriendLink.replay(unfinished), unfinished, ""), "an unfinished game is answered, not watched");
       check(FriendLink.moveCode(4 * 9 + 4).equals("e5") && FriendLink.moveCode(0).equals("a1") && FriendLink.moveCode(80).equals("i9"), "move names");
       check(FriendLink.replay("").legalMoves().length == 81, "the empty code is a new game");
       check(FriendLink.replay("e5e5") == null, "a taken cell is not a code");
@@ -196,12 +202,60 @@ public class GameStateCheck {
          int k = review.length() - 1;
          check(review.better[k] == 2 * 9 + 5, "the better move wins the game");
          check("c6".equals(last) == (review.grade(k) == Review.Grade.BEST), "grade of " + last + ": " + review.grade(k));
+         // Play from here: after the best move, play on from the position shown (and from the start at the start).
+         check(!"c6".equals(last) || GameFrame.playFromAt(review, k + 1, true, true) == k + 1, "play on after the best move");
+         check(GameFrame.playFromAt(review, 0, true, true) == 0, "play from the start");
       }
+      // A slip is taken again from just before it: against the computer only your side's (X's or O's), in Two players both.
+      for (int k = 0; k < review.length(); k++) {
+         Review.Grade grade = review.grade(k);
+         check(GameFrame.playFromAt(review, k + 1, false, true) == (grade.slip() ? k : k + 1), "two players' play from at " + k);
+         check(GameFrame.playFromAt(review, k + 1, true, true) == (grade.slip() && review.byX(k) ? k : k + 1), "computer game's play from at " + k);
+         check(GameFrame.playFromAt(review, k + 1, true, false) == (grade.slip() && !review.byX(k) ? k : k + 1), "as O, play from at " + k);
+      }
+      // Rematches: only a finished game you played against the computer, followed by another against it, swaps sides.
+      check(GameFrame.swapsSides(Mode.EASY, Mode.HARD, "O", false), "a rematch swaps sides");
+      check(!GameFrame.swapsSides(Mode.EASY, Mode.EASY, null, false), "a restart mid-game keeps sides");
+      check(!GameFrame.swapsSides(Mode.EASY, Mode.EASY, "X", true), "after watching, sides stay");
+      check(!GameFrame.swapsSides(Mode.TWO_PLAYERS, Mode.EASY, "X", false), "from Two players, sides stay");
+      check(!GameFrame.swapsSides(Mode.HARD, Mode.FRIEND, GameState.DRAW, false), "to Friend by link, sides stay");
+      check(!GameFrame.swapsSides(Mode.PUZZLE, Mode.PUZZLE, "X", false) && !GameFrame.swapsSides(Mode.EASY, Mode.PUZZLE, "O", false), "puzzles never swap sides");
+      checkPuzzles();
 
       checkLesson();
       checkSounds();
       checkCloseUp();
       System.out.println("GameStateCheck passed (hard beat easy " + hardWins + " of " + games + ")");
+   }
+
+   /**
+    * Win in two: each puzzle is a live game, X to move, with no win at once; one or two of X's moves force the win, and
+    * after one of them every answer of O's leaves X a winning move, while any other move lets O off.
+    */
+   private static void checkPuzzles() {
+      Random random = new Random(7);
+      for (int i = 0; i < 20; i++) {
+         String code = Puzzle.make(random);
+         GameState puzzle = FriendLink.replay(code);
+         check(puzzle != null && puzzle.winner == null && puzzle.xTurn, "puzzle " + code + " is a live game with X to move");
+         check(Computer.winningMove(puzzle, puzzle.legalMoves()) < 0, "puzzle " + code + " has no win in one");
+         int[] first = Puzzle.firstMoves(puzzle);
+         check(first.length >= 1 && first.length <= 2, "puzzle " + code + " has one or two forcing moves, got " + first.length);
+         for (int move : puzzle.legalMoves()) {
+            GameState after = puzzle.copy();
+            after.play(move / 9, move % 9);
+            boolean forcing = move == first[0] || first.length > 1 && move == first[1];
+            check(Puzzle.forces(after) == forcing, "puzzle " + code + ": move " + move + " forces only if listed");
+            if (forcing) {
+               for (int reply : after.legalMoves()) {
+                  GameState next = after.copy();
+                  next.play(reply / 9, reply % 9);
+                  check(Computer.winningMove(next, next.legalMoves()) >= 0, "puzzle " + code + ": X wins after every reply");
+               }
+            }
+         }
+      }
+      check(Mode.PUZZLE.againstComputer() && !Mode.PUZZLE.vsComputer() && Mode.HARD.againstComputer() && !Mode.FRIEND.againstComputer(), "a puzzle is against the computer but keeps no record");
    }
 
    /**

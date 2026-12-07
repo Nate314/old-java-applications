@@ -42,6 +42,9 @@ final class Look {
 	private Look() {
 	}
 
+	/** Typed keys, as on a piano: A is C, W is C#, S is D, and so on up to ; (E an octave up). */
+	static final String PIANO_KEYS = "awsedftgyhujkolp;";
+
 	static boolean isBlack(int note) {
 		int pitch = note % 12;
 		return pitch == 1 || pitch == 3 || pitch == 6 || pitch == 8 || pitch == 10;

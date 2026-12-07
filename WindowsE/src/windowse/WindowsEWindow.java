@@ -27,6 +27,8 @@ import javax.swing.JTextField;
 public final class WindowsEWindow extends JFrame {
    private static final String TITLE = "Windows+E";
    static final int MAX_STEPS = 8;
+   /** Before a list's code, it is a dare: its screen to make, not its keys to press (dare-E-Left). */
+   static final String DARE = "dare-";
    /** Two File Explorer windows, snapped to the two halves of the screen. */
    static final List<Step> SIDE_BY_SIDE = Arrays.asList(new Step(Shortcut.EXPLORER, 1), new Step(Shortcut.LEFT, 1),
       new Step(Shortcut.EXPLORER, 1), new Step(Shortcut.RIGHT, 1));
@@ -54,6 +56,13 @@ public final class WindowsEWindow extends JFrame {
    private final JButton sendButton = new JButton("Send");
    private final JButton previewButton = new JButton("Preview");
    private final JButton doItButton = new JButton("DO IT!!!");
+   private final JButton recordButton = new JButton("Record");
+   /** Match: a goal screen to make with the list; on, it reads End match. */
+   private final JButton matchButton = new JButton("Match");
+   /** The red of Record while it is on. */
+   static final Color RECORDING = new Color(190, 30, 30);
+   /** Record is on: each key tapped (or E, D, R typed) goes on the list. */
+   private boolean recording;
    private final List<Step> steps = new ArrayList<>();
    /** Puts text on the clipboard (the check passes one that only keeps it). */
    private final Consumer<String> copy;
@@ -87,7 +96,7 @@ public final class WindowsEWindow extends JFrame {
       this.keys = keys;
       this.copy = copy;
       this.page = page;
-      this.board = new ShortcutBoard(this::pick, this::pickAndPress, this::removeStep, this::setSteps, pocketPad, lap, this.countField);
+      this.board = new ShortcutBoard(this::tap, this::pickAndPress, this::removeStep, this::setSteps, this::moveStep, this::act, pocketPad, lap, this.countField);
       this.setTitle(TITLE);
       this.setDefaultCloseOperation(3);
       this.setResizable(false);
@@ -117,9 +126,11 @@ public final class WindowsEWindow extends JFrame {
       this.addButton.setToolTipText("Puts the picked key on the list; DO IT!!! then presses the list in order");
       this.addButton.addActionListener(event -> this.addStep());
       this.clearButton.addActionListener(event -> this.setSteps(Collections.emptyList()));
-      this.sendButton.setToolTipText(page == null ? "Copies a code for this list: a friend opens it with ./run.ps1 old WindowsE and the code"
-         : "Copies a link to this list: a friend who opens it gets the same list on their pretend Windows");
       this.sendButton.addActionListener(event -> this.send());
+      this.recordButton.addActionListener(event -> this.record(!this.recording));
+      this.matchButton.addActionListener(event -> this.match(this.matchButton.getText().equals("Match")));
+      this.match(false);
+      this.record(false);
       this.previewButton.setToolTipText("Plays it on the little screen first, without pressing any key");
       this.previewButton.addActionListener(event -> this.doIt(true));
       this.doItButton.addActionListener(event -> this.doIt(false));
@@ -133,7 +144,9 @@ public final class WindowsEWindow extends JFrame {
       list.add(this.addButton);
       list.add(this.clearButton);
       list.add(this.sideBySideButton);
+      list.add(this.recordButton);
       JPanel go = buttonRow(FlowLayout.RIGHT);
+      (pocket ? go : list).add(this.matchButton);
       (pocket ? go : list).add(this.sendButton);
       go.add(this.previewButton);
       go.add(this.doItButton);
@@ -149,6 +162,7 @@ public final class WindowsEWindow extends JFrame {
          this.setTitle(TITLE + ": a friend sent this list. Preview it, then DO IT!!!");
       }
       this.pack();
+      this.board.opened(friend != null);
    }
 
    private static JPanel buttonRow(int align) {
@@ -181,7 +195,7 @@ public final class WindowsEWindow extends JFrame {
       this.board.letGo();
       Shortcut letter = Shortcut.forLetter(code);
       if (letter != null) {
-         this.pick(letter);
+         this.tap(letter);
          this.freshCount = true;
       } else if (code == KeyEvent.VK_BACK_SPACE || code == KeyEvent.VK_DELETE || code == KeyEvent.VK_LEFT
          || code == KeyEvent.VK_RIGHT || code == KeyEvent.VK_HOME || code == KeyEvent.VK_END) {
@@ -209,9 +223,80 @@ public final class WindowsEWindow extends JFrame {
       return replacingDigit >= 0 ? String.valueOf(replacingDigit) : text.replaceAll("[^0-9]", "");
    }
 
+   /** A key clicked (or E, D, R typed): picked, and while recording put on the list too. */
+   private void tap(Shortcut shortcut) {
+      if (this.presser != null) {
+         return;
+      }
+      this.board.endShow();
+      this.pick(shortcut);
+      if (this.recording) {
+         this.setSteps(recorded(this.steps, shortcut));
+      }
+   }
+
+   /** The list after a tap while recording: the last step counted once more when it is the same key, else a new step (up to 8). */
+   static List<Step> recorded(List<Step> steps, Shortcut shortcut) {
+      List<Step> more = new ArrayList<>(steps);
+      int last = more.size() - 1;
+      if (last >= 0 && more.get(last).shortcut == shortcut) {
+         more.set(last, new Step(shortcut, Math.min(Step.MOST_TIMES, more.get(last).times + 1)));
+      } else if (more.size() < MAX_STEPS) {
+         more.add(new Step(shortcut, 1));
+      }
+      return more;
+   }
+
+   /** Record on: taps go on the list (a double click is two taps, not a press); off: a tap only picks, as before. */
+   private void record(boolean on) {
+      this.board.endShow();
+      this.recording = on;
+      this.recordButton.setText(on ? "Done" : "Record");
+      // On, it stands out as DO IT!!! does, in red; off, it is one of the list's buttons again.
+      this.recordButton.setBackground(on ? RECORDING : this.sendButton.getBackground());
+      this.recordButton.setForeground(on ? Color.WHITE : this.sendButton.getForeground());
+      this.recordButton.setToolTipText(on ? "Stops recording: a tap on a key only picks it again"
+         : "Then each key you tap goes on the list, and a key tapped again counts once more: E E Left is Win+E x2, Win+Left");
+      this.recordButton.getAccessibleContext().setAccessibleName(on ? "Done recording" : "Record taps as steps");
+      this.board.recording(on);
+   }
+
+   /** Match on: a goal's screen to make, in place of the ready lists; off: as before. */
+   private void match(boolean on) {
+      this.matchButton.setText(on ? "End match" : "Match");
+      this.matchButton.setToolTipText(on ? "Puts the goal away" : "Shows a screen to make: list keys until the little monitor shows it");
+      this.matchButton.getAccessibleContext().setAccessibleName(on ? "End match" : "Match a goal screen");
+      this.board.match(on);
+      this.sendButton.setText(on ? "Dare" : "Send");
+      this.sendButton.setToolTipText(on ? "Copies a dare: a friend who opens it gets the screen your list leaves as a goal, without its keys"
+         : this.page == null ? "Copies a code for this list: a friend opens it with ./run.ps1 old WindowsE and the code"
+         : "Copies a link to this list: a friend who opens it gets the same list on their pretend Windows");
+      this.sendButton.getAccessibleContext().setAccessibleName(on ? "Dare a friend to make this screen" : "Send this list to a friend");
+   }
+
+   /** A friend's dare (from a link or code): their screen is Match's first goal, and the list starts empty. */
+   void dared(List<Step> dare) {
+      this.board.endShow();
+      this.board.dare(dare);
+      this.match(true);
+      this.setTitle(TITLE + ": a friend dares you to make their screen");
+   }
+
+   /**
+    * The little monitor tapped or swiped: the shortcut that does that goes on the list as a recorded tap would, after
+    * what the monitor showed (the list, or the picked key and its count when the list is empty), and it is picked.
+    */
+   private void act(Shortcut shortcut) {
+      if (this.presser == null) {
+         List<Step> shown = this.plan();
+         this.pick(shortcut);
+         this.setSteps(recorded(shown, shortcut));
+      }
+   }
+
    /** A double-clicked key: picked, then pressed as many times as the field says. */
    private void pickAndPress(Shortcut shortcut) {
-      if (this.presser == null) {
+      if (this.presser == null && !this.recording) {
          this.pick(shortcut);
          this.doIt(false);
       }
@@ -268,6 +353,23 @@ public final class WindowsEWindow extends JFrame {
       }
    }
 
+   /** A frame dragged (or moved with Ctrl and an arrow) to another place: the list in that order, the keyboard on it. */
+   void moveStep(int from, int to) {
+      int n = this.steps.size();
+      if (this.presser != null || from < 0 || from >= n || to < 0 || to >= n) {
+         return;
+      }
+      this.setSteps(moved(this.steps, from, to));
+      this.board.focusStep(to);
+   }
+
+   /** The list with the item at from taken out and put back in at to. */
+   static <T> List<T> moved(List<T> list, int from, int to) {
+      List<T> order = new ArrayList<>(list);
+      order.add(to, order.remove(from));
+      return order;
+   }
+
    private void setSteps(List<Step> steps) {
       if (this.presser != null) {
          return;
@@ -285,11 +387,19 @@ public final class WindowsEWindow extends JFrame {
          this.count();   // the title says what is wrong with the count
          return;
       }
-      String code = Step.code(plan);
+      boolean dare = this.board.matching();
+      if (dare && Screen.after(plan).look().equals(new Screen().look())) {
+         this.setTitle(TITLE + ": nothing to dare, the list leaves a clear desktop");
+         return;
+      }
+      String code = (dare ? DARE : "") + Step.code(plan);
       String text = this.page == null ? code : this.page + "?keys=" + code;
       try {
          this.copy.accept(text);
-         this.setTitle(TITLE + (this.page == null ? ": code " + code + " copied" : ": link copied, send it to a friend"));
+         List<Step> fewest = Screen.fewest(plan, ShortcutBoard.TIDY_BUDGET);
+         int par = ShortcutBoard.presses(fewest != null ? fewest : plan);
+         this.setTitle(TITLE + (dare ? ": dare copied: the fewest is " + par + (par == 1 ? " press" : " presses")
+            : this.page == null ? ": code " + code + " copied" : ": link copied, send it to a friend"));
       } catch (RuntimeException e) {
          this.setTitle(TITLE + ": send this: " + text);   // headless, or the clipboard is busy
       }
@@ -314,7 +424,7 @@ public final class WindowsEWindow extends JFrame {
       }
       this.doItButton.setText("Stop");
       this.doItButton.getAccessibleContext().setAccessibleName("Stop");
-      for (JButton b : new JButton[] {this.sideBySideButton, this.addButton, this.clearButton, this.sendButton, this.previewButton}) {
+      for (JButton b : new JButton[] {this.sideBySideButton, this.addButton, this.clearButton, this.sendButton, this.previewButton, this.recordButton, this.matchButton}) {
          b.setEnabled(false);
       }
       this.countField.setEnabled(false);
@@ -331,6 +441,8 @@ public final class WindowsEWindow extends JFrame {
       this.sideBySideButton.setEnabled(true);
       this.sendButton.setEnabled(true);
       this.previewButton.setEnabled(true);
+      this.recordButton.setEnabled(true);
+      this.matchButton.setEnabled(true);
       this.idle();
    }
 

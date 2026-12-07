@@ -206,6 +206,12 @@ public class TimerCheck {
       check(ClockFace.dialBox(square) == square, "the square window's dial has the whole area");
       check(ClockFace.dialBox(new java.awt.Rectangle(9, 9, 372, 700)).equals(new java.awt.Rectangle(9, 9, 372, 372)), "an upright phone's dial is the square at the top");
       check(ClockFace.dialBox(new java.awt.Rectangle(9, 60, 782, 300)).equals(new java.awt.Rectangle(9, 60, 300, 300)), "a phone on its side has it at the left");
+      // The timer, stopwatch and focus dials on a phone on its side: the whole height at the left, the controls beside.
+      java.awt.Rectangle[] beside = Ui.beside(new java.awt.Rectangle(9, 60, 782, 300), 18);
+      check(beside != null && beside[0].equals(new java.awt.Rectangle(9, 60, 300, 300)) && beside[1].equals(new java.awt.Rectangle(327, 60, 464, 300)),
+            "a phone on its side gives the dial the whole height and the controls the rest");
+      check(Ui.beside(square, 18) == null && Ui.beside(new java.awt.Rectangle(9, 9, 372, 700), 18) == null,
+            "the square window and an upright phone keep the dial over the controls");
 
       // The stopwatch dial: a 10 s best lap and 15 s into the next, which began at 10 s on the dial. The band is green
       // for the 10 s the best lap took, red for the 5 s lost since, and the rest of the rim is bare.
@@ -280,18 +286,63 @@ public class TimerCheck {
       alarm.toggle(six);
       check(!alarm.isOn() && alarm.nextAt(six) == 0 && !alarm.quiet(six), "off, it never rings");
       check(Alarm.wait(six + 8 * 60 * M + 5 * M - 1, six).equals("8 h 5 min") && Alarm.wait(six + 45 * M, six).equals("45 min"), "waits");
+      // The days it rings on: every day to start with, then D for the weekdays and the weekend, or a tap per day.
+      int weekdayNow = new java.util.Date(six).getDay();
+      Alarm week = new Alarm();
+      week.set(6 * 60 + 30, six);
+      check(week.days() == Alarm.EVERY_DAY && week.daysName().equals("Every day"), "the alarm rings every day to start with");
+      week.cycleDays(six);
+      int weekday = new java.util.Date(week.nextAt(six)).getDay();
+      check(week.days() == Alarm.WEEKDAYS && week.daysName().equals("Weekdays") && weekday >= 1 && weekday <= 5
+            && week.nextAt(six) > six && week.nextAt(six) - six < 4 * 24 * 60 * M, "D: the weekdays, ringing on the next one");
+      week.cycleDays(six);
+      int weekendDay = new java.util.Date(week.nextAt(six)).getDay();
+      check(week.days() == Alarm.WEEKEND && (weekendDay == 0 || weekendDay == 6) && week.nextAt(six) - six < 7 * 24 * 60 * M,
+            "D again: the weekend");
+      week.cycleDays(six);
+      check(week.days() == Alarm.EVERY_DAY && week.isOn(), "D a third time: every day again");
+      week.toggleDay(weekdayNow, six);
+      check(week.nextAt(six) > six + 23 * 60 * M && new java.util.Date(week.nextAt(six)).getDay() != weekdayNow, "a day tapped out is skipped");
+      week.restore(6 * 60 + 30, true, 0, 1 << weekdayNow);
+      check(week.nextAt(six) == six + 30 * M && week.daysName().equals(
+            new String[]{"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}[weekdayNow]), "one day: weekdayNow's");
+      week.update(six + 30 * M);
+      week.stop();
+      check(week.nextAt(six + 31 * M) > six + 6 * 24 * 60 * M && !week.quiet(six + 23 * 60 * M) && week.dawn(six + 23 * 60 * M) == -1,
+            "one day a week: the nights with no alarm after them stay plain nights, no dimming or quiet chimes");
+      week.toggleDay(weekdayNow, six);
+      check(!week.isOn() && week.days() == 1 << weekdayNow, "tapping the only day turns the alarm off and keeps the day");
+      week.toggleDay(weekdayNow, six);
+      check(week.isOn() && week.days() == 1 << weekdayNow, "and on again");
+      week.restore(7 * 60, true, 0, 0x2A);
+      check(week.daysName().equals("Mon Wed Fri"), "any other set is named by its days");
+      // The night before it: the window dark and dimmed, then dawning over the last half hour, lit by the time it rings.
+      check(alarm.dawn(six) == -1 && ClockFace.skyAt(-1) == Ui.BACKGROUND && ClockFace.dimAt(-1) == 0, "off, the window keeps its cyan");
+      Alarm dawn = new Alarm();
+      dawn.set(6 * 60 + 30, six - 9 * 60 * M);
+      check(dawn.dawn(six - 9 * 60 * M) == -1 && dawn.dawn(six - 7 * 60 * M) == 0 && dawn.dawn(six) == 0 && dawn.dawn(six + 15 * M) == 0.5,
+            "the evening is day, the night is dark until half an hour before, then it dawns");
+      check(brightness(ClockFace.skyAt(0).getRGB()) < 100 && ClockFace.dimAt(0) == ClockFace.NIGHT_DIM, "the night sky is dark and dimmed");
+      java.awt.Color gold = ClockFace.skyAt(1);
+      check(gold.getRed() > 240 && gold.getRed() > gold.getBlue() + 80 && ClockFace.dimAt(1) == 0 && ClockFace.dimAt(0.7) == 0
+            && ClockFace.dimAt(0.3) > 0 && ClockFace.dimAt(0.3) < ClockFace.NIGHT_DIM, "the sky dawns gold and the dimming lifts before the alarm");
+      dawn.update(six + 30 * M);
+      check(dawn.isRinging() && dawn.dawn(six + 31 * M) == 1, "ringing, it is morning");
       // Saved: the time, on or off, and a waiting snooze; a newly opened window does not ring one missed while closed.
+      state.alarm.cycleDays(six);
       state.alarm.set(6 * 60 + 45, six);
       state.alarm.snooze(six);
       state.save();
       ClockState woke = ClockState.load(file);
       check(woke.alarm.isOn() && woke.alarm.minute() == 6 * 60 + 45 && woke.alarm.snoozeUntil() == six + 9 * M, "the alarm round-trips");
+      check(woke.alarm.days() == Alarm.WEEKDAYS, "its days round-trip");
       check(woke.text().equals(state.text()), "the alarm lines round-trip");
       ClockState late = ClockState.load(file);
       check(!late.alarm.update(six + 2 * 60 * M) && late.alarm.nextAt(six + 2 * 60 * M) > six + 2 * 60 * M,
             "an alarm missed while closed does not ring when the window opens");
-      java.nio.file.Files.write(file.toPath(), Arrays.asList("alarm=9999", "alarmOn=on"));
+      java.nio.file.Files.write(file.toPath(), Arrays.asList("alarm=9999", "alarmOn=on", "alarmDays=0"));
       check(ClockState.load(file).alarm.minute() == 7 * 60 && !damaged.alarm.isOn(), "a bad alarm time keeps 7 am, off by default");
+      check(ClockState.load(file).alarm.days() == Alarm.EVERY_DAY && damaged.alarm.days() == Alarm.EVERY_DAY, "no days or none saved: every day");
 
       System.out.println("TimerCheck passed");
    }

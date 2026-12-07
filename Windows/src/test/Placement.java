@@ -12,7 +12,7 @@ import java.io.Writer;
 /**
  * Where the user left the key, in ~/.windows-key.txt: its left edge and bottom edge on the screen ("x=1780",
  * "bottom=1016"; the bottom, since the shelf grows the window upward), its size ("size=2" for the biggest of
- * {@link #SCALES}), whether the shelf was open ("shelf=on"), whether hover to press was on ("hover=on") and whether the key has been slid to snap a window ("slid=on"). A missing file or a damaged line leaves the defaults:
+ * {@link #SCALES}), whether the shelf was open ("shelf=on"), whether hover to press was on ("hover=on"), whether the key has been slid to snap a window ("slid=on"), whether scan to press was on ("scan=on") and the edge it is tucked into, if any ("tuck=left" or "tuck=right"). A missing file or a damaged line leaves the defaults:
  * the lower right of the screen, the smallest key, the shelf open.
  */
 final class Placement {
@@ -29,6 +29,12 @@ final class Placement {
    boolean hover;
    /** Whether the user has snapped a window by sliding the key ("slid=on"); until then the key shows how. */
    boolean slid;
+   /** The edge of the screen the key is tucked into: -1 the left, 1 the right, 0 none. */
+   int tuck;
+   /** Whether scan to press was on ("scan=on"). */
+   boolean scan;
+   /** The backlight picked ("light=2", an index into {@link WindowsKey#LIGHT_NAMES}), 0 (blue) until another is. */
+   int light;
 
    double scale() {
       return SCALES[this.size];
@@ -55,8 +61,17 @@ final class Placement {
                   p.shelf = value.equals("on");
                } else if (name.equals("hover")) {
                   p.hover = value.equals("on");
+               } else if (name.equals("scan")) {
+                  p.scan = value.equals("on");
                } else if (name.equals("slid")) {
                   p.slid = value.equals("on");
+               } else if (name.equals("light")) {
+                  int light = Integer.parseInt(value);
+                  if (light >= 0 && light < WindowsKey.LIGHT_NAMES.length) {
+                     p.light = light;
+                  }
+               } else if (name.equals("tuck")) {
+                  p.tuck = value.equals("left") ? -1 : value.equals("right") ? 1 : 0;
                }
             } catch (NumberFormatException damaged) {
                // A damaged line is skipped; the rest still count.
@@ -79,7 +94,8 @@ final class Placement {
             writer.write("x=" + this.x + "\nbottom=" + this.bottom + "\n");
          }
          writer.write("size=" + this.size + "\nshelf=" + (this.shelf ? "on" : "off") + "\nhover="
-            + (this.hover ? "on" : "off") + "\nslid=" + (this.slid ? "on" : "off") + "\n");
+            + (this.hover ? "on" : "off") + "\nslid=" + (this.slid ? "on" : "off")
+            + "\ntuck=" + (this.tuck < 0 ? "left" : this.tuck > 0 ? "right" : "off") + "\nscan=" + (this.scan ? "on" : "off") + "\nlight=" + this.light + "\n");
       } catch (IOException | RuntimeException exception) {
          System.err.println("Could not save " + file + ": " + exception);
       }

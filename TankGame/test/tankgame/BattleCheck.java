@@ -36,9 +36,11 @@ public final class BattleCheck
         hitBox();
         shellsHitTheOtherTankOnly();
         shellsBounceOnce();
+        shellsShootEachOtherDown();
         tanksAreSolid();
         reloadLimitsFire();
         wallsStopShellsAndTanks();
+        wallsCrumble();
         arenasFitTheField();
         eachLayoutHasItsOwnGround();
         eachGroundHasItsWallsKicksAndAir();
@@ -59,7 +61,9 @@ public final class BattleCheck
         narrowWindowSetsABlockingFieldAside();
         sightShowsWhereTheShellGoes();
         pauseHoldsTheMatch();
+        losersPick();
         uprightField();
+        barrageClosesIn();
         System.out.println("BattleCheck: all checks passed");
     }
 
@@ -71,7 +75,9 @@ public final class BattleCheck
         Script redKeys = new Script();
         Tank red = new Tank("Red", Color.RED, redKeys, 100, 250, 90);
         Tank green = new Tank("Green", Color.GREEN, new Script(), 380, 250, 270);
-        Battle battle = new Battle(red, green, new ComputerControls(new Random(2)), Record.load(file));
+        // Two seeds: two computers on one seed mirror each other move for move, so every shot meets the other's head on
+        // in the air and is shot down, and the round never ends (the game gives each computer its own Random).
+        Battle battle = new Battle(red, green, new ComputerControls(new Random(1)), Record.load(file));
         battle.setRandom(new Random(2));
         battle.toggleWatch();
         assert battle.watching() && red.controls() instanceof ComputerControls;
@@ -134,6 +140,49 @@ public final class BattleCheck
         assert ticks > 40 && s.x() < 0;          // flew out the far side after one bounce
     }
 
+    /** Shells of the two tanks that meet in the air burst each other; a near miss or a tank's own volley does not. */
+    private static void shellsShootEachOtherDown()
+    {
+        Tank a = tank(new Script(), 100, 200, 90);
+        Tank b = tank(new Script(), 380, 200, 270);
+        // Head on, 15 px apart: they pass through each other within one move, which still counts.
+        Shell x = new Shell(a, 200, 200, 1, 0);
+        Shell y = new Shell(b, 215, 200, -1, 0);
+        x.move(W, H);
+        y.move(W, H);
+        assert Shell.meet(x, y) && Shell.meet(y, x);
+        Shell side = new Shell(b, 215, 215, -1, 0);
+        Shell own = new Shell(a, 215, 200, -1, 0);
+        Shell fresh = new Shell(a, 200, 200, 1, 0);
+        fresh.move(W, H);
+        side.move(W, H);
+        own.move(W, H);
+        assert !Shell.meet(fresh, side) && !Shell.meet(fresh, own);
+
+        // In a match: both tanks fire at each other on the same tick, the shells meet halfway and nobody is hit.
+        Script redKeys = new Script();
+        Script greenKeys = new Script();
+        Tank red = new Tank("Red", Color.RED, redKeys, 100, 250, 90);
+        Tank green = new Tank("Green", Color.GREEN, greenKeys, 380, 250, 270);
+        Battle battle = new Battle(red, green, new ComputerControls(new Random(1)), null);
+        battle.setLayouts(Arena.OPEN);
+        Sounds sounds = Sounds.silent();
+        battle.setSounds(sounds);
+        greenKeys.fire = true;
+        battle.tick(W, H);
+        for (int i = 0; i < Battle.ROUND_START_TICKS; i++) battle.tick(W, H);
+        assert battle.phase() == Battle.Phase.FIGHT;
+        redKeys.fire = greenKeys.fire = true;
+        battle.tick(W, H);
+        assert battle.shells().size() == 2 && battle.clash() == null;
+        for (int i = 0; i < 30 && !battle.shells().isEmpty(); i++) battle.tick(W, H);
+        assert battle.shells().isEmpty() && battle.clash() != null && Math.abs(battle.clash()[0] - 240) < 12
+                        && Math.abs(battle.clash()[1] - 250) < 1 : "the shells did not meet halfway";
+        assert red.health() == Tank.MAX_HEALTH && green.health() == Tank.MAX_HEALTH;
+        assert sounds.heard().contains("clash") && !sounds.heard().contains("hit") : sounds.heard();
+        assert battle.clashTicks() < 30;
+    }
+
     private static void tanksAreSolid()
     {
         Script drive = new Script();
@@ -193,6 +242,49 @@ public final class BattleCheck
         close.update(W, H, shells, far, bunker);
         Shell point = shells.get(0);
         assert shells.size() == 1 && point.move(W, H, bunker) && point.bounced() && point.x() < wall.left;
+    }
+
+    /**
+     * A wall takes {@link Arena#STRENGTH} shells and crumbles on the last, with its sound and rubble, opening the way;
+     * the next round's battlefield has it back.
+     */
+    private static void wallsCrumble()
+    {
+        Script redKeys = new Script();
+        Script greenKeys = new Script();
+        Tank red = new Tank("Red", Color.RED, redKeys, 100, 250, 90);
+        Tank green = new Tank("Green", Color.GREEN, greenKeys, 380, 250, 270);
+        Battle battle = new Battle(red, green, new ComputerControls(new Random(1)), null);
+        Sounds sounds = Sounds.silent();
+        battle.setSounds(sounds);
+        battle.tick(W, H);
+        greenKeys.fire = true;
+        battle.tick(W, H);
+        for (int i = 0; i < Battle.ROUND_START_TICKS; i++) battle.tick(W, H);
+        assert battle.phase() == Battle.Phase.FIGHT && battle.arena().name().equals("Stepping Stones");
+        Arena.Wall middle = battle.arena().walls().get(1);
+        assert middle.top < 250 && middle.bottom > 250 && middle.left < 250 && middle.right > 250;
+        // Shells down onto the middle stone: each one dents it, the fifth brings it down.
+        boolean fell = false;
+        for (int shot = 1; shot <= Arena.STRENGTH; shot++)
+        {
+            battle.shells().add(new Shell(red, 200, 160, 0.6, 0.8)); // bounces off up and away, clear of the top stone
+            for (int i = 0; i < 60 && !battle.shells().isEmpty(); i++)
+            {
+                battle.tick(W, H);
+                fell |= battle.fallen().contains(middle);
+            }
+            assert battle.shells().isEmpty() : "shell " + shot + " still flying";
+            boolean standing = battle.arena().walls().contains(middle);
+            assert standing == shot < Arena.STRENGTH : "after " + shot + " shells the wall is " + (standing ? "up" : "down");
+            if (standing) assert middle.dents().size() == shot : middle.dents().size() + " dents after " + shot;
+        }
+        assert fell && sounds.heard().contains("crumble") : sounds.heard();
+        assert battle.arena().walls().size() == 2 && battle.arena().clear(250, 160, 250, 340);
+        assert red.health() == 3 && green.health() == 3 : "a crumbling wall hurt a tank";
+        // A new round puts the wall back up.
+        Arena next = Arena.build(Arena.LAYOUTS.get(0), W, H, red, green);
+        assert next.walls().size() == 3 && next.walls().get(1).dents().isEmpty();
     }
 
     /** The four layouts are fought on four different grounds; the open field and your own battlefield on the meadow. */
@@ -270,6 +362,44 @@ public final class BattleCheck
         }
     }
 
+    /**
+     * After the round's banner the round's last ticks play back: green whole at the start and a wreck at the end, the
+     * winning shell's path running from red's barrel to green, the last part slowed down. A fire press during the blast
+     * skips nothing; one during the replay skips it (round 2), or it plays to the end (round 1). Called right after red
+     * destroyed green in a two-player match.
+     */
+    private static void replayOfTheWinningShot(Battle battle, Script redKeys, Script greenKeys, Tank red, boolean skip)
+    {
+        assert battle.replayNow() == null : "the replay waits for the blast and the banner";
+        redKeys.fire = true;                     // mashed at the end of the round: dropped
+        for (int i = 0; i < Battle.ROUND_OVER_TICKS; i++) battle.tick(W, H);
+        Battle.Frame first = battle.replayNow();
+        assert battle.phase() == Battle.Phase.ROUND_OVER && first != null : "no replay after the banner";
+        assert first.green.health() == Tank.MAX_HEALTH && first.red.x() == red.x() : "the replay starts before the hits";
+        assert !battle.replaySlow();
+        int ticks = 0;
+        while (!battle.replaySlow() && ticks++ < 1000) battle.tick(W, H);
+        int fast = ticks;
+        // Played to the last frame, the wreck: the winning shell's path runs from red's barrel to green.
+        while (battle.replayNow().green.isAlive() && ticks++ < 1000) battle.tick(W, H);
+        assert ticks - fast >= (Battle.REPLAY_SLOW - 1) * 3 : "the end is slowed down: " + (ticks - fast);
+        List<double[]> path = battle.fatalPath();
+        assert path.size() > 5 && path.get(0)[0] < 200 : "the winning shot's path starts by red";
+        for (int i = 1; i < path.size(); i++) assert path.get(i)[0] > path.get(i - 1)[0] : "the path runs toward green";
+        assert battle.green().contains(path.get(path.size() - 1)[0], path.get(path.size() - 1)[1]) : "the path ends on green";
+        if (skip)
+        {
+            greenKeys.fire = true;               // a fresh press during the replay skips it
+            battle.tick(W, H);
+            assert battle.phase() == Battle.Phase.ROUND_START : "fire did not skip the replay";
+            return;
+        }
+        ticks = 0;
+        while (battle.replayNow() != null && ticks++ < 1000) battle.tick(W, H);
+        assert ticks >= Battle.REPLAY_HOLD : "the wreck is held: " + ticks;
+        assert battle.phase() == Battle.Phase.ROUND_START : "the replay ran into the next round";
+    }
+
     private static void matchRulesAndRecord() throws Exception
     {
         File file = File.createTempFile("tankgame-record", ".txt");
@@ -309,6 +439,7 @@ public final class BattleCheck
             }
             // The destroying hit is one blast (the panel plays it in slow motion) and shakes the field hard.
             assert battle.blasts() == round && battle.shake() >= 10 : battle.blasts() + " " + battle.shake();
+            if (round < Battle.ROUNDS_TO_WIN) replayOfTheWinningShot(battle, redKeys, greenKeys, red, round == 2);
             while (battle.phase() == Battle.Phase.ROUND_OVER) battle.tick(W, H);
             assert battle.shake() == 0 : "the shake dies down";
             if (round < Battle.ROUNDS_TO_WIN)
@@ -363,7 +494,7 @@ public final class BattleCheck
         System.out.println("  computer destroyed a still target in " + ticks + " ticks");
     }
 
-    /** Red sits behind the bunker: the computer has no straight shot and must drive round the wall to get one. */
+    /** Red sits behind the bunker: the computer has no straight shot, so it banks one off the edge from where it stands. */
     private static void computerShootsRoundTheBunker()
     {
         ComputerControls ai = new ComputerControls(new Random(4));
@@ -385,16 +516,18 @@ public final class BattleCheck
                 return true;
             });
             assert !bunker.blocks(self.x(), self.y(), Tank.SIZE);
+            assert Math.hypot(self.x() - 380, self.y() - 230) < 1 : "the computer drove off instead of banking a shot";
         }
         assert !target.isAlive() : "the computer did not get round the bunker in 30 s";
-        System.out.println("  computer got round the bunker in " + ticks + " ticks");
+        System.out.println("  computer banked round the bunker in " + ticks + " ticks");
     }
 
     private static void computerAgainstComputerFinishes()
     {
         Random random = new Random(3);
         int redWins = 0;
-        for (int match = 0; match < 6; match++)
+        int greenWins = 0;
+        for (int match = 0; match < 20; match++)
         {
             ComputerControls left = new ComputerControls(random);
             ComputerControls right = new ComputerControls(random);
@@ -410,9 +543,12 @@ public final class BattleCheck
             }
             assert battle.phase() == Battle.Phase.MATCH_OVER : "a computer-vs-computer match did not end in 10 minutes";
             if (battle.winner() == red) redWins++;
+            else greenWins++;
             System.out.println("  match " + (match + 1) + ": " + battle.redWins() + "-" + battle.greenWins() + " in " + ticks / 60 + " s");
         }
-        assert redWins > 0 && redWins < 6 : "one side won every match: " + redWins;
+        // Twenty matches, not six: six were too few (this seed gives green the first six), and fewer than 4 of 20 is about 1 in 400
+        // for evenly matched sides (either one), while a side that never or seldom wins still fails.
+        assert redWins >= 4 && greenWins >= 4 : "one side seldom won: " + redWins + "-" + greenWins;
     }
 
     /** Each crate's power: repair, shield, triple shot, ricochet and turbo; and a crate is taken or shot only once landed. */
@@ -591,6 +727,7 @@ public final class BattleCheck
     {
         Random random = new Random(11);
         int redWins = 0;
+        int picks = 0;
         for (int match = 0; match < 6; match++)
         {
             ComputerControls left = new ComputerControls(random);
@@ -605,6 +742,9 @@ public final class BattleCheck
             {
                 left.plan(red, green, battle.shells(), W, H, battle.arena(), battle.supply());
                 battle.tick(W, H);
+                // Between rounds the computer that lost picks a power on its own, in about a second.
+                if (battle.phase() == Battle.Phase.PICK && battle.phaseTicks() == 1) picks++;
+                assert battle.phase() != Battle.Phase.PICK || battle.phaseTicks() <= Battle.COMPUTER_PICK_TICKS;
             }
             assert battle.phase() == Battle.Phase.MATCH_OVER : "a match with crates did not end in 10 minutes";
             if (battle.winner() == red) redWins++;
@@ -612,6 +752,7 @@ public final class BattleCheck
                             + " in " + ticks / 60 + " s");
         }
         assert redWins > 0 && redWins < 6 : "one side won every match with crates: " + redWins;
+        assert picks >= 12 : "the loser did not pick between rounds: " + picks;
     }
 
     /** The mouse or a finger: holding drives to the pointer, a tap turns and fires there, a tap on the title starts. */
@@ -740,6 +881,119 @@ public final class BattleCheck
     }
 
     /**
+     * The loser's pick: with crates on, the destroyed tank's player picks one of two powers (never a repair) with its
+     * turn and fire keys, the winner's fire does nothing, and the round starts with it; time running out takes the
+     * chosen card, a tap on a card takes that one, the pause works, and with crates off there is no pick.
+     */
+    private static void losersPick()
+    {
+        Script redKeys = new Script();
+        Script greenKeys = new Script();
+        Tank red = new Tank("Red", Color.RED, redKeys, 100, 250, 90);
+        Tank green = new Tank("Green", Color.GREEN, greenKeys, 380, 250, 270);
+        Battle battle = new Battle(red, green, new ComputerControls(new Random(6)), null);
+        battle.setLayouts(Arena.OPEN);
+        battle.setRandom(new Random(6));
+        battle.setSupplies(true);
+        Sounds sounds = Sounds.silent();
+        battle.setSounds(sounds);
+        battle.startMatch(false);
+        GamePanel panel = new GamePanel(battle);
+        panel.setSize(W, H);
+        // Round 1: red shoots green three times.
+        while (battle.phase() != Battle.Phase.FIGHT) battle.tick(W, H);
+        while (battle.phase() != Battle.Phase.ROUND_OVER)
+        {
+            redKeys.fire = true;
+            battle.tick(W, H);
+        }
+        while (battle.phase() == Battle.Phase.ROUND_OVER) battle.tick(W, H);
+        assert battle.phase() == Battle.Phase.PICK && battle.loser() == green : battle.phase();
+        Supply.Power[] offer = battle.offer();
+        assert offer[0] != offer[1] && offer[0] != Supply.Power.REPAIR && offer[1] != Supply.Power.REPAIR;
+        redKeys.fire = true;                     // the winner has no say
+        battle.tick(W, H);
+        assert battle.phase() == Battle.Phase.PICK && battle.choice() == 0;
+        battle.pause(false);
+        assert battle.paused() : "the pick did not pause";
+        battle.togglePause();
+        while (battle.held()) battle.tick(W, H);
+        greenKeys.right = true;
+        battle.tick(W, H);
+        greenKeys.right = false;
+        assert battle.choice() == 1 : "the right key did not choose the right card";
+        greenKeys.fire = true;
+        battle.tick(W, H);
+        assert battle.phase() == Battle.Phase.ROUND_START && battle.round() == 2 && last(sounds).equals("take");
+        assert holds(green, offer[1]) && !holds(red, offer[1]) : "green did not start the round with " + offer[1];
+        assert battle.noticePower() == offer[1] && battle.noticeTank() == green;
+        // Round 2: nobody chooses, and time running out takes the left card.
+        while (battle.phase() != Battle.Phase.FIGHT) battle.tick(W, H);
+        while (battle.phase() != Battle.Phase.ROUND_OVER)
+        {
+            redKeys.fire = true;
+            battle.tick(W, H);
+        }
+        while (battle.phase() == Battle.Phase.ROUND_OVER) battle.tick(W, H);
+        offer = battle.offer();
+        for (int i = 0; i < Battle.PICK_TICKS - 1; i++) battle.tick(W, H);
+        assert battle.phase() == Battle.Phase.PICK : "the pick ran out early";
+        battle.tick(W, H);
+        assert battle.phase() == Battle.Phase.ROUND_START && holds(green, offer[0]) : "time running out took nothing";
+        // Round 3 is red's third win: the match is over, nobody picks.
+        while (battle.phase() != Battle.Phase.FIGHT) battle.tick(W, H);
+        while (battle.phase() != Battle.Phase.ROUND_OVER)
+        {
+            redKeys.fire = true;
+            battle.tick(W, H);
+        }
+        while (battle.phase() == Battle.Phase.ROUND_OVER) battle.tick(W, H);
+        assert battle.phase() == Battle.Phase.MATCH_OVER;
+
+        // A tap on the right card takes it (the box sits in the middle of the field).
+        battle.startMatch(false);
+        while (battle.phase() != Battle.Phase.FIGHT) battle.tick(W, H);
+        while (battle.phase() != Battle.Phase.ROUND_OVER)
+        {
+            redKeys.fire = true;
+            battle.tick(W, H);
+        }
+        while (battle.phase() == Battle.Phase.ROUND_OVER) battle.tick(W, H);
+        offer = battle.offer();
+        press(panel, W / 2 - 80, H / 2 + 20);    // between the cards' rows of text: the left card
+        assert battle.phase() == Battle.Phase.ROUND_START && holds(green, offer[0]) : "a tap on the left card did not take it";
+
+        // Crates off: no pick, the next round starts at once.
+        battle.setSupplies(false);
+        while (battle.phase() != Battle.Phase.FIGHT) battle.tick(W, H);
+        while (battle.phase() != Battle.Phase.ROUND_OVER)
+        {
+            redKeys.fire = true;
+            battle.tick(W, H);
+        }
+        while (battle.phase() == Battle.Phase.ROUND_OVER) battle.tick(W, H);
+        assert battle.phase() == Battle.Phase.ROUND_START : "a pick with crates off";
+    }
+
+    /** Whether the tank holds the power (at the start of a round, before any of it is used). */
+    private static boolean holds(Tank tank, Supply.Power power)
+    {
+        switch (power)
+        {
+            case SHIELD:
+                return tank.shielded();
+            case TRIPLE:
+                return tank.tripleShots() > 0;
+            case RICOCHET:
+                return tank.ricochetTicks() > 0;
+            case TURBO:
+                return tank.turboTicks() > 0;
+            default:
+                return false;
+        }
+    }
+
+    /**
      * A phone held upright: red starts at the bottom facing up and green at the top facing down, every layout keeps all
      * its upright walls with a way between the tanks, a short field stays the classic one, the title card's buttons sit
      * in the middle clear of both tanks, and two computers finish matches there.
@@ -782,6 +1036,7 @@ public final class BattleCheck
             Tank red = new Tank("Red", Color.RED, bottom, at[0][0], at[0][1], at[0][2]);
             Tank green = new Tank("Green", Color.GREEN, new Script(), at[1][0], at[1][1], at[1][2]);
             Battle battle = new Battle(red, green, new ComputerControls(random), null);
+            battle.setRandom(random); // crates from the fixed seed too, so the check gives the same result every run
             battle.setSupplies(true);
             battle.startMatch(true);
             int ticks = 0;
@@ -796,6 +1051,67 @@ public final class BattleCheck
                             + ticks / 60 + " s");
         }
         assert redWins > 0 && redWins < 6 : "one side won every upright match: " + redWins;
+    }
+
+    /**
+     * The barrage: nothing for 30 s of a round, then it closes in from the edges to a square round the middle; a tank
+     * left in it loses its shield, then a health square each second until destroyed, with no replay (there was no
+     * winning shot), while a tank in the middle is untouched; and the computer drives out of it.
+     */
+    private static void barrageClosesIn()
+    {
+        Tank red = new Tank("Red", Color.RED, new Script(), 100, 250, 90);
+        Tank green = new Tank("Green", Color.GREEN, new Script(), W / 2, 250, 270);
+        Battle battle = new Battle(red, green, new ComputerControls(new Random(1)), null);
+        battle.setLayouts(Arena.OPEN);
+        battle.startMatch(false);
+        while (battle.phase() != Battle.Phase.FIGHT) battle.tick(W, H);
+        red.give(Supply.Power.SHIELD);
+        while (battle.phaseTicks() < Battle.BARRAGE_TICKS) battle.tick(W, H);
+        assert battle.arena().safe() == null : "the barrage came early";
+        battle.tick(W, H);
+        assert battle.arena().safe() != null && battle.arena().safe()[0] < 1 : "the barrage did not start at the edge";
+        int entered = -1;
+        int shieldGone = -1;
+        List<Integer> hits = new ArrayList<>();
+        int health = red.health();
+        for (int t = 0; red.isAlive() && t < 1200; t++)
+        {
+            battle.tick(W, H);
+            if (entered < 0 && battle.arena().inFire(red.x(), red.y(), Tank.SIZE / 2.0)) entered = t;
+            if (shieldGone < 0 && !red.shielded()) shieldGone = t;
+            if (red.health() < health) hits.add(t);
+            health = red.health();
+        }
+        assert !red.isAlive() && green.health() == Tank.MAX_HEALTH : "the barrage did not destroy red alone";
+        assert shieldGone == entered + Battle.BARRAGE_HIT_TICKS - 1 : "the shield did not stop the first hit: " + entered + " " + shieldGone;
+        assert hits.size() == 3 && hits.get(0) == shieldGone + Battle.BARRAGE_HIT_TICKS
+                        && hits.get(2) - hits.get(0) == 2 * Battle.BARRAGE_HIT_TICKS : "hits at " + hits;
+        double[] safe = battle.arena().safe();
+        assert Math.abs(safe[0] - (W / 2.0 - Tank.SIZE / 2.0 - Battle.BARRAGE_ROOM)) < 1e-9
+                        && Math.abs(safe[3] - (H / 2.0 + Tank.SIZE / 2.0 + Battle.BARRAGE_ROOM)) < 1e-9 : "the barrage closed too far";
+        assert battle.phase() == Battle.Phase.ROUND_OVER && battle.winner() == green && battle.greenWins() == 1;
+        for (int t = 0; battle.phase() == Battle.Phase.ROUND_OVER; t++)
+        {
+            assert battle.replayNow() == null && t <= Battle.ROUND_OVER_TICKS : "a barrage win has no shot to replay";
+            battle.tick(W, H);
+        }
+        battle.tick(W, H);
+        assert battle.arena().safe() == null : "the next round started under the barrage";
+
+        Arena arena = Arena.build(Arena.OPEN.get(0), W, H);
+        arena.barrage(120, 120, W - 120, H - 120);
+        Tank self = new Tank("Computer", Color.GREEN, new Script(), 60, 120, 0);
+        Tank enemy = new Tank("Red", Color.RED, new Script(), W / 2, H / 2 + 40, 0);
+        ComputerControls computer = new ComputerControls(new Random(7));
+        self.setControls(computer);
+        List<Shell> shells = new ArrayList<>();
+        for (int t = 0; t < 180; t++)
+        {
+            computer.plan(self, enemy, shells, W, H, arena, null);
+            self.update(W, H, shells, enemy, arena);
+        }
+        assert !arena.inFire(self.x(), self.y(), Tank.SIZE / 2.0) : "the computer stayed in the barrage at " + self.x() + ", " + self.y();
     }
 
     private static void press(GamePanel panel, int x, int y)

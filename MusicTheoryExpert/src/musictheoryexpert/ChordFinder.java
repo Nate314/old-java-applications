@@ -37,8 +37,6 @@ import synthesizer.MySynthesizer;
  */
 @SuppressWarnings("serial")
 public final class ChordFinder extends JPanel {
-	/** Typed keys, as on a piano: A is C, W is C#, S is D, and so on up to ; (E an octave up). */
-	private static final String PIANO_KEYS = "awsedftgyhujkolp;";
 	private static final int TRAIL_SIZE = 8;
 	private static final int HEADER = 46;
 	/** The column the keys, the trail and Build are in: the card's, or low the one beside the card. */
@@ -51,6 +49,7 @@ public final class ChordFinder extends JPanel {
 	private static final Color HELD_BLACK = new Color(60, 100, 200);
 	private static final Color GOLD_BLACK = new Color(214, 150, 20);
 	private static final Color LINE = new Color(150, 155, 172, 170);
+	private static final Color NEXT_RING = new Color(255, 196, 60, 150);
 
 	/** Writes chords into the Songwriter: a key and the chords' degrees. */
 	public interface Songwriting {
@@ -65,6 +64,8 @@ public final class ChordFinder extends JPanel {
 	private final List<Reading> trail = new ArrayList<>();
 	private final List<List<Integer>> trailNotes = new ArrayList<>();
 	private List<KeyFit> fits = new ArrayList<>();
+	/** The chords that often come next after the trail's last one, shown in the trail's empty slots. */
+	private List<List<Integer>> next = new ArrayList<>();
 	/** The typed keys' lowest note (A types it). */
 	private int typedBase = 60;
 	private final Set<Integer> keysDown = new HashSet<>();
@@ -141,6 +142,11 @@ public final class ChordFinder extends JPanel {
 
 	public List<KeyFit> fits() {
 		return fits;
+	}
+
+	/** The chords offered in the trail's empty slots, as they would be held. */
+	public List<List<Integer>> next() {
+		return next;
 	}
 
 	public boolean isGuitar() {
@@ -223,6 +229,14 @@ public final class ChordFinder extends JPanel {
 		repaint();
 	}
 
+	/** Holds and plays the {@code index}th chord that often comes next, and adds it to the trail. */
+	public void takeNext(int index) {
+		if (index >= 0 && index < next.size() && trail.size() < TRAIL_SIZE) {
+			hold(next.get(index));
+			addToTrail();
+		}
+	}
+
 	public void removeFromTrail(int index) {
 		if (index >= 0 && index < trail.size()) {
 			trail.remove(index);
@@ -293,6 +307,31 @@ public final class ChordFinder extends JPanel {
 
 	private void refit() {
 		fits = ChordNamer.fitKeys(trail, 3);
+		next = nextChords(fits, trailNotes);
+	}
+
+	/**
+	 * The chords that usually follow the trail's last chord in its best key (the Songwriter's gold-ring map), each the
+	 * key's triad voiced to move least from the last chord's lowest three notes. None when the last chord is not in it.
+	 */
+	static List<List<Integer>> nextChords(List<KeyFit> fits, List<List<Integer>> trailNotes) {
+		List<List<Integer>> chords = new ArrayList<>();
+		if (fits.isEmpty() || trailNotes.isEmpty()) {
+			return chords;
+		}
+		KeyFit key = fits.get(0);
+		Progression song = new Progression();
+		song.setKey(key.position, key.minor);
+		int[] before = toArray(trailNotes.get(trailNotes.size() - 1));
+		for (int degree : Progression.usualNext(key.degrees[key.degrees.length - 1])) {
+			int[] triad = song.triad(degree);
+			List<Integer> notes = new ArrayList<>();
+			for (int note : before.length >= 3 ? Progression.nearest(triad, before) : triad) {
+				notes.add(note);
+			}
+			chords.add(notes);
+		}
+		return chords;
 	}
 
 	private void changed() {
@@ -368,7 +407,9 @@ public final class ChordFinder extends JPanel {
 			removeFromTrail(removers.indexOf(target));
 		} else if (slots.contains(target)) {
 			int index = slots.indexOf(target);
-			if (right) {
+			if (index >= trail.size()) {
+				takeNext(index - trail.size());
+			} else if (right) {
 				removeFromTrail(index);
 			} else {
 				hold(trailNotes.get(index));
@@ -498,7 +539,7 @@ public final class ChordFinder extends JPanel {
 		all.add(addButton);
 		// The remove corners first: they sit on top of their slots.
 		all.addAll(removers.subList(0, trail.size()));
-		all.addAll(slots.subList(0, trail.size()));
+		all.addAll(slots.subList(0, Math.min(TRAIL_SIZE, trail.size() + next.size())));
 		all.addAll(fitButtons);
 		all.addAll(rootButtons);
 		all.addAll(qualityButtons);
@@ -789,16 +830,21 @@ public final class ChordFinder extends JPanel {
 		g.drawString("Your chords", colX, trailLine);
 		g.setColor(DIM);
 		g.setFont(new Font("SansSerif", Font.PLAIN, 12));
-		String help = trail.isEmpty() ? "Add chords from a song you know (Enter), and see which key it is in."
-				: "Click one to hear it again. Backspace takes the last one off.";
+		String help = trail.isEmpty() ? "Add chords from a song you know (Enter), and see which key it is in and what comes next."
+				: next.isEmpty() || trail.size() >= TRAIL_SIZE ? "Click one to hear it again. Backspace takes the last one off."
+						: "Gold boxes often come next: click one to add it. Backspace takes the last one off.";
 		boolean narrow = getWidth() < NARROW;
 		g.drawString(Look.fit(g, help, narrow || low() ? addButton.x - colX - 104 : colW - 100), colX + 96, trailLine);
 		paintButton(g, addButton, "Add (Enter)", true);
 		for (int i = 0; i < slots.size(); i++) {
 			Rectangle s = slots.get(i);
-			if (i >= trail.size()) {
+			if (i >= trail.size() + next.size()) {
 				g.setColor(CARD);
 				g.drawRoundRect(s.x, s.y, s.width - 1, s.height - 1, 12, 12);
+				continue;
+			}
+			if (i >= trail.size()) {
+				paintNext(g, s, i - trail.size());
 				continue;
 			}
 			g.setColor(hover == s ? CARD_HOVER : CARD);
@@ -833,6 +879,27 @@ public final class ChordFinder extends JPanel {
 			String label = fit.keyName() + "  " + fit.fits + "/" + trail.size();
 			paintButton(g, b, label, i == 0);
 		}
+	}
+
+	/** An empty slot offering a chord that often comes next: a gold ring, its name, and its numeral with a plus. */
+	private void paintNext(Graphics2D g, Rectangle s, int index) {
+		Reading chord = ChordNamer.name(next.get(index)).get(0);
+		KeyFit key = fits.get(0);
+		int degree = Progression.usualNext(key.degrees[key.degrees.length - 1])[index];
+		boolean over = hover == s;
+		g.setColor(over ? CARD_HOVER : BACKGROUND);
+		g.fillRoundRect(s.x, s.y, s.width, s.height, 12, 12);
+		g.setColor(over ? GOLD : NEXT_RING);
+		g.setStroke(new BasicStroke(2f));
+		g.drawRoundRect(s.x + 1, s.y + 1, s.width - 2, s.height - 2, 12, 12);
+		g.setStroke(new BasicStroke(1f));
+		String name = chord.name(), numeral = "+ " + ChordNamer.numeral(degree, chord.quality);
+		g.setColor(over ? TEXT : SOFT);
+		g.setFont(Look.fitFont(g, name, Font.BOLD, 16, s.width - 8));
+		g.drawString(name, s.x + (s.width - g.getFontMetrics().stringWidth(name)) / 2, s.y + 20);
+		g.setColor(GOLD);
+		g.setFont(Look.fitFont(g, numeral, Font.PLAIN, 12, s.width - 6));
+		g.drawString(numeral, s.x + (s.width - g.getFontMetrics().stringWidth(numeral)) / 2, s.y + 35);
 	}
 
 	/** Build a chord: a root and a type. */

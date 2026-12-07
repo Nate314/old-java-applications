@@ -18,9 +18,6 @@ final class RunPicture {
    private static final Color NIGHT = new Color(0xDEDFE8);
    private static final Color CRASH = new Color(0xC62828);
    private static final int LEFT = 40;
-   private static final int RIGHT = Runner.WIDTH - 10;
-   private static final int TOP = 30;
-   private static final int BOTTOM = RunnerPanel.STRIP - 4;
    /** The highest a dinosaur's head ever gets above the ground, held jump and all, plus room for the label. */
    private static final int TALLEST = 150;
 
@@ -71,31 +68,46 @@ final class RunPicture {
    /** Course pixels per picture pixel, and rows. */
    final int shrink;
    final int rows;
+   /** The picture's size: the game's, or half the upright phone's band (drawn twice its size), where the help takes a line of its own. */
+   private final int width;
+   private final int height;
+   private final boolean narrow;
+   private final int right;
+   private final int top;
 
-   RunPicture(Ghost you, Ghost ghost) {
+   RunPicture(Ghost you, Ghost ghost, int width, int height) {
+      this.width = width;
+      this.height = height;
+      this.narrow = width < Runner.WIDTH;
+      this.right = width - 10;
+      this.top = this.narrow ? 46 : 30;
       this.you = new Trail(you);
       this.ghost = ghost == null ? null : new Trail(ghost);
       double length = Math.max(this.you.end(), this.ghost == null ? 0 : this.ghost.end()) + Runner.DINO_W;
       int k = 1;
       // As little shrinking as lets the rows, each as tall as the tallest jump, fit the height.
-      while ((BOTTOM - TOP) / Math.max(1, rowsAt(length, k)) < TALLEST / k + 4) {
+      while ((this.bottom() - this.top) / Math.max(1, this.rowsAt(length, k)) < TALLEST / k + 4) {
          k++;
       }
       this.shrink = k;
-      this.rows = rowsAt(length, k);
+      this.rows = this.rowsAt(length, k);
    }
 
-   private static int rowsAt(double length, int k) {
-      return (int) Math.ceil(length / ((RIGHT - LEFT) * (double) k));
+   private int bottom() {
+      return this.height - 4;
+   }
+
+   private int rowsAt(double length, int k) {
+      return (int) Math.ceil(length / ((this.right - LEFT) * (double) k));
    }
 
    int rowHeight() {
-      return (BOTTOM - TOP) / this.rows;
+      return (this.bottom() - this.top) / this.rows;
    }
 
    void paint(Graphics2D g) {
       g.setColor(RunnerPanel.PAPER);
-      g.fillRect(0, 0, Runner.WIDTH, RunnerPanel.STRIP);
+      g.fillRect(0, 0, this.width, this.height);
       g.setFont(RunnerPanel.TEXT);
       g.setColor(RunnerPanel.INK);
       g.drawString("The whole run: " + this.you.score + " points, " + this.you.jumps + (this.you.jumps == 1 ? " jump" : " jumps")
@@ -106,18 +118,19 @@ final class RunPicture {
       for (double[] s : this.you.steps) {
          night |= s[3] > 0;
       }
-      String help = (this.ghost != null ? "gray: your ghost    " : "") + (night ? "shaded: night    " : "") + "T or Space: go on";
-      g.drawString(help, Runner.WIDTH - 12 - g.getFontMetrics().stringWidth(help), 18);
+      String help = (this.ghost != null ? "gray: your ghost    " : "") + (night ? "shaded: night    " : "")
+         + (this.narrow ? "RUN AGAIN or Back: go on" : "T or Space: go on");
+      g.drawString(help, this.narrow ? 12 : this.width - 12 - g.getFontMetrics().stringWidth(help), this.narrow ? 36 : 18);
       int h = this.rowHeight();
-      double rowLength = (RIGHT - LEFT) * (double) this.shrink;
+      double rowLength = (this.right - LEFT) * (double) this.shrink;
       for (int row = 0; row < this.rows; row++) {
-         int ground = TOP + (row + 1) * h - 2;
+         int ground = this.top + (row + 1) * h - 2;
          g.setColor(RunnerPanel.MUTED);
          String at = String.valueOf((int) (row * rowLength * 0.025));
          g.drawString(at, LEFT - 6 - g.getFontMetrics().stringWidth(at), ground);
          this.paintNights(g, row, ground, h);
          g.setColor(RunnerPanel.INK);
-         g.fillRect(LEFT, ground, RIGHT - LEFT, 1);
+         g.fillRect(LEFT, ground, this.right - LEFT, 1);
       }
       if (this.ghost != null) {
          // Fallen at about the same place, the ghost's label goes above yours.
@@ -152,7 +165,7 @@ final class RunPicture {
 
    private void paintObstacle(Graphics2D g, int[] o) {
       int[] p = this.at(o[0]);
-      int ground = TOP + (p[1] + 1) * this.rowHeight() - 2;
+      int ground = this.top + (p[1] + 1) * this.rowHeight() - 2;
       int w = Math.max(1, o[1] / this.shrink);
       int top = ground - o[3] / this.shrink;
       int tall = Math.max(1, (o[3] - o[2]) / this.shrink);
@@ -170,7 +183,7 @@ final class RunPicture {
       int lastX = Integer.MIN_VALUE;
       for (double[] s : t.steps) {
          int[] p = this.at(s[0] - Runner.DINO_W / 2.0);
-         int ground = TOP + (p[1] + 1) * this.rowHeight() - 2;
+         int ground = this.top + (p[1] + 1) * this.rowHeight() - 2;
          int top = ground - (int) Math.round(s[2] / this.shrink);
          // Each step fills the columns since the last one, so the ribbon has no gaps (and a see-through one no overlaps).
          int x = p[0] > lastX && p[0] - lastX < 8 ? lastX + 1 : p[0];
@@ -184,7 +197,7 @@ final class RunPicture {
       }
       double[] last = t.steps.get(t.steps.size() - 1);
       int[] p = this.at(last[0]);
-      int ground = TOP + (p[1] + 1) * this.rowHeight() - 2;
+      int ground = this.top + (p[1] + 1) * this.rowHeight() - 2;
       int y = ground - (int) Math.round((last[1] + last[2]) / 2 / this.shrink);
       g.setColor(end);
       g.setStroke(new BasicStroke(2f));
@@ -193,13 +206,13 @@ final class RunPicture {
       g.setStroke(new BasicStroke(1f));
       g.setFont(RunnerPanel.TINY);
       String s = label + " " + t.score;
-      int x = Math.min(p[0] + 6, RIGHT - g.getFontMetrics().stringWidth(s));
-      g.drawString(s, x, Math.max(TOP + 8 - lift, ground - (int) Math.round(last[2] / this.shrink) - 3 - lift));
+      int x = Math.min(p[0] + 6, this.right - g.getFontMetrics().stringWidth(s));
+      g.drawString(s, x, Math.max(this.top + 8 - lift, ground - (int) Math.round(last[2] / this.shrink) - 3 - lift));
    }
 
    /** A place on the course as a picture x and its row. */
    int[] at(double x) {
-      double rowLength = (RIGHT - LEFT) * (double) this.shrink;
+      double rowLength = (this.right - LEFT) * (double) this.shrink;
       int row = (int) Math.max(0, Math.min(this.rows - 1, Math.floor(x / rowLength)));
       return new int[] { LEFT + (int) Math.round((x - row * rowLength) / this.shrink), row };
    }

@@ -134,7 +134,7 @@ select { font: inherit; font-size: 13px; padding: 2px 6px; border-radius: 6px; b
   .story-top nav { display: none; }
   .tiles { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .tiles .tile:last-child { grid-column: 1 / -1; }
-  .bars li button { grid-template-columns: 7.5em minmax(0, 1fr) 2.2em; }
+  .bars li button { grid-template-columns: 11em minmax(0, 1fr) 2.2em; }   /* room for "Synthesizer Keyboard" whole at 390 px */
 }
 @media (prefers-reduced-motion: reduce) {
   .bars .fill, .code .id { transition: none; }

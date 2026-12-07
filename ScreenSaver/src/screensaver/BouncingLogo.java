@@ -146,6 +146,16 @@ class BouncingLogo implements Saver {
    }
 
    @Override
+   public int count() {
+      return this.corners;
+   }
+
+   @Override
+   public String tally(int n) {
+      return Saver.of(n, "corner") + " hit";
+   }
+
+   @Override
    public void tick(double millis) {
       this.clock += millis;
       this.sparkAge += millis;

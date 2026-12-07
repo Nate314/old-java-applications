@@ -23,6 +23,8 @@ final class PaintPanel extends ClickCard {
    private String status = "";
    private boolean wrong = false;
    private boolean net = false;
+   /** Shapes: each color's swatch carries its mark, as its squares on the cube do. */
+   boolean shapes = false;
 
    PaintPanel(IntConsumer onClick) {
       super(onClick);
@@ -90,6 +92,9 @@ final class PaintPanel extends ClickCard {
          }
          g.setColor(color);
          g.fillRoundRect(sx, top, size, size, 6, 6);
+         if (this.shapes) {
+            ColorMarks.draw(g, CubeGeometry.FACE_COLORS[f], color, new int[]{0, sx, top, sx + size, top, sx + size, top + size, sx, top + size});
+         }
          g.setColor(CubeView3D.mix(color, CardPaint.INK, 0.35));
          g.drawRoundRect(sx, top, size - 1, size - 1, 6, 6);
          g.setFont(new Font("Dialog", Font.BOLD, 10));

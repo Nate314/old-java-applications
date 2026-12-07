@@ -94,6 +94,26 @@ public final class Loop {
       return this.layers.size() >= MAX_LAYERS;
    }
 
+   /**
+    * The pitch classes (bit 0 for C to bit 11 for B) the unmuted layers sound in the two beats round {@code step}
+    * (0 to 31): a band's chord there, its bass and any tune over it, the notes a key fits with.
+    */
+   public int fits(int step) {
+      int start = step / (2 * STEPS_PER_BEAT) * (2 * STEPS_PER_BEAT);
+      int end = start + 2 * STEPS_PER_BEAT;
+      int mask = 0;
+      for (Layer layer : this.layers) {
+         for (Note note : layer.notes) {
+            // A note can ring on past the loop's end into its start.
+            boolean sounds = note.step < end && note.step + note.length > start || note.step + note.length > start + STEPS;
+            if (!layer.muted && sounds) {
+               mask |= 1 << Math.floorMod(note.midi, 12);
+            }
+         }
+      }
+      return mask;
+   }
+
    public int tempo() {
       return this.tempo;
    }
@@ -281,6 +301,67 @@ public final class Loop {
       Layer layer = new Layer(program, notes);
       layer.muted = parts[1].trim().equals("1");
       return layer;
+   }
+
+   // ---- sending: a link code, "loop", tempo (2) and click (1), then per layer "-", program (2), muted (1) and
+   // ---- per note step (1), length - 1 (1) and MIDI note (2), all in base 36 lower case, so it survives Tune.codeIn ----
+
+   static final String LINK = "loop";
+
+   /** The loop as a code for a link ({@code ?tune=loop2o1-x0004...}); a tune's code never starts with "loop". */
+   public String link() {
+      StringBuilder code = new StringBuilder(LINK).append(base36(this.tempo, 2)).append(this.click ? 1 : 0);
+      for (Layer layer : this.layers) {
+         code.append('-').append(base36(layer.program, 2)).append(layer.muted ? 1 : 0);
+         for (Note note : layer.notes) {
+            code.append(base36(note.step, 1)).append(base36(note.length - 1, 1)).append(base36(note.midi, 2));
+         }
+      }
+      return code.toString();
+   }
+
+   /** The loop in a link code, or null if it is not one, is broken, or has no layers. */
+   public static Loop fromLink(String code) {
+      if (code == null || !code.startsWith(LINK)) {
+         return null;
+      }
+      String[] parts = code.substring(LINK.length()).split("-", -1);
+      if (parts[0].length() != 3 || parts.length < 2 || parts.length > MAX_LAYERS + 1) {
+         return null;
+      }
+      try {
+         Loop loop = new Loop();
+         loop.changeTempo(Integer.parseInt(parts[0].substring(0, 2), 36) - DEFAULT_TEMPO);
+         loop.click = parts[0].charAt(2) != '0';
+         for (int i = 1; i < parts.length; i++) {
+            String part = parts[i];
+            if (part.length() < 7 || (part.length() - 3) % 4 != 0) {
+               return null;
+            }
+            // Spelled out as a saved layer line, so a link is checked as strictly as the file.
+            StringBuilder line = new StringBuilder().append(Integer.parseInt(part.substring(0, 2), 36)).append(',').append(part.charAt(2)).append(',');
+            for (int at = 3; at < part.length(); at += 4) {
+               line.append(at == 3 ? "" : ";").append(Integer.parseInt(part.substring(at, at + 1), 36)).append('.')
+                  .append(Integer.parseInt(part.substring(at + 1, at + 2), 36) + 1).append('.').append(Integer.parseInt(part.substring(at + 2, at + 4), 36));
+            }
+            Layer layer = decodeLayer(line.toString());
+            if (layer == null || layer.notes.size() != (part.length() - 3) / 4) {
+               return null;
+            }
+            loop.add(layer);
+         }
+         return loop;
+      } catch (NumberFormatException e) {
+         return null;
+      }
+   }
+
+   private static String base36(int value, int digits) {
+      String text = Integer.toString(value, 36);
+      while (text.length() < digits) {
+         text = "0" + text;
+      }
+      return text;
    }
 
    public static Loop load(File file) {

@@ -149,6 +149,30 @@ public class GroupBoard extends JPanel {
    private Timer workTick;
    private final Rectangle workLess = new Rectangle();
    private final Rectangle workMore = new Rectangle();
+   /** The newest round's team points (the window gives it the class's own), and each card's + and - in the last paint. */
+   TeamPoints points = new TeamPoints();
+   /** The newest round's groups' topics (the window gives it the class's own). */
+   Topics topics = new Topics();
+   private Rectangle[] plusButtons = new Rectangle[0];
+   private Rectangle[] minusButtons = new Rectangle[0];
+   /** The + or - under the pointer: its group, and whether it is the +. */
+   private int hoverPoint = -1;
+   private boolean hoverPlus;
+   /** The group whose "+1" rises from its score, and since when. */
+   private int flashGroup = -1;
+   private long flashStart;
+   private static final int FLASH_MS = 700;
+   static final Color GOLD = new Color(232, 172, 24);
+   private static final Color[] MEDALS = {GOLD, new Color(176, 182, 192), new Color(196, 124, 64)};
+   /** Results: the newest round's groups on a podium, rising since resultsStart (0 when risen at once). */
+   private boolean results;
+   private long resultsStart;
+   private boolean cheered;
+   private final Rectangle resultsPill = new Rectangle();
+   private final List<Button> resultsButtons = new ArrayList<>();
+   private static final int RISE_MS = 450;
+   private static final int RISE_GAP = 400;
+   private static final int CONFETTI_MS = 2800;
    private final Button spin;
    private final Button putBack;
    private final Button startOver;
@@ -324,6 +348,8 @@ public class GroupBoard extends JPanel {
       });
       buttons.add(clear);
       handoutButtons.add(new Button("Open my own class", 'm', actions::ownClass));
+      resultsButtons.add(new Button("Groups", 'q', () -> results = false));
+      resultsButtons.add(new Button("New round", 'n', actions::newRound));
       workTick = new Timer(250, event -> {
          if (work.ring(System.currentTimeMillis())) {
             wheel.sound.chime();
@@ -334,7 +360,13 @@ public class GroupBoard extends JPanel {
          repaint();
       });
       dealTimer = new Timer(16, event -> {
-         if (!dealing() && !gliding()) {
+         if (results && !cheered && resultsStart > 0 && System.currentTimeMillis() - resultsStart >= resultsLand()) {
+            cheered = true;
+            if (isShowing()) {
+               wheel.sound.chime();   // first place has landed (a board on no screen, as in a self-check, stays quiet)
+            }
+         }
+         if (!dealing() && !gliding() && !flashing() && !celebrating()) {
             ((Timer) event.getSource()).stop();
          }
          repaint();
@@ -395,6 +427,7 @@ public class GroupBoard extends JPanel {
       names = new ArrayList<>(roster);
       groups = history.last();
       shownRound = 0;
+      results = false;
       reusedFrom = 0;
       if (deal) {
          picking = false;
@@ -490,6 +523,67 @@ public class GroupBoard extends JPanel {
       return !glideFrom.isEmpty() && System.currentTimeMillis() - glideStart < FLY_MS;
    }
 
+   private boolean flashing() {
+      return flashGroup >= 0 && System.currentTimeMillis() - flashStart < FLASH_MS;
+   }
+
+   /** Team points are given on the newest round's cards (not an earlier round's, or one that came by link). */
+   private boolean scoring() {
+      return handoutRound == 0 && shownRound == 0 && !groups.isEmpty() && !picking && !chart && !rollCall && !results;
+   }
+
+   /** Results (Q) are offered on the newest round's cards once a group has a point. */
+   boolean resultsOffered() {
+      return scoring() && !points.isEmpty();
+   }
+
+   /** Shows the results: the podium rises third place first and the winners last, with a chime and confetti (at once with reduced motion on). */
+   private void openResults() {
+      results = true;
+      unpick();
+      message = null;
+      clearArmed = false;
+      cheered = reducedMotion();
+      resultsStart = cheered ? 0 : System.currentTimeMillis();
+      if (!cheered) {
+         dealTimer.start();
+      } else if (isShowing()) {
+         wheel.sound.chime();
+      }
+   }
+
+   boolean showingResults() {
+      return results;
+   }
+
+   /** When first place lands, in ms after the results open. */
+   private long resultsLand() {
+      return (long) (Math.min(3, groups.size()) - 1) * RISE_GAP + RISE_MS;
+   }
+
+   private boolean celebrating() {
+      return results && resultsStart > 0 && System.currentTimeMillis() - resultsStart < resultsLand() + CONFETTI_MS;
+   }
+
+   /** A point for group c, with a "+1" rising from its score (not with reduced motion on), saved with the class. */
+   private void givePoint(int c) {
+      if (!points.add(c)) {
+         return;
+      }
+      if (!reducedMotion()) {
+         flashGroup = c;
+         flashStart = System.currentTimeMillis();
+         dealTimer.start();
+      }
+      actions.picksChanged();
+   }
+
+   /** Where group c's + (or -) was drawn in the last paint, for the self-check; empty when it was not drawn. */
+   Rectangle pointButton(int c, boolean plus) {
+      Rectangle[] buttons = plus ? plusButtons : minusButtons;
+      return c < buttons.length ? buttons[c] : new Rectangle();
+   }
+
    /** Where the name held in a drag is drawn: under the pointer, as far from it as where it was pressed. */
    private Rectangle held() {
       Rectangle slot = chips[dragGroup][dragIndex];
@@ -571,7 +665,7 @@ public class GroupBoard extends JPanel {
    }
 
    private List<Button> buttons() {
-      return handoutRound > 0 ? handoutButtons : picking ? pickButtons : rollCall ? rollButtons : shownRound > 0 ? backButtons : groupButtons;
+      return handoutRound > 0 ? handoutButtons : results ? resultsButtons : picking ? pickButtons : rollCall ? rollButtons : shownRound > 0 ? backButtons : groupButtons;
    }
 
    /** Where the bar's buttons were laid out in the last paint (for NarrowCheck). */
@@ -614,6 +708,10 @@ public class GroupBoard extends JPanel {
          actions.share();
          return;
       }
+      if (resultsPill.contains(x, y)) {
+         openResults();
+         return;
+      }
       if (!presenting && y >= getHeight() - barHeight) {
          for (Button button : buttons()) {
             if (button.enabled && button.bounds.contains(x, y)) {
@@ -628,6 +726,10 @@ public class GroupBoard extends JPanel {
       }
       clearArmed = false;
       message = null;
+      if (results) {
+         resultsStart = Math.min(resultsStart, 1);   // a click has the podium up at once
+         return;
+      }
       if (rollCall) {
          pressRollCall(x, y);
          return;
@@ -646,6 +748,20 @@ public class GroupBoard extends JPanel {
       }
       if (chart) {
          return;
+      }
+      if (scoring()) {
+         for (int c = 0; c < Math.min(groups.size(), plusButtons.length); c++) {
+            if (grown(plusButtons[c]).contains(x, y)) {
+               givePoint(c);
+               return;
+            }
+            if (grown(minusButtons[c]).contains(x, y)) {
+               if (points.remove(c)) {
+                  actions.picksChanged();
+               }
+               return;
+            }
+         }
       }
       for (int i = 0; i < dots.length; i++) {
          if (dots[i].contains(x, y)) {
@@ -712,7 +828,15 @@ public class GroupBoard extends JPanel {
       if (rollCall && rollCallKey(event)) {
          return;
       }
-      if (!picking && !chart && (event.getKeyCode() == KeyEvent.VK_LEFT || event.getKeyCode() == KeyEvent.VK_RIGHT)) {
+      if (results && (event.getKeyCode() == KeyEvent.VK_ESCAPE || Character.toLowerCase(event.getKeyChar()) == 'q')) {
+         results = false;
+         return;
+      }
+      if (Character.toLowerCase(event.getKeyChar()) == 'q' && resultsOffered()) {
+         openResults();
+         return;
+      }
+      if (!picking && !chart && !results && (event.getKeyCode() == KeyEvent.VK_LEFT || event.getKeyCode() == KeyEvent.VK_RIGHT)) {
          lookAt(current() + (event.getKeyCode() == KeyEvent.VK_LEFT ? -1 : 1));
          return;
       }
@@ -737,6 +861,17 @@ public class GroupBoard extends JPanel {
       }
       if (key == '+' || key == '=' || key == '-') {
          adjustWork(key == '-' ? -1 : 1);
+         return;
+      }
+      // On the newest round's cards, 1 to 9 give that group a point, and Backspace takes back the last one given.
+      if (scoring() && event.getKeyCode() == KeyEvent.VK_BACK_SPACE) {
+         if (points.takeBack() >= 0) {
+            actions.picksChanged();
+         }
+         return;
+      }
+      if (scoring() && key >= '1' && key <= '9' && key - '1' < groups.size()) {
+         givePoint(key - '1');
          return;
       }
       if (key == ' ') {
@@ -772,7 +907,7 @@ public class GroupBoard extends JPanel {
 
    /** Share is offered for the newest round on its cards (not while presenting it, or looking back). */
    private boolean sharable() {
-      return presentable() && !presenting && !picking && shownRound == 0 && !groups.isEmpty();
+      return presentable() && !presenting && !picking && !results && shownRound == 0 && !groups.isEmpty();
    }
 
    private void present(boolean on) {
@@ -837,7 +972,7 @@ public class GroupBoard extends JPanel {
       int h = getHeight();
       g.setColor(DESK);
       g.fillRect(0, 0, w, h);
-      scale = presenting ? presentScale(w, h, groups.size(), largest(), picking) : 1;
+      scale = presenting ? presentScale(w, h, groups.size(), largest(), picking || results) : 1;
       if (scale != 1) {
          g.scale(scale, scale);
          w = (int) (w / scale);
@@ -868,6 +1003,8 @@ public class GroupBoard extends JPanel {
          header = paintPick(g, w, bottom);
       } else if (rollCall) {
          header = paintRollCall(g, w, bottom);
+      } else if (results) {
+         header = paintResults(g, w, bottom);
       } else if (chart) {
          header = paintChart(g, w, bottom);
       } else {
@@ -875,10 +1012,10 @@ public class GroupBoard extends JPanel {
       }
       if (message != null) {
          header = new String[] {header[0], message, messageGood ? "fresh" : "error"};
-      } else if (!picking && !rollCall && workButton.bounds.contains(mouseX, mouseY)) {
+      } else if (!picking && !rollCall && !results && workButton.bounds.contains(mouseX, mouseY)) {
          header = new String[] {header[0], work.running() ? "W stops the work time. + and - (or the buttons by the clock) add or take a minute."
             : "Work time: a " + work.minutes + " minute countdown for the groups, shown on each Timer's tag. + and - change the length.", ""};
-      } else if (!picking && !rollCall && !chart && hoverGroup < 0 && pickedGroup < 0 && work.running() && work.left(now) <= 60_000) {
+      } else if (!picking && !rollCall && !chart && !results && hoverGroup < 0 && pickedGroup < 0 && work.running() && work.left(now) <= 60_000) {
          header = work.up(now)
             ? new String[] {header[0], "Time's up!" + (roles && largest() >= 4 ? " Reporters, tell the class what your group found." : "")
                + " W stops the timer.", "error"}
@@ -897,9 +1034,13 @@ public class GroupBoard extends JPanel {
       if (presentable()) {
          right = paintPresentButton(g, right) - 10;
       }
+      resultsPill.setBounds(0, 0, 0, 0);
+      if (resultsOffered()) {
+         right = paintPill(g, resultsPill, "Results", "Q", right) - 10;
+      }
       shareButton.setBounds(0, 0, 0, 0);
-      // On a phone the running work clock takes the button's place (G still shares), so the title keeps some room.
-      if (sharable() && !(narrow && work.running())) {
+      // On a phone the running work clock or Results takes the button's place (G still shares), so the title keeps some room.
+      if (sharable() && !(narrow && (work.running() || resultsOffered()))) {
          right = paintPill(g, shareButton, "Share", "G", right) - 10;
       }
       if (work.running()) {
@@ -1015,6 +1156,10 @@ public class GroupBoard extends JPanel {
       Font title = zoomed(BOLD, zoom);
       Font small = zoomed(SMALL, zoom);
       chips = new Rectangle[groups.size()][];
+      plusButtons = new Rectangle[groups.size()];
+      minusButtons = new Rectangle[groups.size()];
+      hoverPoint = -1;
+      List<Integer> leaders = scoring() ? points.leaders(groups.size()) : Collections.<Integer>emptyList();
       for (int c = 0; c < groups.size(); c++) {
          Rectangle card = cards[c];
          chips[c] = new Rectangle[groups.get(c).size()];
@@ -1027,7 +1172,20 @@ public class GroupBoard extends JPanel {
          g.fillRoundRect(card.x, card.y, card.width, band, 14, 14);
          g.fillRect(card.x, card.y + 14, card.width, band - 14);
          int baseline = card.y + band / 2 + (int) Math.round(5 * zoom);
-         text(g, "Group " + (c + 1), title, Color.WHITE, card.x + 10, baseline);
+         int titleRight = card.x + card.width - 10;
+         plusButtons[c] = new Rectangle();
+         minusButtons[c] = new Rectangle();
+         if (scoring()) {
+            titleRight = paintScore(g, c, card, band, zoom, leaders.contains(c)) - 6;
+         }
+         // The newest round's cards carry their group's topic after the number, cut short to fit.
+         String topic = shownRound == 0 && handoutRound == 0 ? topics.of(c) : null;
+         String name = topic == null ? "Group " + (c + 1) : (c + 1) + ": " + topic;
+         if (card.x + 10 + width(g, name, title) > titleRight) {
+            // A narrow card keeps its score's buttons, and says only its number (and as much of its topic as fits).
+            name = topic == null ? String.valueOf(c + 1) : fit(g, (c + 1) + ": " + topic, title, titleRight - card.x - 10);
+         }
+         text(g, name, title, Color.WHITE, card.x + 10, baseline);
          if (work.running()) {
             // The work time left, as a strip along the bottom of the card's band that runs down.
             int track = card.width - 20;
@@ -1037,12 +1195,13 @@ public class GroupBoard extends JPanel {
             g.fillRect(card.x + 10, card.y + band - 4, Math.round(track * (1 - work.gone(System.currentTimeMillis()))), 2);
          }
          String size = groups.get(c).size() + (groups.get(c).size() == 1 ? " name" : " names");
-         if (card.width >= 30 + width(g, "Group " + (c + 1), title) + width(g, size, small)) {
-            text(g, size, small, Color.WHITE, card.x + card.width - 10 - width(g, size, small), baseline);
+         if (topic == null && titleRight - card.x >= 20 + width(g, name, title) + width(g, size, small)) {
+            text(g, size, small, Color.WHITE, titleRight - width(g, size, small), baseline);
          }
-         if (handoutRound > 0 && c == pickedGroup) {
-            // The found name's group, ringed.
-            g.setColor(INK);
+         boolean ringed = handoutRound > 0 && c == pickedGroup;
+         if (ringed || leaders.contains(c) && leaders.size() < groups.size()) {
+            // The found name's group, or the group in the lead (not when every group is level), ringed.
+            g.setColor(ringed ? INK : GOLD);
             g.setStroke(new BasicStroke(3f));
             g.drawRoundRect(card.x - 2, card.y - 2, card.width + 4, card.height + 4, 16, 16);
             g.setStroke(new BasicStroke(1f));
@@ -1119,6 +1278,185 @@ public class GroupBoard extends JPanel {
          paintChip(g, groups.get(dragGroup).get(dragIndex), -1, false, null, held.x - 3, held.y - 8, held.width, held.height, false, true, true, zoom);
       }
       return summary();
+   }
+
+   /**
+    * Group c's team points at the right of its band: a + at first, then the score between a - and the + (the - left
+    * off when the card is too narrow), on gold for a group in the lead. Returns the left edge.
+    */
+   private int paintScore(Graphics2D g, int c, Rectangle card, int band, double zoom, boolean leads) {
+      int score = points.of(c);
+      Font font = zoomed(BOLD, zoom);
+      int d = Math.max(18, band - 10);
+      int pad = 3;
+      int y = card.y + (band - d) / 2;
+      int right = card.x + card.width - 6;
+      Rectangle plus = new Rectangle(right - pad - d, y, d, d);
+      plusButtons[c] = plus;
+      int left = plus.x;
+      if (score > 0) {
+         String text = String.valueOf(score);
+         int textX = plus.x - 4 - width(g, text, font);
+         int minusX = textX - 4 - d;
+         boolean minus = minusX - pad >= card.x + 16 + width(g, String.valueOf(c + 1), font);
+         left = (minus ? minusX : textX - 4) - pad;
+         g.setColor(leads ? GOLD : new Color(0, 0, 0, 45));
+         g.fillRoundRect(left, y - pad, right - left, d + 2 * pad, d + 2 * pad, d + 2 * pad);
+         text(g, text, font, Color.WHITE, textX, y + d / 2 + (int) Math.round(5 * zoom));
+         if (minus) {
+            minusButtons[c] = new Rectangle(minusX, y, d, d);
+         }
+      }
+      for (Rectangle button : new Rectangle[] {plus, minusButtons[c]}) {
+         if (button.isEmpty()) {
+            continue;
+         }
+         boolean hover = grown(button).contains(mouseX, mouseY);
+         if (hover) {
+            hoverPoint = c;
+            hoverPlus = button == plus;
+         }
+         g.setColor(new Color(255, 255, 255, hover ? 130 : 65));
+         g.fillOval(button.x, button.y, d, d);
+         centered(g, button == plus ? "+" : "-", font, Color.WHITE, button.x + d / 2, button.y + d / 2 + (int) Math.round(5 * zoom));
+      }
+      if (flashGroup == c && flashing()) {
+         // "+1" rises from the + and fades.
+         double t = (System.currentTimeMillis() - flashStart) / (double) FLASH_MS;
+         g.setColor(new Color(INK.getRed(), INK.getGreen(), INK.getBlue(), (int) Math.round(255 * (1 - t))));
+         centered(g, "+1", font, g.getColor(), plus.x + d / 2, (int) Math.round(card.y - 4 - t * 22 * zoom));
+      }
+      return left;
+   }
+
+   /** A + or - with a few px more around it, so a finger finds it; an empty one stays empty. */
+   private static Rectangle grown(Rectangle button) {
+      return button.isEmpty() ? button : new Rectangle(button.x - 4, button.y - 4, button.width + 8, button.height + 8);
+   }
+
+   /**
+    * Results: the top three groups on a podium (first in the middle, second on the left, third on the right), each
+    * block in its card's color with a medal, its score and its members standing on it, rising third place first; the
+    * rest on a line under it; confetti once first place lands.
+    */
+   private String[] paintResults(Graphics2D g, int w, int bottom) {
+      chips = new Rectangle[0][];
+      dots = new Rectangle[0];
+      plusButtons = new Rectangle[0];
+      minusButtons = new Rectangle[0];
+      int count = groups.size();
+      List<Integer> ranking = points.ranking(count);
+      int onPodium = Math.min(3, count);
+      int[] columns = onPodium == 3 ? new int[] {1, 0, 2} : onPodium == 2 ? new int[] {1, 0} : new int[] {0};
+      int top = headerHeight + 8;
+      int floor = bottom - (count > 3 ? 34 : 14);
+      int gap = 10;
+      int blockWidth = Math.min(220, (w - 2 * GAP - (onPodium - 1) * gap) / onPodium);
+      int left = (w - onPodium * blockWidth - (onPodium - 1) * gap) / 2;
+      int tallest = Math.max(56, Math.min(150, (floor - top) * 2 / 5));
+      long elapsed = resultsStart > 0 ? System.currentTimeMillis() - resultsStart : Long.MAX_VALUE / 2;
+      long land = resultsLand();
+      int longest = largest();
+      for (int i = 0; i < onPodium; i++) {
+         int c = ranking.get(i);
+         int place = points.place(c, count);
+         int full = place == 1 ? tallest : place == 2 ? tallest * 7 / 10 : tallest / 2;
+         // Third place rises first and first place last.
+         double t = Math.max(0, Math.min(1, (elapsed - (double) (onPodium - 1 - i) * RISE_GAP) / RISE_MS));
+         double ease = 1 - Math.pow(1 - t, 3);
+         int height = (int) Math.round(full * ease);
+         int x = left + columns[i] * (blockWidth + gap);
+         int y = floor - height;
+         Color color = CARD_COLORS[c % CARD_COLORS.length];
+         g.setColor(new Color(0, 0, 0, 30));
+         g.fillRoundRect(x + 2, y + 3, blockWidth, height, 14, 14);
+         g.setColor(color);
+         g.fillRoundRect(x, y, blockWidth, height, 14, 14);
+         g.fillRect(x, y + Math.min(height, 14) / 2, blockWidth, height - Math.min(height, 14) / 2);   // square at the floor
+         java.awt.Shape clip = g.getClip();
+         g.clipRect(x, y, blockWidth, height);
+         int score = points.of(c);
+         String scored = score + (score == 1 ? " point" : " points");
+         // A tall block stacks its medal, name and score; a low one (a phone on its side) puts them on one row.
+         boolean stacked = full >= 70;
+         int d = stacked ? Math.min(40, full - 50) : Math.min(24, full - 8);
+         int medalX = stacked ? x + (blockWidth - d) / 2 : x + 8;
+         int medalY = stacked ? y + 8 : y + (full - d) / 2;
+         g.setColor(MEDALS[place - 1]);
+         g.fillOval(medalX, medalY, d, d);
+         g.setColor(new Color(255, 255, 255, 200));
+         g.setStroke(new BasicStroke(2f));
+         g.drawOval(medalX, medalY, d, d);
+         g.setStroke(new BasicStroke(1f));
+         Font medal = new Font("SansSerif", Font.BOLD, Math.max(9, d * 9 / 20));
+         centered(g, TeamPoints.ordinal(place), medal, Color.WHITE, medalX + d / 2, medalY + d / 2 + medal.getSize() * 2 / 5);
+         if (stacked) {
+            centered(g, fit(g, "Group " + (c + 1), BOLD, blockWidth - 12), BOLD, Color.WHITE, x + blockWidth / 2, y + 8 + d + 18);
+            centered(g, fit(g, scored, TEXT, blockWidth - 12), TEXT, Color.WHITE, x + blockWidth / 2, y + 8 + d + 35);
+         } else {
+            text(g, fit(g, "Group " + (c + 1) + ": " + scored, BOLD, blockWidth - d - 22), BOLD, Color.WHITE, medalX + d + 6, y + full / 2 + 5);
+         }
+         g.setClip(clip);
+         if (t < 1) {
+            continue;
+         }
+         // Its members stand on the block, dropping in once it is up; the winners are ringed in gold.
+         double drop = Math.min(1, (elapsed - (double) (onPodium - 1 - i) * RISE_GAP - RISE_MS) / 250.0);
+         int fall = (int) Math.round(-18 * (1 - Math.max(0, drop)));
+         List<String> members = groups.get(c);
+         int row = Math.max(14, Math.min(30, (floor - tallest - top - 8) / Math.max(1, longest)));
+         int memberTop = y - members.size() * row - 4;
+         for (int k = 0; k < members.size(); k++) {
+            paintChip(g, members.get(k), -1, false, null, x + 4, memberTop + k * row + fall, blockWidth - 8, row - 3, false,
+               false, false, Math.max(1, row / 26.0));
+         }
+         if (place == 1 && ranking.size() > 1 && points.of(ranking.get(ranking.size() - 1)) < score) {
+            g.setColor(GOLD);
+            g.setStroke(new BasicStroke(3f));
+            g.drawRoundRect(x - 3, memberTop + fall - 4, blockWidth + 6, floor - memberTop - fall + 4, 16, 16);
+            g.setStroke(new BasicStroke(1f));
+         }
+      }
+      g.setColor(new Color(150, 140, 122));
+      g.fillRoundRect(left - 12, floor, onPodium * blockWidth + (onPodium - 1) * gap + 24, 5, 5, 5);
+      if (count > 3) {
+         List<String> rest = new ArrayList<>();
+         for (int i = 3; i < count; i++) {
+            int c = ranking.get(i);
+            rest.add(TeamPoints.ordinal(points.place(c, count)) + " Group " + (c + 1) + " (" + points.of(c) + ")");
+         }
+         centered(g, fit(g, String.join("   ", rest), TEXT, w - 32), TEXT, MUTED, w / 2, bottom - 12);
+      }
+      if (elapsed >= land && elapsed < land + CONFETTI_MS) {
+         paintConfetti(g, w, top, floor, (elapsed - land) / (double) CONFETTI_MS);
+      }
+      String title = "Results of round " + history.size();
+      if (elapsed < land) {
+         return new String[] {title, "And first place goes to...", ""};
+      }
+      String winners = points.winners(count);
+      List<Integer> leaders = points.leaders(count);
+      if (leaders.size() == 1 && count > 1) {
+         List<String> team = new ArrayList<>(groups.get(leaders.get(0)));
+         String last = team.remove(team.size() - 1);
+         winners += " Well done, " + (team.isEmpty() ? last : String.join(", ", team) + " and " + last) + ".";
+      }
+      return new String[] {title, winners == null ? "No points yet." : winners, "fresh"};
+   }
+
+   /** Confetti falling from the top of the board to the podium's floor, {@code t} of the way through (0 to 1). */
+   private static void paintConfetti(Graphics2D g, int w, int top, int floor, double t) {
+      for (int i = 0; i < 70; i++) {
+         Random piece = new Random(i * 7919L + 17);
+         double x = piece.nextDouble() * w + Math.sin(t * 9 + i) * 14;
+         double y = top - 30 + (floor - top + 30) * Math.min(1, t * (0.8 + piece.nextDouble() * 0.9)) - piece.nextDouble() * 60;
+         if (y < top - 4 || y > floor - 4) {
+            continue;
+         }
+         g.setColor(CARD_COLORS[i % CARD_COLORS.length]);
+         int flip = (int) Math.round(Math.abs(Math.cos(t * 20 + i)) * 6) + 1;   // a flat piece turning over as it falls
+         g.fillRect((int) x, (int) y, flip, 5);
+      }
    }
 
    /** The wheel on the left, and on the right who it picked, how far round the class it is, and the turns so far. */
@@ -1348,6 +1686,11 @@ public class GroupBoard extends JPanel {
          return new String[] {title, groups.get(pickedGroup).get(pickedIndex)
             + " is picked: click a name in another group to swap them, or drag it onto any name (Esc cancels).", ""};
       }
+      if (hoverPoint >= 0) {
+         return new String[] {title, hoverPlus
+            ? "A point for Group " + (hoverPoint + 1) + (hoverPoint < 9 ? " (or press " + (hoverPoint + 1) + ")" : "") + ". Backspace takes back the last point."
+            : "A point less for Group " + (hoverPoint + 1) + ".", ""};
+      }
       if (hoverGroup >= 0) {
          return new String[] {title, describe(hoverGroup, hoverIndex), metAgain(hoverGroup, hoverIndex) ? "again" : "fresh"};
       }
@@ -1356,6 +1699,10 @@ public class GroupBoard extends JPanel {
             + "; Esc goes back to round " + history.size() + ".", ""};
       }
       List<String[]> broken = rules.broken(groups);
+      String standing = points.standing(groups.size());
+      if (standing != null && broken.isEmpty()) {
+         return new String[] {title, standing, "fresh"};
+      }
       if (reusedFrom > 0) {
          return new String[] {title, "Round " + reusedFrom + "'s groups again, with the roles rotated"
             + (broken.isEmpty() ? "." : ", but a keep-apart pair shares a group (ringed in red)."), broken.isEmpty() ? "fresh" : "error"};

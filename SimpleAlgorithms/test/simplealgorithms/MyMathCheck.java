@@ -23,6 +23,21 @@ public class MyMathCheck {
 			}
 		}
 		check(MyMath.squareRootSteps(42, 1).equals(MyMath.squareRootSteps(42)), "the start of 1 is the author's loop");
+		// The Sine & cosine page's Fold x: x lands in -pi/2 to pi/2 with a sign that carries the value back exactly, so the
+		// terms there reach everywhere: 3 sine terms and 4 cosine terms stay within 0.01 out to 2pi, 2 and 3 do not.
+		double sinWorst2 = 0, sinWorst3 = 0, cosWorst3 = 0, cosWorst4 = 0;
+		for (double x = -2 * Math.PI; x <= 2 * Math.PI; x += 0.01) {
+			double[] s = TaylorPage.fold(x, true);
+			double[] c = TaylorPage.fold(x, false);
+			check(Math.abs(s[0]) <= Math.PI / 2 + 1e-12 && s[0] == c[0], "fold(" + x + ") lands in -pi/2 to pi/2");
+			check(Math.abs(s[1] * Math.sin(s[0]) - Math.sin(x)) < 1e-12 && Math.abs(c[1] * Math.cos(c[0]) - Math.cos(x)) < 1e-12, "fold(" + x + ") keeps the value");
+			sinWorst2 = Math.max(sinWorst2, Math.abs(MyMath.estimateSine(s[0], 2) - Math.sin(x)));
+			sinWorst3 = Math.max(sinWorst3, Math.abs(MyMath.estimateSine(s[0], 3) - Math.sin(x)));
+			cosWorst3 = Math.max(cosWorst3, Math.abs(c[1] * MyMath.estimateCosine(c[0], 3) - Math.cos(x)));
+			cosWorst4 = Math.max(cosWorst4, Math.abs(c[1] * MyMath.estimateCosine(c[0], 4) - Math.cos(x)));
+		}
+		check(sinWorst2 > 0.01 && sinWorst3 < 0.01 && cosWorst3 > 0.01 && cosWorst4 < 0.01,
+				"folded worst errors " + sinWorst2 + ", " + sinWorst3 + ", " + cosWorst3 + ", " + cosWorst4);
 		check(MyMath.factorial(5) == 120, "5!");
 		check(MyMath.factorial(20) == 2432902008176640000L, "20!");
 		check(MyMath.pow(5, 3) == 125, "5^3");

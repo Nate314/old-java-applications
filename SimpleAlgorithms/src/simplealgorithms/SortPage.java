@@ -2,6 +2,7 @@ package simplealgorithms;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.event.KeyEvent;
@@ -15,7 +16,8 @@ import java.util.Random;
  * gets its place. Click a sort to listen to it: each tick plays a note pitched by the value it just touched. The
  * Prints view (V) draws each sort's whole run as one picture instead, time going down and each value in its own
  * color, and dragging on a picture scrubs the race back and forth. Draw (D) swaps the lanes for one big list whose
- * bars are set by dragging, with a forecast of the race those numbers would give; Race runs it.
+ * bars are set by dragging, with a forecast of the race those numbers would give; Race runs it. Code (C) shows the
+ * followed sort's code instead, its last step's line lit and beside each line how many times it has run.
  */
 class SortPage extends Page {
 	private static final int[] SIZES = { 16, 32, 64, 128 };
@@ -30,8 +32,14 @@ class SortPage extends Page {
 	private static final int COLUMNS = NARROW ? 2 : 3;
 	private static final int MARGIN = 16;
 	private static final int GAP = 8;
-	/** The Bars | Prints | Draw switch beside the title: one part per view. */
-	private static final Rectangle[] VIEWS = { new Rectangle(140, 16, 52, 22), new Rectangle(192, 16, 58, 22), new Rectangle(250, 16, 52, 22) };
+	/** The Bars | Prints | Draw | Code switch beside the title: one part per view. */
+	private static final Rectangle[] VIEWS = { new Rectangle(140, 16, 52, 22), new Rectangle(192, 16, 58, 22), new Rectangle(250, 16, 52, 22),
+			new Rectangle(302, 16, 52, 22) };
+	/** The Code view's code: a line's height, and the width of the count column at its right. */
+	private static final int CODE_LINE = 15;
+	private static final int COUNT_WIDTH = 50;
+	private static final Font[] CODE_FONTS = { new Font("Monospaced", Font.PLAIN, 12), new Font("Monospaced", Font.PLAIN, 11) };
+	private static final Color HEAT = new Color(232, 146, 40, 80);
 	/** The colors a value runs through from smallest to largest in the Prints view. */
 	private static final Color[] RAMP = { new Color(52, 78, 160), new Color(38, 160, 170), new Color(150, 200, 80),
 			new Color(245, 180, 50), new Color(210, 70, 60) };
@@ -49,6 +57,8 @@ class SortPage extends Page {
 	/** Bars, or each sort's run as one picture; and the lane being scrubbed by a drag (-1 for none). */
 	private boolean prints;
 	private int scrubbing = -1;
+	/** The Code view: the followed sort's code with a count of runs beside each line. */
+	private boolean code;
 	/** The numbers being drawn by hand (null while racing), and the race they would give (null until asked for). */
 	private SortDraw draw;
 	private SortRace forecast;
@@ -63,7 +73,7 @@ class SortPage extends Page {
 	private final int[] printRows = new int[Sorts.NAMES.length];
 	private SortRace printRace;
 	/** The page's height at the last paint, so clicks find the same lanes. */
-	private int pageHeight = LabPanel.HEIGHT - (NARROW ? 168 : 90);
+	private int pageHeight = LabPanel.PAGE_HEIGHT;
 
 	private final Button play;
 	private final Button orderButton;
@@ -229,7 +239,7 @@ class SortPage extends Page {
 
 	@Override
 	boolean drags() {
-		return prints || draw != null;
+		return prints && !code || draw != null;
 	}
 
 	@Override
@@ -245,16 +255,24 @@ class SortPage extends Page {
 			return true;
 		}
 		if (draw != null) {
-			// V goes back to the race; stepping waits for it.
-			setDraw(typed != 'v');
-			return typed == 'v';
+			// V goes back to the race and C to its code; stepping waits for them.
+			boolean leave = typed == 'v' || typed == 'c';
+			code = leave ? typed == 'c' : code;
+			setDraw(!leave);
+			return leave;
 		}
 		if (event.getKeyCode() == KeyEvent.VK_RIGHT || Character.toLowerCase(event.getKeyChar()) == 's') {
 			step();
 			return true;
 		}
-		if (Character.toLowerCase(event.getKeyChar()) == 'v') {
-			prints = !prints;
+		if (typed == 'v') {
+			// From the code, V goes to the prints.
+			prints = code || !prints;
+			code = false;
+			return true;
+		}
+		if (typed == 'c') {
+			code = !code;
 			return true;
 		}
 		if (event.getKeyCode() == KeyEvent.VK_LEFT) {
@@ -280,7 +298,8 @@ class SortPage extends Page {
 	void click(int x, int y) {
 		for (int view = 0; view < VIEWS.length; view++) {
 			if (VIEWS[view].contains(x, y)) {
-				prints = view == 2 ? prints : view == 1;
+				prints = view < 2 ? view == 1 : prints;
+				code = view == 2 ? code : view == 3;
 				setDraw(view == 2);
 				return;
 			}
@@ -297,7 +316,7 @@ class SortPage extends Page {
 				sound.toggle();
 				labels();
 			}
-			if (prints && area(laneBox(lane, pageHeight)).contains(x, y)) {
+			if (prints && !code && area(laneBox(lane, pageHeight)).contains(x, y)) {
 				scrubbing = lane;
 				drag(x, y);
 			}
@@ -351,8 +370,11 @@ class SortPage extends Page {
 	}
 
 	private int laneAt(int x, int y) {
+		if (code && codeLaneBox(pageHeight).contains(x, y)) {
+			return listen;
+		}
 		for (int i = 0; i < race.lanes.length; i++) {
-			if (laneBox(i, pageHeight).contains(x, y)) {
+			if ((code ? chip(i, pageHeight) : laneBox(i, pageHeight)).contains(x, y)) {
 				return i;
 			}
 		}
@@ -373,27 +395,32 @@ class SortPage extends Page {
 		}
 		paintSummary(g);
 		paintFollowed(g);
+		if (code) {
+			paintCode(g, h);
+			return;
+		}
 		for (int i = 0; i < race.lanes.length; i++) {
 			paintLane(g, race.lanes[i], laneBox(i, h));
 		}
 	}
 
 	private void paintViews(Graphics2D g) {
-		String[] names = { "Bars", "Prints", "Draw" };
+		String[] names = { "Bars", "Prints", "Draw", "Code" };
 		for (int view = 0; view < VIEWS.length; view++) {
 			Rectangle r = VIEWS[view];
-			boolean on = view == 2 ? draw != null : draw == null && prints == (view == 1);
+			boolean on = view == 2 ? draw != null : draw == null && (view == 3 ? code : !code && prints == (view == 1));
 			g.setColor(on ? INK : Color.WHITE);
 			g.fillRoundRect(r.x, r.y, r.width, r.height, 22, 22);
 			centered(g, names[view], BOLD, on ? Color.WHITE : INK, r.x + r.width / 2, r.y + 16);
 		}
-		Rectangle all = new Rectangle(VIEWS[0].x, VIEWS[0].y, VIEWS[2].x + VIEWS[2].width - VIEWS[0].x, VIEWS[0].height);
+		Rectangle end = VIEWS[VIEWS.length - 1];
+		Rectangle all = new Rectangle(VIEWS[0].x, VIEWS[0].y, end.x + end.width - VIEWS[0].x, VIEWS[0].height);
 		g.setColor(INK);
 		g.setStroke(new BasicStroke(1.5f));
 		g.drawRoundRect(all.x, all.y, all.width, all.height, 22, 22);
 		g.setStroke(new BasicStroke(1f));
 		if (!NARROW) {
-			text(g, "V, D", SMALL, PENCIL, all.x + all.width + 6, all.y + 15);
+			text(g, "V, D, C", SMALL, PENCIL, all.x + all.width + 6, all.y + 15);
 		}
 	}
 
@@ -463,6 +490,135 @@ class SortPage extends Page {
 		}
 	}
 
+	/** The Code view's box for the followed sort's code: the left of the page when wide, its top when narrow. */
+	private static Rectangle codeBox(int h) {
+		return NARROW ? new Rectangle(MARGIN, TOP, LabPanel.WIDTH - 2 * MARGIN, 300) : new Rectangle(MARGIN, TOP, 456, h - TOP - 6);
+	}
+
+	/** Beside (or under) the code: the followed sort's bars, then the list of all six to pick from. */
+	private static Rectangle codeLaneBox(int h) {
+		Rectangle code = codeBox(h);
+		if (NARROW) {
+			int top = code.y + code.height + GAP;
+			return new Rectangle(MARGIN, top, (code.width - GAP) / 2, h - 6 - top);
+		}
+		int left = code.x + code.width + GAP;
+		return new Rectangle(left, TOP, LabPanel.WIDTH - MARGIN - left, 140);
+	}
+
+	private static Rectangle chips(int h) {
+		Rectangle lane = codeLaneBox(h);
+		if (NARROW) {
+			return new Rectangle(lane.x + lane.width + GAP, lane.y, LabPanel.WIDTH - MARGIN - lane.x - lane.width - GAP, lane.height);
+		}
+		int top = lane.y + lane.height + GAP;
+		return new Rectangle(lane.x, top, lane.width, h - 6 - top);
+	}
+
+	/** The row of one sort in the Code view's list: a press there follows it. */
+	private static Rectangle chip(int i, int h) {
+		Rectangle list = chips(h);
+		int n = Sorts.NAMES.length;
+		return new Rectangle(list.x, list.y + i * list.height / n, list.width, (i + 1) * list.height / n - i * list.height / n);
+	}
+
+	/**
+	 * The Code view: the followed sort's code, the line of its last step lit and what that step did in the heading,
+	 * with a count beside each line of the compares, swaps or writes it has made so far (shaded by how many), and the
+	 * sort's bars and a list of all six beside it.
+	 */
+	private void paintCode(Graphics2D g, int h) {
+		SortRace.Lane lane = race.lanes[listen];
+		String[] source = Sorts.SOURCE[listen];
+		int[] runs = new int[source.length];
+		for (int i = 0; i < lane.next; i++) {
+			runs[lane.steps.get(i).line]++;
+		}
+		int most = 1;
+		for (int count : runs) {
+			most = Math.max(most, count);
+		}
+		Rectangle box = codeBox(h);
+		g.setColor(Color.WHITE);
+		g.fillRoundRect(box.x, box.y, box.width, box.height, 12, 12);
+		g.setColor(INK);
+		g.setStroke(new BasicStroke(2f));
+		g.drawRoundRect(box.x, box.y, box.width, box.height, 12, 12);
+		g.setStroke(new BasicStroke(1f));
+
+		Sorts.Step last = lane.last;
+		String did = "";
+		if (last != null) {
+			int left = last.kind == Sorts.COMPARE && listen == 3 ? last.c : lane.values[last.a];
+			did = ", line " + (last.line + 1) + ": " + (last.kind == Sorts.COMPARE ? left + " > " + lane.values[last.b] + " is " + (left > lane.values[last.b])
+					: last.kind == Sorts.SWAP ? lane.values[last.b] + " and " + lane.values[last.a] + " trade places" : "v[" + last.a + "] = " + last.b);
+		} else if (lane.finished()) {
+			did = ", done in " + lane.total + " steps";
+		}
+		text(g, Sorts.NAMES[listen], BOLD, INK, box.x + 10, box.y + 20);
+		text(g, did, TEXT, INK, box.x + 10 + width(g, Sorts.NAMES[listen], BOLD), box.y + 20);
+		text(g, "runs", SMALL, PENCIL, box.x + box.width - 10 - width(g, "runs", SMALL), box.y + 20);
+
+		// The larger type when its longest line fits between the line numbers and the counts.
+		int codeX = box.x + 34;
+		int room = box.x + box.width - COUNT_WIDTH - 6 - codeX;
+		Font font = CODE_FONTS[1];
+		for (Font f : CODE_FONTS) {
+			int widest = 0;
+			for (String line : source) {
+				widest = Math.max(widest, width(g, line, f));
+			}
+			if (widest <= room) {
+				font = f;
+				break;
+			}
+		}
+		for (int i = 0; i < source.length; i++) {
+			int y = box.y + 42 + i * CODE_LINE;
+			if (last != null && last.line == i) {
+				g.setColor(HIGHLIGHT);
+				g.fillRect(box.x + 4, y - 11, box.width - 8, CODE_LINE);
+			}
+			if (runs[i] > 0) {
+				int heat = Math.max(2, runs[i] * COUNT_WIDTH / most);
+				g.setColor(HEAT);
+				g.fillRect(box.x + box.width - 6 - heat, y - 11, heat, CODE_LINE - 1);
+				String count = String.valueOf(runs[i]);
+				Font countFont = runs[i] == most ? BOLD : SMALL;
+				text(g, count, countFont, INK, box.x + box.width - 10 - width(g, count, countFont), y);
+			}
+			String number = String.valueOf(i + 1);
+			text(g, number, SMALL, PENCIL, codeX - 10 - width(g, number, SMALL), y);
+			text(g, source[i], font, INK, codeX, y);
+		}
+
+		paintLane(g, lane, codeLaneBox(h));
+		Rectangle list = chips(h);
+		g.setColor(Color.WHITE);
+		g.fillRoundRect(list.x, list.y, list.width, list.height, 12, 12);
+		for (SortRace.Lane other : race.lanes) {
+			Rectangle r = chip(other.algorithm, h);
+			if (other.algorithm == listen || other.algorithm == hovered) {
+				g.setColor(other.algorithm == listen ? new Color(255, 244, 200) : new Color(255, 252, 236));
+				g.fillRect(r.x + 1, r.y + 1, r.width - 2, r.height - 2);
+			}
+			int base = r.y + r.height / 2 + 1;
+			text(g, Sorts.NAMES[other.algorithm], other.algorithm == listen ? BOLD : TEXT, INK, r.x + 10, base);
+			int right = r.x + r.width - 8;
+			if (other.finished()) {
+				right -= paintPlace(g, race.place(other), right, r.y + (r.height - 20) / 2) + 6;
+			}
+			// How far along it is, against the whole race.
+			int track = right - r.x - 10;
+			g.setColor(GRID);
+			g.fillRect(r.x + 10, base + 4, track, 3);
+			g.setColor(other.finished() ? GREEN : BAR);
+			g.fillRect(r.x + 10, base + 4, (int) ((long) Math.min(other.spent, other.total) * track / race.span), 3);
+		}
+		g.setColor(GRID);
+		g.drawRoundRect(list.x, list.y, list.width, list.height, 12, 12);
+	}
+
 	/** A place (1st, 2nd...) on a pill in its medal's color, its right edge at right. Returns the pill's width. */
 	private static int paintPlace(Graphics2D g, int place, int right, int y) {
 		Color medal = place <= MEDALS.length ? MEDALS[place - 1] : PENCIL;
@@ -477,6 +633,10 @@ class SortPage extends Page {
 	private void paintSummary(Graphics2D g) {
 		if (NARROW) {
 			paintNarrowSummary(g);
+			return;
+		}
+		if (!race.finished() && code) {
+			text(g, "Beside each line, how many times it has run. Click a sort on the right to read its code.", TEXT, PENCIL, 20, 54);
 			return;
 		}
 		if (!race.finished() && prints) {
@@ -504,7 +664,8 @@ class SortPage extends Page {
 	private void paintNarrowSummary(Graphics2D g) {
 		int width = LabPanel.WIDTH - 40;
 		if (!race.finished()) {
-			String says = prints ? "Each run as one picture: time goes down and each number keeps its color. Drag on one to go back and forth."
+			String says = code ? "Beside each line, how many times it has run. Tap a sort below to read its code."
+					: prints ? "Each run as one picture: time goes down and each number keeps its color. Drag on one to go back and forth."
 					: "Every sort gets the same steps each tick: a compare or a write is one, a swap two. Tap a sort to follow it.";
 			paragraph(g, says, TEXT, PENCIL, 20, 80, width, 0, 16, 2);
 			return;
@@ -513,9 +674,10 @@ class SortPage extends Page {
 		SortRace.Lane last = race.last();
 		String won = Sorts.NAMES[first.algorithm] + " won in " + first.total + " steps.";
 		text(g, won, BOLD, GREEN, 20, 80);
-		String slow = " " + Sorts.NAMES[last.algorithm] + " took " + last.total
+		String slow = Sorts.NAMES[last.algorithm] + " took " + last.total
 				+ (first.total > 0 ? ", " + Page.number((double) last.total / first.total, 2) + " times as many." : ".");
-		paragraph(g, slow, TEXT, INK, 20, 80, width, width(g, won, BOLD), 16, 2);
+		// The space goes in the indent: wrapping splits at spaces and would drop a leading one.
+		paragraph(g, slow, TEXT, INK, 20, 80, width, width(g, won + " ", BOLD), 16, 2);
 	}
 
 	/**

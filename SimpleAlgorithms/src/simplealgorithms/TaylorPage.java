@@ -12,6 +12,7 @@ import java.awt.event.KeyEvent;
  * at that x, their sum and its error. It opens on the original program's sin(pi/4) with 4 terms. At x, a ladder of
  * arrows adds the terms one by one (blue up for a plus term, orange down for a minus), climbing to the red sum; a
  * green band shows how far out the sum stays within 0.01 of the curve, and a new term pulls the red curve over.
+ * Fold x adds the terms at x folded into -pi/2 to pi/2 instead, the way a math library keeps its series short.
  */
 class TaylorPage extends Page {
 	private static final int MAX_TERMS = 10;
@@ -25,6 +26,7 @@ class TaylorPage extends Page {
 	static final Color PLUS = new Color(52, 104, 190);
 	static final Color MINUS = new Color(222, 126, 36);
 	private static final Color BAND = new Color(46, 125, 80, 34);
+	private static final Color STRIP = new Color(52, 104, 190, 22);
 	/** Ticks a change of terms takes to pull the red curve over (about 300 ms). */
 	private static final int MORPH_TICKS = 10;
 
@@ -35,10 +37,14 @@ class TaylorPage extends Page {
 	private int wait;
 	/** The terms the red curve is leaving while a change of terms plays, and how far it has got (1: there). */
 	private int from = 4;
+	private boolean fromFold;
 	private double morph = 1;
+	/** Whether the terms are added at x folded into -pi/2 to pi/2 rather than at x itself. */
+	private boolean fold;
 
 	private final Button play;
 	private final Button which;
+	private final Button folding;
 
 	TaylorPage() {
 		super("Sine & cosine");
@@ -47,6 +53,7 @@ class TaylorPage extends Page {
 		button("More terms", '+', () -> setTerms(terms + 1));
 		which = button("Cosine", 'c', this::toggle);
 		button("x = pi/4", 'p', () -> x = Math.PI / 4);
+		folding = button("Fold x", 'f', this::toggleFold);
 	}
 
 	private void setTerms(int count) {
@@ -62,14 +69,29 @@ class TaylorPage extends Page {
 			return;
 		}
 		from = terms;
+		fromFold = fold;
 		terms = count;
+		startMorph();
+	}
+
+	/** Folds x or unfolds it, pulling the red curve over like a change of terms. */
+	private void toggleFold() {
+		from = terms;
+		fromFold = fold;
+		fold = !fold;
+		folding.label = fold ? "Unfold" : "Fold x";
+		startMorph();
+	}
+
+	private void startMorph() {
 		morph = Boolean.TRUE.equals(Toolkit.getDefaultToolkit().getDesktopProperty("oldjava.reducedMotion")) ? 1 : 0;
 	}
 
 	/** The red curve's height at x: the sum of the terms, or on its way there from the old sum. */
 	private double shown(double at) {
-		double to = estimate(at, terms);
-		return morph >= 1 ? to : estimate(at, from) + (to - estimate(at, from)) * ease();
+		double to = approx(at, terms, fold);
+		double was = approx(at, from, fromFold);
+		return morph >= 1 ? to : was + (to - was) * ease();
 	}
 
 	private double ease() {
@@ -92,6 +114,30 @@ class TaylorPage extends Page {
 
 	private double estimate(double at, int count) {
 		return sine ? MyMath.estimateSine(at, count) : MyMath.estimateCosine(at, count);
+	}
+
+	/** The sum of count terms at x, or, folded, at x's folded point with the sign that carries back. */
+	double approx(double at, int count, boolean folded) {
+		if (!folded) {
+			return estimate(at, count);
+		}
+		double[] f = fold(at, sine);
+		return f[1] * estimate(f[0], count);
+	}
+
+	/**
+	 * Where x folds to in -pi/2 to pi/2, and the sign that carries the value back: the curve repeats every 2pi, and
+	 * sin(pi - x) = sin x while cos(pi - x) = -cos x (the same for -pi - x).
+	 */
+	static double[] fold(double at, boolean sine) {
+		double a = at - 2 * Math.PI * Math.floor(at / (2 * Math.PI) + 0.5);
+		if (a > Math.PI / 2) {
+			return new double[] { Math.PI - a, sine ? 1 : -1 };
+		}
+		if (a < -Math.PI / 2) {
+			return new double[] { -Math.PI - a, sine ? 1 : -1 };
+		}
+		return new double[] { a, 1 };
 	}
 
 	private double exact(double at) {
@@ -162,6 +208,9 @@ class TaylorPage extends Page {
 		paragraph(g, "MyMath.estimate" + (sine ? "Sine" : "Cosine") + " with " + terms + " term" + (terms == 1 ? "" : "s")
 				+ " (red) against the real curve (green). " + (NARROW ? "Tap" : "Point at") + " the plot to pick x.", TEXT, PENCIL, 20, 54, w - 40, 0, 16, 2);
 		paintAxes(g);
+		if (fold) {
+			paintStrip(g);
+		}
 		paintBand(g);
 		for (int count = 1; count < terms; count++) {
 			int fade = 40 + 120 * count / terms;
@@ -172,7 +221,11 @@ class TaylorPage extends Page {
 		int px = (int) Math.round(toPx(x));
 		g.setColor(PENCIL);
 		g.drawLine(px, TOP, px, TOP + PLOT_H);
-		paintLadder(g, px);
+		double[] folded = fold(x, sine);
+		if (fold) {
+			paintFold(g, px, folded);
+		}
+		paintLadder(g, fold ? (int) Math.round(toPx(folded[0])) : px, fold ? folded[0] : x);
 		int py = (int) Math.round(toPy(shown(x)));
 		if (py >= TOP && py <= TOP + PLOT_H) {
 			g.setColor(RED);
@@ -220,19 +273,60 @@ class TaylorPage extends Page {
 		}
 	}
 
+	/** Shades -pi/2 to pi/2, where a folded x lands. */
+	private void paintStrip(Graphics2D g) {
+		int left = (int) Math.round(toPx(-Math.PI / 2));
+		int right = (int) Math.round(toPx(Math.PI / 2));
+		g.setColor(STRIP);
+		g.fillRect(left, TOP + 1, right - left, PLOT_H - 1);
+		centered(g, "folded into here", SMALL, PLUS, (left + right) / 2, TOP + PLOT_H - 6);
+	}
+
+	/**
+	 * x's folded point x' (a dashed line and a hollow dot on the sum there) and a dashed link from that dot to the red
+	 * dot at x, which has the same height, or the opposite one for cosine past pi/2.
+	 */
+	private void paintFold(Graphics2D g, int px, double[] folded) {
+		Graphics2D c = (Graphics2D) g.create();
+		c.clipRect(LEFT + 1, TOP + 1, PLOT_W - 1, PLOT_H - 1);
+		int fx = (int) Math.round(toPx(folded[0]));
+		double sum = estimate(folded[0], terms);
+		int fy = (int) Math.round(clamp(toPy(sum)));
+		int py = (int) Math.round(clamp(toPy(folded[1] * sum)));
+		c.setColor(PLUS);
+		c.setStroke(new BasicStroke(1.5f));
+		dashed(c, fx, TOP, fx, TOP + PLOT_H);
+		dashed(c, fx, fy, px, py);
+		c.setStroke(new BasicStroke(2f));
+		c.drawOval(fx - 5, fy - 5, 10, 10);
+		c.dispose();
+		String label = folded[1] < 0 ? "x', times -1" : "x'";
+		centered(g, label, SMALL, PLUS, Math.max(LEFT + 30, Math.min(LEFT + PLOT_W - 30, fx)), TOP + 26);
+	}
+
+	/** A line in 4 px dashes (the browser's stroke has no dash pattern). */
+	private static void dashed(Graphics2D g, int x1, int y1, int x2, int y2) {
+		double length = Math.hypot(x2 - x1, y2 - y1);
+		for (double d = 0; d < length; d += 8) {
+			double e = Math.min(length, d + 4);
+			g.drawLine((int) Math.round(x1 + (x2 - x1) * d / length), (int) Math.round(y1 + (y2 - y1) * d / length),
+					(int) Math.round(x1 + (x2 - x1) * e / length), (int) Math.round(y1 + (y2 - y1) * e / length));
+		}
+	}
+
 	/**
 	 * The terms at x as a ladder of arrows: each starts where the sum of the ones before it ends, so the rungs climb
 	 * and fall onto the sum. It steps away from x toward the middle of the plot, and the newest term grows in while the
 	 * red curve is pulled over.
 	 */
-	private void paintLadder(Graphics2D g, int px) {
+	private void paintLadder(Graphics2D g, int px, double at) {
 		Graphics2D c = (Graphics2D) g.create();
 		c.clipRect(LEFT + 1, TOP + 1, PLOT_W - 1, PLOT_H - 1);
 		int step = px < LEFT + PLOT_W / 2 ? 7 : -7;
-		boolean growing = morph < 1 && terms == from + 1;
+		boolean growing = morph < 1 && terms == from + 1 && fold == fromFold;
 		double sum = 0;
 		for (int i = 0; i < terms; i++) {
-			double next = estimate(x, i + 1);
+			double next = estimate(at, i + 1);
 			if (growing && i == terms - 1) {
 				next = sum + (next - sum) * ease();
 			}
@@ -267,7 +361,7 @@ class TaylorPage extends Page {
 		double lastY = 0;
 		for (int px = LEFT; px <= LEFT + PLOT_W; px += 2) {
 			double at = toX(px);
-			double y = count == 0 ? exact(at) : count < 0 ? shown(at) : estimate(at, count);
+			double y = count == 0 ? exact(at) : count < 0 ? shown(at) : approx(at, count, fold);
 			if (px > LEFT) {
 				segment(g, lastX, lastY, px, y);
 			}
@@ -295,7 +389,9 @@ class TaylorPage extends Page {
 	private void paintTerms(Graphics2D g, int w) {
 		int left = NARROW ? LEFT : LEFT + PLOT_W + 24;
 		int y = NARROW ? TOP + PLOT_H + 40 : TOP + 6;
-		text(g, "at x = " + number(x, 5), BOLD, INK, left, y);
+		double[] folded = fold(x, sine);
+		double at = fold ? folded[0] : x;
+		text(g, (fold ? "at x' = " + number(at, 5) : "at x = " + number(x, 5)), BOLD, fold ? PLUS : INK, left, y);
 		y += 22;
 		int first = sine ? 1 : 0;
 		// Narrow: five terms a column, two columns across.
@@ -303,7 +399,7 @@ class TaylorPage extends Page {
 		int columnW = NARROW ? (w - 20 - left - 24) / 2 : w - 20 - left;
 		for (int i = 0; i < terms; i++) {
 			int power = 2 * i + first;
-			double value = (i % 2 == 0 ? 1 : -1) * MyMath.pow(x, power) / MyMath.factorial(power);
+			double value = (i % 2 == 0 ? 1 : -1) * MyMath.pow(at, power) / MyMath.factorial(power);
 			String term = (i % 2 == 0 ? (i == 0 ? "  " : "+ ") : "- ") + (power == 0 ? "1" : "x^" + power + "/" + power + "!");
 			int tx = left + i / perColumn * (columnW + 24);
 			int ty = y + i % perColumn * 18;
@@ -316,12 +412,14 @@ class TaylorPage extends Page {
 		g.setColor(PENCIL);
 		g.drawLine(left, y - 12, w - 20, y - 12);
 		y += 4;
-		double sum = estimate(x, terms);
+		double sum = approx(x, terms, fold);
 		double error = Math.abs(sum - exact(x));
-		row(g, "sum", number(sum, 8), RED, left, w, y);
+		row(g, fold && folded[1] < 0 ? "- sum" : "sum", number(sum, 8), RED, left, w, y);
 		row(g, sine ? "sin x" : "cos x", number(exact(x), 8), GREEN, left, w, y + 18);
 		row(g, "error", error < 1e-15 ? "0" : number(error, 2), error < 1e-6 ? GREEN : RED, left, w, y + 36);
-		paragraph(g, "The arrows at x add the terms in turn: blue up, orange down, ending on the red dot.", SMALL, PENCIL, left, y + 58,
+		String how = !fold ? "The arrows at x add the terms in turn: blue up, orange down, ending on the red dot."
+				: (sine ? "sin(pi - x) = sin x" : "cos(pi - x) = -cos x") + " and the curve repeats every 2pi, so the terms are added at x'.";
+		paragraph(g, how, SMALL, PENCIL, left, y + 58,
 				w - 20 - left, 0, 14, 3);
 	}
 
@@ -331,10 +429,14 @@ class TaylorPage extends Page {
 	}
 
 	private void paintCaption(Graphics2D g, int h) {
-		String caption = Math.abs(x - Math.PI / 4) < 1e-12 && terms == 4
+		double reach = reach();
+		String caption = fold
+				? reach >= X_RANGE ? "Folded, " + terms + (terms == 1 ? " term stays" : " terms stay") + " within 0.01 everywhere: the worst error is " + number(worst(), 2) + "."
+						: "Folded, x' is never past pi/2, but with " + terms + " term" + (terms == 1 ? "" : "s") + " the worst error is " + number(worst(), 2) + ", over 0.01."
+				: Math.abs(x - Math.PI / 4) < 1e-12 && terms == 4
 				? "The original program printed this: " + (sine ? "sin" : "cos") + "(pi/4) ~= " + estimate(x, terms)
 				: "More terms reach further: with " + terms + ", the sum stays within 0.01 of the curve out to x = "
-						+ number(reach(), 3) + ".";
+						+ number(reach, 3) + ".";
 		if (NARROW) {
 			paragraph(g, caption, BOLD, INK, 20, h - 32, LabPanel.WIDTH - 40, 0, 18, 2);
 		} else {
@@ -345,9 +447,18 @@ class TaylorPage extends Page {
 	/** The largest x from 0 out to which the sum stays within 0.01 of the real function. */
 	private double reach() {
 		double at = 0;
-		while (at < X_RANGE && Math.abs(estimate(at + 0.01, terms) - exact(at + 0.01)) < 0.01) {
+		while (at < X_RANGE && Math.abs(approx(at + 0.01, terms, fold) - exact(at + 0.01)) < 0.01) {
 			at += 0.01;
 		}
-		return at;
+		return Math.min(at, X_RANGE);
+	}
+
+	/** The largest error of the sum anywhere on the plot. */
+	private double worst() {
+		double worst = 0;
+		for (int px = LEFT; px <= LEFT + PLOT_W; px++) {
+			worst = Math.max(worst, Math.abs(approx(toX(px), terms, fold) - exact(toX(px))));
+		}
+		return worst;
 	}
 }

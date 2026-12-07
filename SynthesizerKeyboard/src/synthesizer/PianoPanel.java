@@ -18,7 +18,8 @@ import javax.swing.Timer;
  * During a lesson the top of the panel shows the song as falling notes: a bar per note over its key, as long as the
  * note, coming down to land on the keys. The next note sits on the keys and the song moves down a note at each right press.
  * The backing's chord names ride down with the notes, each on a line where its chord starts, and a pill at the top
- * right shows the backing (and turns it on or off when clicked). Outside a lesson the same space shows the notes you play
+ * right shows the backing (and turns it on or off when clicked). At the top left the song's words sing along, a line at a
+ * time, karaoke style: the syllables sung turn green, the next one gold. Outside a lesson the same space shows the notes you play
  * rising from their keys, each as long as it was held, gold once the keyboard knows the song (none in the looper).
  */
 public final class PianoPanel extends JPanel {
@@ -45,6 +46,9 @@ public final class PianoPanel extends JPanel {
    private static final Color HINT_BLACK = new Color(226, 152, 24);
    private static final Color HEARD = new Color(160, 200, 255);
    private static final Color HEARD_BLACK = new Color(56, 104, 196);
+   /** Keys whose note the looper's band plays in these two beats: they fit with it. */
+   private static final Color FITS = new Color(196, 238, 210);
+   private static final Color FITS_BLACK = new Color(36, 110, 76);
    private static final Color LABEL = new Color(60, 60, 70);
    private static final Color LABEL_SOFT = new Color(140, 140, 150);
    private static final Color LANE_LINE = new Color(44, 48, 62);
@@ -52,6 +56,8 @@ public final class PianoPanel extends JPanel {
    private static final Color COMING = new Color(110, 150, 240);
    private static final Color COMING_BLACK = new Color(72, 100, 190);
    private static final Color PLAYED = new Color(110, 214, 140);
+   /** In time: a note that went by unplayed. */
+   private static final Color MISSED = new Color(150, 70, 78);
    private static final Color BAR_TEXT = new Color(16, 18, 28);
    private static final Color LANDING = new Color(255, 196, 60, 130);
    /** How many beats of the song the falling notes show above the keys in FALL pixels (a taller space shows more, at the same scale). */
@@ -68,10 +74,13 @@ public final class PianoPanel extends JPanel {
    /** Under reduced motion a played note stays still on its key for this long, then goes. */
    private static final int STILL_MILLIS = 1500;
    private static final Color RISE_TEXT = new Color(120, 128, 150);
+   private static final Color WORDS = new Color(232, 234, 244);
 
    private final boolean[] pressed = new boolean[KEYS];
    private int hint = -1;
    private int heard = -1;
+   /** The pitch classes that fit the loop playing now, a bit each (bit 0 for C), or 0. */
+   private int fits;
    /** Whether the keys are labelled with their chords (chord keys on) rather than their notes. */
    private boolean chords;
    /** The octave number of the low C (4 for middle C), shown in the note names. */
@@ -80,6 +89,8 @@ public final class PianoPanel extends JPanel {
    private Song song;
    /** The note drawn in gold, the one on the keys. */
    private int next;
+   /** In time: the run whose grades color the notes gone by (missed ones red), or null in a lesson that waits. */
+   private Timing timing;
    /** The scroll, in beats from the song's start: it glides from {@code fromBeat} to {@code toBeat} over {@code glideMillis}. */
    private double fromBeat;
    private double toBeat;
@@ -100,6 +111,11 @@ public final class PianoPanel extends JPanel {
    private final List<long[]> trail = new ArrayList<>();
    /** Whether the notes played are the start of a song the keyboard knows (they rise in gold). */
    private boolean found;
+   /** Duet's state, as in setDuet. */
+   private int duet = -1;
+   /** Duet: the keyboard's answer rises in lilac, apart from your blue. */
+   private static final Color PARTNER = new Color(200, 170, 255);
+   private static final Color PARTNER_BLACK = new Color(150, 112, 230);
 
    public PianoPanel() {
       this.setFocusable(false);
@@ -107,6 +123,15 @@ public final class PianoPanel extends JPanel {
    }
 
    public void setPressed(int key, boolean down) {
+      this.press(key, down, 0);
+   }
+
+   /** Duet: the keyboard's answer presses key {@code key}; its note rises in lilac. */
+   public void setPartner(int key, boolean down) {
+      this.press(key, down, 1);
+   }
+
+   private void press(int key, boolean down, int partner) {
       this.pressed[key] = down;
       if (this.song == null && this.rising) {
          long now = System.currentTimeMillis();
@@ -116,7 +141,7 @@ public final class PianoPanel extends JPanel {
             }
          }
          if (down) {
-            this.trail.add(new long[]{key, now, 0});
+            this.trail.add(new long[]{key, now, 0, partner});
          }
          this.frames.start();
       }
@@ -164,12 +189,21 @@ public final class PianoPanel extends JPanel {
       }
    }
 
+   /** Tints the keys of the pitch classes in {@code mask} (bit 0 for C) as fitting the loop playing; 0 for none. */
+   public void setFits(int mask) {
+      if (this.fits != mask) {
+         this.fits = mask;
+         this.repaint();
+      }
+   }
+
    /** Shows {@code song} falling from its first note, or hides the falling notes for null. */
    public void setSong(Song song) {
       this.song = song;
       this.trail.clear();
       this.chordKeys = song == null ? null : Backing.chords(song);
       this.next = 0;
+      this.timing = null;
       this.missKey = -1;
       this.glideMillis = 0;
       this.toBeat = 0;
@@ -183,8 +217,32 @@ public final class PianoPanel extends JPanel {
       this.repaint();
    }
 
-   /** The backing pill's text, sized to the panel. */
+   /** Duet's pill over the rising notes: -1 hidden (a lesson, recording, the looper), 0 off, 1 your turn, 2 the keyboard answering. */
+   public void setDuet(int state) {
+      if (this.duet != state) {
+         this.duet = state;
+         this.repaint();
+      }
+   }
+
+   /** Whether a point is on Duet's pill, shown over the rising notes in free play. */
+   public boolean duetAt(int x, int y) {
+      return this.song == null && this.rising && this.duet >= 0 && this.onPill(x, y);
+   }
+
+   private boolean onPill(int x, int y) {
+      if (this.keysTop() < PILL_HEIGHT + 12) {
+         return false;
+      }
+      int[] span = this.pillSpan();
+      return y >= 6 && y < 6 + PILL_HEIGHT && x >= span[0] && x < span[0] + span[1];
+   }
+
+   /** The pill's text (the backing's in a lesson, Duet's outside one), sized to the panel. */
    private String pillText() {
+      if (this.song == null) {
+         return (this.getWidth() < 420 ? "" : "W  ") + (this.duet == 2 ? "Duet: my turn" : this.duet == 1 ? "Duet: your turn" : "Duet");
+      }
       String state = !this.backing ? "off" : this.resting ? "rests (mic)" : this.backingChord < 0 ? "on" : Chord.name(this.backingChord);
       return (this.getWidth() < 420 ? "" : "A  ") + "Backing " + state;
    }
@@ -197,11 +255,7 @@ public final class PianoPanel extends JPanel {
 
    /** Whether a point is on the backing pill, shown over the falling notes during a lesson. */
    public boolean backingAt(int x, int y) {
-      if (this.song == null || this.keysTop() < PILL_HEIGHT + 12) {
-         return false;
-      }
-      int[] span = this.pillSpan();
-      return y >= 6 && y < 6 + PILL_HEIGHT && x >= span[0] && x < span[0] + span[1];
+      return this.song != null && this.onPill(x, y);
    }
 
    /** Moves the song down until note {@code note} sits on the keys (past the end for its length), over {@code millis}. */
@@ -219,6 +273,26 @@ public final class PianoPanel extends JPanel {
          this.toBeat = this.song.start(note);
          this.glide(this.toBeat + this.song.beats(note), millis);
       }
+   }
+
+   /**
+    * In time: the song moves down at tempo, from {@code countBeats} beats before its first note to its end, without
+    * waiting; each note lands on the keys on its beat.
+    */
+   public void run(Timing timing, int countBeats, int beatMillis) {
+      if (this.song != null) {
+         this.timing = timing;
+         this.next = -1;
+         double end = this.song.start(this.song.length());
+         this.glide(end, (int)Math.round((end + countBeats) * beatMillis));
+         this.fromBeat = -countBeats;
+      }
+   }
+
+   /** In time: note {@code note} has reached the keys (gold); the ones before it show how they went. */
+   public void setNext(int note) {
+      this.next = note;
+      this.repaint();
    }
 
    /** Flashes key {@code key}'s lane red, for a wrong note. */
@@ -254,6 +328,10 @@ public final class PianoPanel extends JPanel {
          this.frames.stop();
       }
       this.repaint();
+   }
+
+   boolean fitsAt(int key) {
+      return (this.fits >> key % 12 & 1) != 0;
    }
 
    private boolean heardAt(int key) {
@@ -390,7 +468,7 @@ public final class PianoPanel extends JPanel {
          int key = WHITE_KEYS[white];
          int x = 2 + white * whiteWidth;
          boolean down = this.pressed[key];
-         Color face = down ? WHITE_PRESSED : this.heardAt(key) ? HEARD : key == this.hint ? HINT : WHITE;
+         Color face = down ? WHITE_PRESSED : this.heardAt(key) ? HEARD : key == this.hint ? HINT : this.fitsAt(key) ? FITS : WHITE;
          int front = down ? lip / 3 : lip;
          g.setColor(shade(face, 0.72));
          g.fillRoundRect(x + 1, 0, whiteWidth - 2, height - 2, 10, 10);
@@ -416,7 +494,7 @@ public final class PianoPanel extends JPanel {
          int key = BLACK_KEYS[black];
          int x = this.blackX(black);
          boolean down = this.pressed[key];
-         Color face = down ? BLACK_PRESSED : this.heardAt(key) ? HEARD_BLACK : key == this.hint ? HINT_BLACK : BLACK_FACE;
+         Color face = down ? BLACK_PRESSED : this.heardAt(key) ? HEARD_BLACK : key == this.hint ? HINT_BLACK : this.fitsAt(key) ? FITS_BLACK : BLACK_FACE;
          // The body shows as a darker rim and, below the face, the sloped front; a press shrinks the front.
          int front = down ? blackLip / 3 : blackLip;
          g.setColor(shade(face, 0.45));
@@ -452,15 +530,7 @@ public final class PianoPanel extends JPanel {
    /** The falling notes in the {@code top} pixels above the keys: lanes, then a bar per note, landing on the keys' top edge. */
    private void paintFall(Graphics2D g, int width, int top, Font font) {
       this.paintLanes(g, width, top);
-      long sinceMiss = System.currentTimeMillis() - this.missAt;
-      if (this.missKey >= 0 && sinceMiss < MISS_MILLIS) {
-         int[] span = this.keySpan(this.missKey);
-         int strength = (int)(170 * (MISS_MILLIS - sinceMiss) / MISS_MILLIS);
-         for (int band = 0; band < 8; band++) {
-            g.setColor(new Color(232, 72, 72, strength * (band + 1) / 8));
-            g.fillRect(span[0], top * band / 8, span[1], top * (band + 1) / 8 - top * band / 8);
-         }
-      }
+      this.paintMiss(g, top);
 
       double beat = this.shownBeat();
       double perBeat = top / this.beatsShown();
@@ -479,7 +549,8 @@ public final class PianoPanel extends JPanel {
          boolean black = isBlack(key);
          int[] span = this.keySpan(key);
          int inset = black ? 2 : Math.max(3, span[1] / 8);
-         g.setColor(note < this.next ? PLAYED : note == this.next ? (black ? HINT_BLACK : HINT) : black ? COMING_BLACK : COMING);
+         boolean played = this.timing == null ? note < this.next : this.timing.grade(note) != Timing.MISSED;
+         g.setColor(played ? PLAYED : note < this.next ? MISSED : note == this.next ? (black ? HINT_BLACK : HINT) : black ? COMING_BLACK : COMING);
          g.fillRoundRect(span[0] + inset, barTop, span[1] - 2 * inset, bottom - barTop, 10, 10);
          if (bottom - barTop >= metrics.getAscent() + 6) {
             g.setColor(BAR_TEXT);
@@ -487,9 +558,23 @@ public final class PianoPanel extends JPanel {
          }
       }
       this.paintChords(g, width, top, beat, perBeat);
+      this.paintWords(g, top);
       // The line the notes land on, in the gold of the next key.
       g.setColor(LANDING);
       g.fillRect(0, top - 3, width, 3);
+   }
+
+   /** A wrong key's lane flashes red, fading. */
+   private void paintMiss(Graphics2D g, int top) {
+      long sinceMiss = System.currentTimeMillis() - this.missAt;
+      if (this.missKey >= 0 && sinceMiss < MISS_MILLIS) {
+         int[] span = this.keySpan(this.missKey);
+         int strength = (int)(170 * (MISS_MILLIS - sinceMiss) / MISS_MILLIS);
+         for (int band = 0; band < 8; band++) {
+            g.setColor(new Color(232, 72, 72, strength * (band + 1) / 8));
+            g.fillRect(span[0], top * band / 8, span[1], top * (band + 1) / 8 - top * band / 8);
+         }
+      }
    }
 
    /** The space over the keys, darker towards the top (in bands: the shim has no gradient paint), with a lane per key. */
@@ -513,14 +598,16 @@ public final class PianoPanel extends JPanel {
    /** Outside a lesson: the notes played rise out of their keys, a bar each as long as it was held; a line invites the first. */
    private void paintRise(Graphics2D g, int width, int top, Font font) {
       this.paintLanes(g, width, top);
+      // By ear: a wrong note flashes here too.
+      this.paintMiss(g, top);
       long now = System.currentTimeMillis();
       g.setFont(font);
       FontMetrics metrics = g.getFontMetrics();
       if (this.trail.isEmpty()) {
          // The longest invite that fits: sliding across the keys plays each one (a glissando).
-         String invite = "Play a key, or slide across them: your notes rise here";
+         String invite = this.duet > 0 ? "Play a few notes, then stop: the keyboard answers" : "Play a key, or slide across them: your notes rise here";
          if (metrics.stringWidth(invite) > width - 12) {
-            invite = "Play or slide across the keys";
+            invite = this.duet > 0 ? "Play, then stop: it answers" : "Play or slide across the keys";
          }
          g.setColor(RISE_TEXT);
          g.drawString(invite, (width - metrics.stringWidth(invite)) / 2, (top + metrics.getAscent()) / 2);
@@ -538,7 +625,8 @@ public final class PianoPanel extends JPanel {
          if (bottom <= 0) {
             continue;
          }
-         g.setColor(this.found ? (black ? HINT_BLACK : HINT) : black ? COMING_BLACK : COMING);
+         boolean partner = note.length > 3 && note[3] == 1;
+         g.setColor(partner ? (black ? PARTNER_BLACK : PARTNER) : this.found ? (black ? HINT_BLACK : HINT) : black ? COMING_BLACK : COMING);
          g.fillRoundRect(span[0] + inset, barTop, span[1] - 2 * inset, bottom - barTop, 10, 10);
          String name = Song.noteName(key);
          if (bottom - barTop >= metrics.getAscent() + 6 && metrics.stringWidth(name) <= span[1] - 2 * inset) {
@@ -546,6 +634,20 @@ public final class PianoPanel extends JPanel {
             g.drawString(name, span[0] + (span[1] - metrics.stringWidth(name)) / 2, barTop + metrics.getAscent() + 3);
          }
       }
+      if (this.duet >= 0 && top >= PILL_HEIGHT + 12) {
+         g.setFont(CHORD_FONT);
+         this.paintPill(g, this.duet > 0, this.duet > 0 ? PARTNER : LABEL_SOFT);
+      }
+   }
+
+   /** The pill at the top right (the backing's or Duet's), lit or dim, its outline and text in {@code ink}. */
+   private void paintPill(Graphics2D g, boolean lit, Color ink) {
+      int[] span = this.pillSpan();
+      g.setColor(lit ? PILL : PILL_OFF);
+      g.fillRoundRect(span[0], 6, span[1], PILL_HEIGHT, PILL_HEIGHT, PILL_HEIGHT);
+      g.setColor(ink);
+      g.drawRoundRect(span[0], 6, span[1] - 1, PILL_HEIGHT - 1, PILL_HEIGHT, PILL_HEIGHT);
+      g.drawString(this.pillText(), span[0] + 10, 6 + (PILL_HEIGHT + g.getFontMetrics().getAscent()) / 2 - 2);
    }
 
    /** The backing's chord names, each on a faint line where its chord starts, and the backing pill on top. */
@@ -568,12 +670,57 @@ public final class PianoPanel extends JPanel {
       if (top < PILL_HEIGHT + 12) {
          return;
       }
-      int[] span = this.pillSpan();
-      g.setColor(this.backing ? PILL : PILL_OFF);
-      g.fillRoundRect(span[0], 6, span[1], PILL_HEIGHT, PILL_HEIGHT, PILL_HEIGHT);
-      g.setColor(this.backing && !this.resting ? CHORD_TEXT : LABEL_SOFT);
-      g.drawRoundRect(span[0], 6, span[1] - 1, PILL_HEIGHT - 1, PILL_HEIGHT, PILL_HEIGHT);
-      g.drawString(this.pillText(), span[0] + 10, 6 + (PILL_HEIGHT + metrics.getAscent()) / 2 - 2);
+      this.paintPill(g, this.backing, this.backing && !this.resting ? CHORD_TEXT : LABEL_SOFT);
+   }
+
+   /**
+    * The words of the line being sung, in a pill left of the backing pill (over the chord names, which pass under it):
+    * syllables sung in green (red when In time let one go by), the next in gold, the rest white. A line too wide for
+    * the room is set smaller, down to 11 px, then slides so the next syllable stays in view.
+    */
+   private void paintWords(Graphics2D g, int top) {
+      if (!this.song.hasWords() || top < PILL_HEIGHT + 12) {
+         return;
+      }
+      int at = Math.max(0, Math.min(this.next, this.song.length() - 1));
+      int first = this.song.lineStart(at);
+      int end = this.song.lineEnd(at);
+      int room = this.pillSpan()[0] - 8 - 6 - 20;
+      int size = 15;
+      FontMetrics metrics;
+      int lineWidth;
+      do {
+         size--;
+         metrics = this.getFontMetrics(new Font("SansSerif", Font.BOLD, size));
+         lineWidth = 0;
+         for (int note = first; note < end; note++) {
+            lineWidth += metrics.stringWidth(this.song.word(note));
+         }
+      } while (lineWidth > room && size > 11);
+      int shown = Math.min(lineWidth, room);
+      if (shown < 40) {
+         return;
+      }
+      int slide = 0;
+      if (lineWidth > room) {
+         for (int note = first; note < Math.min(this.next, end); note++) {
+            slide += metrics.stringWidth(this.song.word(note));
+         }
+         slide = Math.max(0, Math.min(lineWidth - room, slide - room / 3));
+      }
+      g.setColor(PILL_OFF);
+      g.fillRoundRect(6, 6, shown + 20, PILL_HEIGHT, PILL_HEIGHT, PILL_HEIGHT);
+      Graphics2D words = (Graphics2D)g.create();
+      words.clipRect(16, 6, shown, PILL_HEIGHT);
+      words.setFont(metrics.getFont());
+      int x = 16 - slide;
+      for (int note = first; note < end; note++) {
+         boolean played = this.timing == null ? note < this.next : this.timing.grade(note) != Timing.MISSED;
+         words.setColor(played ? PLAYED : note < this.next ? MISSED : note == this.next ? HINT : WORDS);
+         words.drawString(this.song.word(note), x, 6 + (PILL_HEIGHT + metrics.getAscent()) / 2 - 2);
+         x += metrics.stringWidth(this.song.word(note));
+      }
+      words.dispose();
    }
 
    /** The computer key's letter at the bottom of a key, with the note name (or chord name) above it. */

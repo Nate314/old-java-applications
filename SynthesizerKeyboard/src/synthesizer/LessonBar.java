@@ -23,6 +23,7 @@ public final class LessonBar extends JPanel {
    private static final Color BACKGROUND = new Color(32, 35, 46);
    private static final Color CHIP = new Color(52, 57, 74);
    private static final Color PLAYED = new Color(46, 92, 70);
+   private static final Color MISSED = new Color(110, 48, 56);
    private static final Color NEXT = new Color(255, 196, 60);
    private static final Color LISTEN = new Color(96, 164, 255);
    private static final Color TEXT = new Color(238, 240, 246);
@@ -72,19 +73,27 @@ public final class LessonBar extends JPanel {
    private static final Color CHORDS_ON = new Color(34, 52, 88);
    /** The looper, while it is on; null otherwise. */
    private Looper looper;
-   private static final int LOOP_CHIPS = 8;
+   private static final int LOOP_CHIPS = 10;
    /** The looper's buttons, by their index in loopChipAt. */
    public static final int LOOP_PLAY = 0;
    public static final int LOOP_RECORD = 1;
-   public static final int LOOP_SLOWER = 2;
-   public static final int LOOP_FASTER = 3;
-   public static final int LOOP_CLICK = 4;
-   public static final int LOOP_UNDO = 5;
-   public static final int LOOP_CLEAR = 6;
-   public static final int LOOP_SONGS = 7;
-   private static final String[] LOOP_KEYS = {"P", "Space", "-", "=", "K", "Bksp", "Del", "O"};
+   public static final int LOOP_BAND = 2;
+   public static final int LOOP_SLOWER = 3;
+   public static final int LOOP_FASTER = 4;
+   public static final int LOOP_CLICK = 5;
+   public static final int LOOP_UNDO = 6;
+   public static final int LOOP_CLEAR = 7;
+   public static final int LOOP_SEND = 8;
+   public static final int LOOP_SONGS = 9;
+   private static final String[] LOOP_KEYS = {"P", "Space", "E", "-", "=", "K", "Bksp", "Del", "Enter", "O"};
    /** How many buttons a lesson has at the right of the strip (see lessonChipAt). */
-   private static final int LESSON_CHIPS = 3;
+   private static final int LESSON_CHIPS = 5;
+   /** A By ear run of the lesson's song (see Echo), or null; and whether its phrase is being played to you. */
+   private Echo echo;
+   private boolean echoPlaying;
+   /** An In time run (see Timing) under way or just over, or null; and the note on the keys (-1 in the count-in, the song's length once over). */
+   private Timing timing;
+   private int timingNote;
 
    public LessonBar(SongRecords records) {
       this.records = records;
@@ -94,10 +103,38 @@ public final class LessonBar extends JPanel {
 
    /** Shows {@code lesson} (null for free play); {@code listenNote} is the note being played to the visitor, or -1. */
    public void show(Lesson lesson, int listenNote, boolean newBest) {
+      this.show(lesson, listenNote, newBest, null, 0);
+   }
+
+   /** As above, with an In time run of the lesson's song ({@code timing} null for none) at note {@code timingNote}. */
+   public void show(Lesson lesson, int listenNote, boolean newBest, Timing timing, int timingNote) {
       this.lesson = lesson;
       this.listenNote = listenNote;
       this.newBest = newBest;
+      this.timing = timing;
+      this.timingNote = timingNote;
       this.repaint();
+   }
+
+   /** Shows a By ear run ({@code echo} null for none), {@code playing} while the keyboard plays its phrase; takes effect with show. */
+   public void setEcho(Echo echo, boolean playing) {
+      this.echo = echo;
+      this.echoPlaying = playing;
+   }
+
+   /** Whether a By ear run is over and its result is shown. */
+   private boolean echoOver() {
+      return this.echo != null && this.echo.finished();
+   }
+
+   /** Whether an In time run is over and its result is shown. */
+   private boolean timingOver() {
+      return this.timing != null && this.timingNote >= this.timing.song().length();
+   }
+
+   /** Whether the strip shows a result: the lesson finished, or an In time run over. */
+   private boolean done() {
+      return this.lesson.finished() || this.timingOver() || this.echoOver();
    }
 
    /** Lights {@code song}'s chip in gold as the song just heard (null for none), saying whether it plays on or starts over. */
@@ -135,9 +172,10 @@ public final class LessonBar extends JPanel {
    }
 
    /**
-    * During a lesson, the button at a point, or -1: 0 Listen, 1 Restart and 2 Songs while the song is played, and
-    * after its last note 0 Again, 1 Next (Reply on a recorded tune) and 2 Songs. They do what L, R, T, Space and 0 do,
-    * for a mouse or a finger with no keyboard.
+    * During a lesson, the button at a point, or -1: 0 Listen, 1 In time (Stop during a run), 2 By ear (Stop during a
+    * run), 3 Restart and 4 Songs while the song is played, and after its last note (or an In time or By ear run) 0
+    * Again, 1 In time, 2 By ear, 3 Next (Reply on a recorded tune) and 4 Songs. They do what L, P, E, R, T, Space and
+    * 0 do, for a mouse or a finger with no keyboard.
     */
    public int lessonChipAt(int x, int y) {
       int left = this.lessonChipsLeft();
@@ -149,7 +187,7 @@ public final class LessonBar extends JPanel {
    }
 
    private int lessonChipWidth() {
-      return this.getWidth() < 420 ? 54 : 78;
+      return this.getWidth() < 420 ? 44 : this.getWidth() < 640 ? 64 : 78;
    }
 
    private int lessonChipsLeft() {
@@ -272,11 +310,32 @@ public final class LessonBar extends JPanel {
             (java.util.Arrays.asList(this.menu).indexOf(this.found) + 1) + " or click it to " + (this.carryOn ? "play on with the notes lit" : "learn it"));
          this.paintMenu(g);
       } else if (this.lesson == null) {
-         this.header(g, "Free play", TEXT, "Pick a song: click it, or T or 1-" + this.menu.length + "   Space record   O looper   Q chords");
+         this.header(g, "Free play", TEXT, "Pick a song: click it, or T or 1-" + this.menu.length + "   Space record   O looper   W duet");
          this.paintMenu(g);
+      } else if (this.echoOver()) {
+         this.header(g, this.lesson.song().title() + ": by ear", TEXT, "R again   P in time   0 free play");
+         this.paintResult(g);
+         this.paintLessonChips(g);
+      } else if (this.echo != null) {
+         String title = this.lesson.song().title();
+         this.header(g, (this.echoPlaying ? "Listen: " : "Your turn: ") + title, this.echoPlaying ? LISTEN : NEXT,
+            "Phrase " + (this.echo.phrase() + 1) + " of " + this.echo.phrases() + "   play it back   L hear it again   E stops");
+         int position = this.echo.position();
+         this.paintNotes(g, this.echo.song(), Math.max(this.echo.phraseStart(), position - 2), this.echoPlaying ? -1 : position, NEXT,
+            this.lessonChipsLeft() - 4);
+         this.paintLessonChips(g);
+      } else if (this.timingOver()) {
+         this.header(g, this.lesson.song().title() + ": in time", TEXT, "P again in time   R learn it   0 free play");
+         this.paintResult(g);
+         this.paintLessonChips(g);
+      } else if (this.timing != null) {
+         String title = this.lesson.song().title();
+         this.header(g, this.timingNote < 0 ? "Get ready: " + title : "In time: " + title, NEXT, "Play each note as it lands   P stops");
+         this.paintNotes(g, this.lesson.song(), Math.max(0, this.timingNote - 2), this.timingNote, NEXT, this.lessonChipsLeft() - 4);
+         this.paintLessonChips(g);
       } else if (this.lesson.finished()) {
          this.header(g, this.lesson.song().title() + ": done!", TEXT,
-            this.onTune() ? "R again   Space record a reply   0 free play" : "R again   T next song   0 free play");
+            this.onTune() ? "R again   P in time   Space reply   0 free play" : "R again   P in time   T next song   0 free play");
          this.paintResult(g);
          this.paintLessonChips(g);
       } else if (this.listenNote >= 0) {
@@ -285,7 +344,7 @@ public final class LessonBar extends JPanel {
          this.paintLessonChips(g);
       } else {
          this.header(g, this.lesson.song().title(), TEXT, "Note " + (this.lesson.position() + 1) + " of " + this.lesson.song().length()
-            + "   misses " + this.lesson.misses() + "   L listen   R restart   A backing   0 free play");
+            + "   misses " + this.lesson.misses() + "   L listen   P in time   E by ear   R restart   A backing   0 free play");
          this.paintNotes(g, this.lesson.song(), Math.max(0, this.lesson.position() - 2), this.lesson.position(), NEXT, this.lessonChipsLeft() - 4);
          this.paintLessonChips(g);
       }
@@ -512,18 +571,21 @@ public final class LessonBar extends JPanel {
       int chipWidth = this.loopChipWidth();
       int chipHeight = HEIGHT - CHIP_TOP - MARGIN;
       Loop loop = this.looper.loop();
+      // The Band button names the groove the loop is, and dims once the loop holds layers of its own.
+      int groove = Groove.of(loop);
+      String band = groove >= 0 ? Groove.name(groove) : "Band";
       String[] labels = {
          this.looper.playing() ? "Stop" : "Play",
          this.looper.taking() ? "Cancel" : loop.full() ? "Full" : "Record",
-         "Slower", "Faster", loop.click() ? "Click on" : "Click off", "Undo", "Clear", "Songs"
+         band, "Slower", "Faster", loop.click() ? "Click on" : "Click off", "Undo", "Clear", "Send", "Songs"
       };
       // For a narrow window.
       String[] shorts = {
-         labels[0], this.looper.taking() ? "X" : loop.full() ? "Full" : "Rec", "Slow", "Fast", loop.click() ? "Click" : "Off", "Undo", "Clear", "Songs"
+         labels[0], this.looper.taking() ? "X" : loop.full() ? "Full" : "Rec", band, "Slow", "Fast", loop.click() ? "Click" : "Off", "Undo", "Clear", "Send", "Songs"
       };
       for (int chip = 0; chip < LOOP_CHIPS; chip++) {
          int x = MARGIN + chip * chipWidth;
-         boolean lit = chip == LOOP_RECORD && this.looper.taking() || chip == LOOP_PLAY && this.looper.playing();
+         boolean lit = chip == LOOP_RECORD && this.looper.taking() || chip == LOOP_PLAY && this.looper.playing() || chip == LOOP_BAND && groove >= 0;
          String label = labels[chip];
          if (g.getFontMetrics(chipFont(chipWidth)).stringWidth(label) > chipWidth - 8) {
             label = shorts[chip];
@@ -532,16 +594,21 @@ public final class LessonBar extends JPanel {
          if (g.getFontMetrics(HELP).stringWidth(key) > chipWidth - 6) {
             key = LOOP_KEYS[chip];
          }
+         // Band dims once the loop holds layers, and Send while it holds none.
+         boolean dim = chip == LOOP_BAND && !lit && !loop.layers().isEmpty() || chip == LOOP_SEND && loop.layers().isEmpty();
          paintChip(g, x, chipWidth, chipHeight, lit ? (chip == LOOP_RECORD ? RECORD : PLAYED) : CHIP, label,
-            chip == LOOP_RECORD && !lit && !loop.full() ? RECORD : TEXT, key, lit ? TEXT : SOFT);
+            chip == LOOP_RECORD && !lit && !loop.full() ? RECORD : dim ? SOFT : TEXT, key, lit ? TEXT : SOFT);
       }
    }
 
    /** A lesson's buttons at the right of the strip (see lessonChipAt), each with its key under its name; Listen is lit while it plays. */
    private void paintLessonChips(Graphics2D g) {
-      boolean done = this.lesson.finished();
-      String[] labels = done ? new String[]{"Again", this.onTune() ? "Reply" : "Next", "Songs"} : new String[]{"Listen", "Restart", "Songs"};
-      String[] keys = done ? new String[]{"R", this.onTune() ? "Space" : "T", "0"} : new String[]{"L", "R", "0"};
+      boolean done = this.done();
+      boolean running = this.timing != null && !done;
+      boolean byEar = this.echo != null && !done;
+      String[] labels = done ? new String[]{"Again", "In time", "By ear", this.onTune() ? "Reply" : "Next", "Songs"}
+         : new String[]{"Listen", running ? "Stop" : "In time", byEar ? "Stop" : "By ear", "Restart", "Songs"};
+      String[] keys = done ? new String[]{"R", "P", "E", this.onTune() ? "Space" : "T", "0"} : new String[]{"L", "P", "E", "R", "0"};
       int chipWidth = this.lessonChipWidth();
       int chipHeight = HEIGHT - CHIP_TOP - MARGIN;
       int left = this.lessonChipsLeft();
@@ -549,8 +616,9 @@ public final class LessonBar extends JPanel {
       g.setColor(BACKGROUND);
       g.fillRect(left - 4, CHIP_TOP, this.getWidth() - left + 4, HEIGHT - CHIP_TOP);
       for (int chip = 0; chip < LESSON_CHIPS; chip++) {
-         boolean lit = chip == 0 && this.listenNote >= 0;
-         paintChip(g, left + chip * chipWidth, chipWidth, chipHeight, lit ? LISTEN : CHIP, labels[chip], lit ? BACKGROUND : TEXT, keys[chip],
+         boolean lit = chip == 0 && (this.listenNote >= 0 || byEar && this.echoPlaying) || chip == 1 && running || chip == 2 && byEar;
+         Color fill = !lit ? CHIP : chip == 0 ? LISTEN : NEXT;
+         paintChip(g, left + chip * chipWidth, chipWidth, chipHeight, fill, labels[chip], lit ? BACKGROUND : TEXT, keys[chip],
             lit ? BACKGROUND : SOFT);
       }
    }
@@ -595,35 +663,64 @@ public final class LessonBar extends JPanel {
          if (x + width > right) {
             break;
          }
+         // By ear: the phrase's notes not played back yet are hidden, and the strip stops at the phrase's end.
+         boolean hidden = this.echo != null && song == this.echo.song() && note >= this.echo.position();
+         if (hidden && note >= this.echo.phraseEnd()) {
+            break;
+         }
          boolean now = note == current;
-         g.setColor(now ? lit : note < current ? PLAYED : CHIP);
+         // In time: the notes gone by unplayed show red.
+         boolean missed = this.timing != null && song == this.timing.song() && note < current && this.timing.grade(note) == Timing.MISSED;
+         g.setColor(now ? lit : missed ? MISSED : note < current ? PLAYED : CHIP);
          g.fillRoundRect(x + 2, CHIP_TOP, width - 4, chipHeight, 10, 10);
          int key = song.key(note);
+         String letter = hidden ? "?" : PianoPanel.LETTERS[key];
          g.setColor(now ? BACKGROUND : TEXT);
          g.setFont(LETTER_FONT);
          FontMetrics metrics = g.getFontMetrics();
-         g.drawString(PianoPanel.LETTERS[key], x + (width - metrics.stringWidth(PianoPanel.LETTERS[key])) / 2, CHIP_TOP + 23);
+         g.drawString(letter, x + (width - metrics.stringWidth(letter)) / 2, CHIP_TOP + 23);
          g.setFont(HELP);
          metrics = g.getFontMetrics();
          g.setColor(now ? BACKGROUND : SOFT);
-         String name = Song.noteName(key);
+         String name = hidden ? "" : Song.noteName(key);
          g.drawString(name, x + (width - metrics.stringWidth(name)) / 2, CHIP_TOP + 42);
          x += width;
       }
    }
 
-   /** The stars won and the misses, left of the lesson's buttons: smaller stars on a narrow strip, and only the lines that fit. */
+   /**
+    * The stars won and the misses (or, after an In time run, the notes on time, close, missed and wrong), left of the
+    * lesson's buttons: smaller stars on a narrow strip, and only the lines that fit.
+    */
    private void paintResult(Graphics2D g) {
-      int stars = this.lesson.stars();
-      int radius = this.getWidth() < 420 ? 12 : 16;
+      boolean timed = this.timingOver();
+      int stars = this.echoOver() ? this.echo.stars() : timed ? this.timing.stars() : this.lesson.stars();
+      int radius = this.getWidth() < 420 ? 8 : this.getWidth() < 640 ? 10 : 16;
       int textLeft = MARGIN + radius * 7 + 8;
       int room = this.lessonChipsLeft() - 8 - textLeft;
       this.paintStars(g, MARGIN + radius * 7 / 2, CHIP_TOP + 26, radius, stars);
       int misses = this.lesson.misses();
       g.setFont(HEADLINE);
       g.setColor(TEXT);
-      String line = misses == 0 ? "No misses!" : misses == 1 ? "1 miss" : misses + " misses";
-      g.drawString(line, textLeft, CHIP_TOP + 22);
+      if (this.echoOver()) {
+         g.drawString(fit(g.getFontMetrics(), this.echo.clean() + " of " + this.echo.phrases() + " first time", room), textLeft, CHIP_TOP + 22);
+         g.setFont(HELP);
+         g.setColor(SOFT);
+         String rest = this.echo.wrong() == 0 ? "Every phrase by ear, no wrong notes" : this.echo.wrong() + " wrong " + (this.echo.wrong() == 1 ? "note" : "notes");
+         g.drawString(fit(g.getFontMetrics(), rest, room), textLeft, CHIP_TOP + 42);
+         return;
+      }
+      String line = timed ? this.timing.count(Timing.ON_TIME) + " on time" : misses == 0 ? "No misses!" : misses == 1 ? "1 miss" : misses + " misses";
+      g.drawString(fit(g.getFontMetrics(), line, room), textLeft, CHIP_TOP + 22);
+      if (timed) {
+         int close = this.timing.count(Timing.CLOSE);
+         String rest = close + " close, " + (this.timing.song().length() - close - this.timing.count(Timing.ON_TIME)) + " missed, "
+            + this.timing.wrong() + " wrong";
+         g.setFont(HELP);
+         g.setColor(SOFT);
+         g.drawString(fit(g.getFontMetrics(), rest, room), textLeft, CHIP_TOP + 42);
+         return;
+      }
       boolean best = this.newBest && !this.onTune();
       int lineWidth = g.getFontMetrics().stringWidth(line);
       boolean beside = best && lineWidth + 16 + g.getFontMetrics().stringWidth("New best!") <= room;

@@ -50,6 +50,9 @@ public final class GameFrame extends JFrame {
    /** Hints: the search on the position grows this long per tick, until it has had HINT_THINK_MILLIS in all. */
    private static final int HINT_TICK_MILLIS = 60;
    private static final int HINT_THINK_MILLIS = 900;
+   /** A game sent to you plays back in its review one move this often (the first after REPLAY_FIRST_MILLIS), until you step yourself. */
+   private static final int REPLAY_MILLIS = 900;
+   private static final int REPLAY_FIRST_MILLIS = 1500;
    private static final Color TEXT = new Color(230, 235, 245);
    private static final Color QUIET_TEXT = new Color(150, 162, 186);
    private static final Color BUTTON = new Color(46, 58, 86);
@@ -114,6 +117,8 @@ public final class GameFrame extends JFrame {
    private boolean watching;
    /** The computer played X in this game, so it does not count in the record. */
    private boolean computerPlayedX;
+   /** Against the computer you play X (and open) or O; each rematch after a finished game swaps them. */
+   private boolean youX = true;
    private final Timer nextGameTimer = new Timer(WATCH_NEXT_GAME_MILLIS, event -> this.newGame(this.mode));
    /** Review (R, or the Review button once a game ends): the game looked over move by move; null while playing. */
    private Review review;
@@ -141,6 +146,18 @@ public final class GameFrame extends JFrame {
    private final JPanel reviewButtonHolder = new JPanel(new FlowLayout(FlowLayout.RIGHT, GAP, 4));
    /** While reviewing, in place of the record line: step back and forward, the next mistake, and Done. */
    private final JPanel reviewRow = new JPanel(new FlowLayout(FlowLayout.CENTER, GAP, 4));
+   /** In the review row: play the game on from the position shown, or take the slip shown again (P). */
+   private final JButton playFromButton = new JButton("Play from here");
+   private final JButton nextMistakeButton = new JButton("Next mistake");
+   /** Send, beside Review game once a game ends: copies the game's link (or code) for a friend to watch it play back (S). */
+   private final JButton sendButton = new JButton("Send");
+   /** A finished game someone sent: its review plays it back a move at a time, until a step of your own stops it. */
+   private final Timer replayTimer = new Timer(REPLAY_MILLIS, event -> this.replayStep());
+   private boolean replayStepping;
+   /** Watching a game sent to you (shown as Two players): the mode a click goes back to once it is over, or null. */
+   private Mode sentFrom;
+   /** This game was played on from a review, so it does not count in the record. */
+   private boolean fromReview;
    /** How to play (L, or the button beside the record before the first move): the lesson step shown, or -1 while playing. */
    private int lessonStep = -1;
    /** The step's task is done; a click (or Next) goes on. */
@@ -169,6 +186,12 @@ public final class GameFrame extends JFrame {
    /** The game's notes (M turns them off and on; the setting is kept in the record file). */
    private final Sounds sounds;
    private final JButton soundButton = new JButton("Sound");
+   /** Win in two: how many moves (code characters) led to the puzzle, and how it went (0 still open, 1 solved, -1 missed). */
+   private int puzzleFrom;
+   private int puzzleOutcome;
+   /** Puzzles solved and missed since the window opened (without hints). */
+   private int puzzlesSolved;
+   private int puzzlesMissed;
 
    /** {@code page} and {@code code} come from the arguments (see Main); either may be null. */
    public GameFrame(String page, String code) {
@@ -179,6 +202,8 @@ public final class GameFrame extends JFrame {
       this.sounds = Sounds.open(this.record.soundOn());
       if (this.mode == Mode.FRIEND) {
          this.restoreFriendGame();
+      } else if (this.mode == Mode.PUZZLE) {
+         this.startPuzzle();
       }
       this.computerTimer.setRepeats(false);
       this.nextGameTimer.setRepeats(false);
@@ -376,7 +401,7 @@ public final class GameFrame extends JFrame {
          button.setFocusable(false);
          button.addActionListener(event -> {
             this.takeOver();
-            this.newGame(choice);
+            this.rematch(choice);
          });
          this.modeButtons[choice.ordinal()] = button;
          bar.add(button);
@@ -392,6 +417,13 @@ public final class GameFrame extends JFrame {
       }
       if (bar.getPreferredSize().width > width) {
          this.soundButton.setText("♪");   // a note, on a phone-sized board
+      }
+      if (bar.getPreferredSize().width > width && !column) {
+         // An upright phone: the shortest labels, closer together, so Sound (the only way to mute without a keyboard) stays.
+         for (Mode choice : Mode.values()) {
+            this.modeButtons[choice.ordinal()].setText(choice.tinyLabel);
+         }
+         bar.setLayout(new FlowLayout(FlowLayout.CENTER, 2, 4));
       }
       if (bar.getPreferredSize().width > width) {
          bar.remove(this.soundButton);   // no room on a short screen: M still works
@@ -448,6 +480,10 @@ public final class GameFrame extends JFrame {
       this.reviewButton.setFocusable(false);
       this.reviewButton.addActionListener(event -> this.startReview());
       this.reviewButtonHolder.add(this.reviewButton);
+      this.sendButton.setFocusable(false);
+      this.sendButton.setToolTipText("Copy a " + this.thing() + " to this game, for a friend to watch it play back (S)");
+      this.sendButton.addActionListener(event -> this.sendGame());
+      this.reviewButtonHolder.add(this.sendButton);
       this.learnButton.setFocusable(false);
       this.learnButton.setToolTipText("Learn the rules in six moves (L)");
       this.learnButton.addActionListener(event -> this.startLesson());
@@ -458,7 +494,8 @@ public final class GameFrame extends JFrame {
       this.reviewButtonHolder.add(this.hintsButton);
       this.addReviewButton("<", "Back a move (left arrow)", () -> this.reviewJump(this.reviewAt - 1, false));
       this.addReviewButton(">", "Forward a move (right arrow)", () -> this.reviewJump(this.reviewAt + 1, true));
-      this.addReviewButton("Next mistake", "The next mistake or blunder (N)", this::nextMistake);
+      this.addBarButton(this.nextMistakeButton, "The next mistake or blunder (N)", this::nextMistake, this.reviewRow);
+      this.addBarButton(this.playFromButton, "Play on from here, or take a slip again (P)", this::playFrom, this.reviewRow);
       this.addReviewButton("Done", "Back to the game (Esc)", this::endReview);
    }
 
@@ -492,6 +529,26 @@ public final class GameFrame extends JFrame {
       return this.friendPage == null ? "code" : "link";
    }
 
+   /**
+    * Starts over in the given mode; straight after a game you finished against the computer, another game against it
+    * swaps the sides, so the computer opens every other game.
+    */
+   private void rematch(Mode choice) {
+      if (swapsSides(this.mode, choice, this.state.winner, this.computerPlayedX)) {
+         this.youX = !this.youX;
+         this.newGame(choice);
+         this.notice = this.youX ? "Rematch: you are X and open." : "Rematch: you are O, the computer opens.";
+         this.refresh();
+         return;
+      }
+      this.newGame(choice);
+   }
+
+   /** True when a new game in {@code choice} is a rematch of a finished game against the computer that you played. */
+   static boolean swapsSides(Mode before, Mode choice, String winner, boolean computerPlayedX) {
+      return before.vsComputer() && choice.vsComputer() && winner != null && !computerPlayedX;
+   }
+
    /** Starts over in the given mode. */
    private void newGame(Mode choice) {
       this.stopReview();
@@ -501,11 +558,15 @@ public final class GameFrame extends JFrame {
       this.nextGameTimer.stop();
       this.computerPlayedX = this.watching;
       this.hinted = false;
+      this.fromReview = false;
+      this.sentFrom = null;
       boolean backToFriend = choice == Mode.FRIEND && this.mode != Mode.FRIEND;
       this.mode = choice;
       this.record.setLastMode(choice);
       if (backToFriend) {
          this.restoreFriendGame();   // the game with the friend, which another mode only set aside
+      } else if (choice == Mode.PUZZLE) {
+         this.startPuzzle();
       } else {
          this.setState(new GameState());
          this.moves = "";
@@ -514,6 +575,36 @@ public final class GameFrame extends JFrame {
       }
       this.refresh();
       this.moveSoon();
+   }
+
+   /** Win in two: a new puzzle on the board, you as X to move (and X again in the games after it). */
+   private void startPuzzle() {
+      this.moves = Puzzle.make(this.random);
+      this.setState(FriendLink.replay(this.moves));
+      this.puzzleFrom = this.moves.length();
+      this.puzzleOutcome = 0;
+      this.youX = true;
+      this.computerPlayedX = true;   // the moves before the puzzle were the computer's, so a review calls the sides X and O
+   }
+
+   /** How many moves have been played since the puzzle was set. */
+   private int puzzlePlayed() {
+      return (this.moves.length() - this.puzzleFrom) / 2;
+   }
+
+   /** After a move in a puzzle: solved once the third move wins the game, missed once the first lets O off or the third does not win. */
+   private void judgePuzzle() {
+      if (this.mode != Mode.PUZZLE || this.fromReview || this.puzzleOutcome != 0) {
+         return;
+      }
+      int played = this.puzzlePlayed();
+      if (played == 1 && !Puzzle.forces(this.state) || played == 3 && !"X".equals(this.state.winner)) {
+         this.puzzleOutcome = -1;
+         this.puzzlesMissed += this.hinted ? 0 : 1;
+      } else if (played == 3) {
+         this.puzzleOutcome = 1;
+         this.puzzlesSolved += this.hinted ? 0 : 1;
+      }
    }
 
    /**
@@ -530,6 +621,7 @@ public final class GameFrame extends JFrame {
       }
       this.watching = !this.watching;
       this.computerPlayedX |= this.watching;
+      this.youX |= this.watching;   // a click takes over as X
       this.computerTimer.stop();
       this.nextGameTimer.stop();
       this.refresh();
@@ -568,6 +660,10 @@ public final class GameFrame extends JFrame {
          this.status.setText("That is not a game " + this.thing() + ".");
          return;
       }
+      if (sentGame(game, code, this.record.friendMoves())) {
+         this.watchSentGame(code, game);
+         return;
+      }
       this.takeOver();
       this.computerTimer.stop();
       this.mode = Mode.FRIEND;
@@ -576,6 +672,55 @@ public final class GameFrame extends JFrame {
       this.moves = code;
       this.friendWaiting = false;
       this.saveFriendGame();
+      this.refresh();
+   }
+
+   /**
+    * A finished game that does not carry on the game with a friend kept here was sent to be watched, not answered (a
+    * friend's game-winning move, which does carry it on, still opens in Friend by link).
+    */
+   static boolean sentGame(GameState game, String code, String friendMoves) {
+      return game.winner != null && (friendMoves.isEmpty() || !code.startsWith(friendMoves));
+   }
+
+   /**
+    * A game sent to you opens in its review at the first move and plays itself back, every move graded as it lands.
+    * It is shown as Two players (X and O by name, nothing counted, the game with a friend left as it was); the click
+    * that starts a new game afterwards goes back to the mode you had, which is still the one kept in the record.
+    */
+   private void watchSentGame(String code, GameState game) {
+      Mode back = this.mode;
+      this.takeOver();
+      this.newGame(Mode.TWO_PLAYERS);
+      this.record.setLastMode(back);
+      this.sentFrom = back;
+      this.setState(game);
+      this.moves = code;
+      this.startReview();
+      this.reviewJump(0, false);
+      this.replayTimer.setInitialDelay(REPLAY_FIRST_MILLIS);
+      this.replayTimer.restart();
+      this.refresh();
+   }
+
+   /** One move of a sent game's play-back; stops at the end. */
+   private void replayStep() {
+      if (this.review == null || this.reviewAt >= this.review.length()) {
+         this.replayTimer.stop();
+         this.refresh();
+         return;
+      }
+      this.replayStepping = true;
+      this.reviewJump(this.reviewAt + 1, true);
+      this.replayStepping = false;
+   }
+
+   /** Send (S), once a game ends: its link (or code) on the clipboard, for a friend to open and watch it play back. */
+   final void sendGame() {
+      if (this.state.winner == null || this.watching || this.review != null || this.lessonStep >= 0) {
+         return;
+      }
+      this.notice = this.copyFriendLink() ? "Copied! Send it to show the game." : "Could not reach the clipboard.";
       this.refresh();
    }
 
@@ -802,11 +947,11 @@ public final class GameFrame extends JFrame {
 
    /** Who moves after the player previewing a move, as the status line names them. */
    private String opponent() {
-      return this.lessonStep >= 0 ? "O" : this.mode.vsComputer() ? "the computer" : this.mode == Mode.FRIEND ? "your friend" : this.state.xTurn ? "O" : "X";
+      return this.lessonStep >= 0 ? "O" : this.mode.againstComputer() ? "the computer" : this.mode == Mode.FRIEND ? "your friend" : this.state.xTurn ? "O" : "X";
    }
 
    private boolean computerToMove() {
-      return this.lessonStep < 0 && this.state.winner == null && (this.watching || this.mode.vsComputer() && !this.state.xTurn);
+      return this.lessonStep < 0 && this.state.winner == null && (this.watching || this.mode.againstComputer() && this.state.xTurn != this.youX);
    }
 
    /** A cell was clicked: play there, or start over if the game has ended. Clicks wait while the computer thinks. */
@@ -823,7 +968,7 @@ public final class GameFrame extends JFrame {
       }
       this.takeOver();
       if (this.state.winner != null) {
-         this.newGame(this.mode);
+         this.rematch(this.sentFrom != null ? this.sentFrom : this.mode);
          return;
       }
       if (this.computerToMove() || this.mode == Mode.FRIEND && this.friendWaiting) {
@@ -861,7 +1006,7 @@ public final class GameFrame extends JFrame {
          return;
       }
       int win = Computer.winningMove(this.state, this.state.legalMoves());
-      if (win >= 0 || !this.watching && this.mode != Mode.HARD) {
+      if (win >= 0 || !this.watching && this.mode == Mode.EASY) {
          this.computerPlays(win >= 0 ? win : Computer.easyMove(this.state, this.random));
          return;
       }
@@ -904,10 +1049,13 @@ public final class GameFrame extends JFrame {
       return this.computerThink == null ? null : this.computerThink.attention();
    }
 
-   /** After any move: count a finished game against the computer, redraw, and hand the turn to the computer if it is O's. */
+   /** After any move: count a finished game against the computer, redraw, and hand the turn to the computer if it is its. */
    private void moved() {
-      if (this.state.winner != null && this.mode.vsComputer() && !this.computerPlayedX && !this.hinted) {
-         this.record.add(this.mode, this.state.winner);
+      this.judgePuzzle();
+      String winner = this.state.winner;
+      if (winner != null && this.mode.vsComputer() && !this.computerPlayedX && !this.hinted && !this.fromReview) {
+         // The record counts from your side: playing O, an O win is yours.
+         this.record.add(this.mode, this.youX || GameState.DRAW.equals(winner) ? winner : "X".equals(winner) ? "O" : "X");
       }
       this.refresh();
       if (this.watching && this.state.winner != null) {
@@ -969,10 +1117,13 @@ public final class GameFrame extends JFrame {
       boolean friend = this.mode == Mode.FRIEND;
       // One button beside the record: Review game at the end, How to play before the first move (unless hints are on), else Hints.
       this.reviewButton.setVisible(reviewable);
+      this.sendButton.setVisible(reviewable);
       this.learnButton.setVisible(fresh && !this.hints);
       this.hintsButton.setVisible(winner == null && !(fresh && !this.hints));
       String[] tallies = this.watching ? new String[]{"Games the computer plays X in do not count.", "Computer's games don't count."}
          : this.hinted && winner == null ? new String[]{"With hints, this game won't count.", "Hints on: won't count."}
+         : this.fromReview && winner == null && this.mode.vsComputer() ? new String[]{"Played on from a review: won't count.", "From a review: won't count."}
+         : this.mode == Mode.PUZZLE ? new String[]{"Puzzles: " + this.puzzlesSolved + " solved, " + this.puzzlesMissed + " missed.", this.puzzlesSolved + " solved, " + this.puzzlesMissed + " missed"}
          : this.mode.vsComputer() ? new String[]{level + ": " + this.record.describe(this.mode), level + ": " + this.record.describeShort(this.mode), this.record.describeShort(this.mode)}
          : new String[]{" "};
       this.fitTally(tallies, !friend && !this.watching);
@@ -992,9 +1143,9 @@ public final class GameFrame extends JFrame {
          return;
       }
       String mine = this.friendWaiting == this.state.xTurn ? "O" : "X";   // Friend by link: the side this screen plays
-      String xName = this.watching ? "Computer" : this.lessonStep >= 0 || this.mode.vsComputer() ? "You"
+      String xName = this.watching ? "Computer" : this.lessonStep >= 0 ? "You" : this.mode.againstComputer() ? (this.youX ? "You" : "Computer")
          : this.mode == Mode.FRIEND ? ("X".equals(mine) ? "You" : "Friend") : "Player X";
-      String oName = this.watching || this.lessonStep < 0 && this.mode.vsComputer() ? "Computer" : this.lessonStep >= 0 ? "O"
+      String oName = this.watching ? "Computer" : this.lessonStep >= 0 ? "O" : this.mode.againstComputer() ? (this.youX ? "Computer" : "You")
          : this.mode == Mode.FRIEND ? ("O".equals(mine) ? "You" : "Friend") : "Player O";
       String winner = this.state.winner;
       this.faceOff.show(xName, oName, this.state.boardResults, winner == null ? (this.state.xTurn ? "X" : "O") : null, winner,
@@ -1063,6 +1214,7 @@ public final class GameFrame extends JFrame {
          this.lessonGo(this.lessonStep + 1);
       } else {
          this.endLesson();
+         this.youX = true;   // the lesson taught X's side
          this.newGame(this.mode.vsComputer() ? this.mode : Mode.EASY);
       }
    }
@@ -1139,7 +1291,7 @@ public final class GameFrame extends JFrame {
          this.hintChances = null;
          return;
       }
-      this.hinted |= this.mode.vsComputer();
+      this.hinted |= this.mode.againstComputer();
       if (!this.moves.equals(this.thinkFor)) {
          this.think = new Computer.Think(this.state);
          this.thinkFor = this.moves;
@@ -1243,6 +1395,7 @@ public final class GameFrame extends JFrame {
 
    private void stopReview() {
       this.reviewTimer.stop();
+      this.replayTimer.stop();
       this.review = null;
    }
 
@@ -1250,6 +1403,9 @@ public final class GameFrame extends JFrame {
    final void reviewJump(int at, boolean drawIn) {
       if (this.review == null) {
          return;
+      }
+      if (!this.replayStepping) {
+         this.replayTimer.stop();   // a step of your own takes over from a sent game's play-back
       }
       at = Math.max(0, Math.min(this.review.length(), at));
       if (at == this.reviewAt) {
@@ -1299,6 +1455,10 @@ public final class GameFrame extends JFrame {
             this.startReview();
             return true;
          }
+         if (keyCode == KeyEvent.VK_S && this.state.winner != null) {
+            this.sendGame();
+            return true;
+         }
          if (keyCode == KeyEvent.VK_L) {
             this.startLesson();
             return true;
@@ -1326,6 +1486,9 @@ public final class GameFrame extends JFrame {
             break;
          case KeyEvent.VK_N:
             this.nextMistake();
+            break;
+         case KeyEvent.VK_P:
+            this.playFrom();
             break;
          case KeyEvent.VK_ESCAPE:
          case KeyEvent.VK_R:
@@ -1360,7 +1523,53 @@ public final class GameFrame extends JFrame {
       return grade != null && grade.slip() ? this.review.better[this.reviewAt - 1] : -1;
    }
 
+   /**
+    * Play from here (P) picks the game up at the position this returns while the review shows the game after {@code at}
+    * moves: just before the move shown when it was an inaccuracy or worse (the gold ring's move), so the slip can be
+    * taken again, else the position shown. With {@code vsComputer} only your slips (X's with {@code youX}, else O's) are retaken.
+    */
+   static int playFromAt(Review review, int at, boolean vsComputer, boolean youX) {
+      Review.Grade grade = at == 0 ? null : review.grade(at - 1);
+      return grade != null && grade.slip() && (!vsComputer || review.byX(at - 1) == youX) ? at - 1 : at;
+   }
+
+   /** The review's position picked up as a game of its own, in the same mode (Two players for a game with a friend, which stays as it was). */
+   private void playFrom() {
+      if (this.review == null) {
+         return;
+      }
+      int at = playFromAt(this.review, this.reviewAt, this.mode.againstComputer(), this.youX);
+      if (this.review.positions[at].winner != null) {
+         return;
+      }
+      boolean redo = at < this.reviewAt;
+      String code = this.moves.substring(0, at * 2);
+      this.newGame(this.mode == Mode.FRIEND ? Mode.TWO_PLAYERS : this.mode);
+      this.setState(FriendLink.replay(code));
+      this.moves = code;
+      this.fromReview = true;
+      this.notice = redo ? "Move " + (at + 1) + " again: find a better one." : at == 0 ? "Back to the start." : "Playing on from move " + at + ".";
+      this.refresh();
+      this.moveSoon();
+   }
+
+   /** Play from here, or Redo move 12 when the move shown is a slip to take again; shortened when the row is wider than the bars. */
+   private void refreshPlayFrom() {
+      int at = playFromAt(this.review, this.reviewAt, this.mode.againstComputer(), this.youX);
+      boolean redo = at < this.reviewAt;
+      this.playFromButton.setEnabled(this.review.positions[at].winner == null);
+      this.playFromButton.setText(redo ? "Redo move " + this.reviewAt : "Play from here");
+      this.nextMistakeButton.setText("Next mistake");
+      if (this.reviewRow.getPreferredSize().width > this.barsWidth) {
+         this.playFromButton.setText(redo ? "Redo" : "Play on");
+      }
+      if (this.reviewRow.getPreferredSize().width > this.barsWidth) {
+         this.nextMistakeButton.setText("Mistake");   // the column beside the board: Done must stay on the row
+      }
+   }
+
    private void refreshReview() {
+      this.refreshPlayFrom();
       this.statusLine = this.notice != null ? this.notice : this.reviewStatus();
       this.notice = null;
       this.status.setText(this.statusLine);
@@ -1373,7 +1582,7 @@ public final class GameFrame extends JFrame {
    private String reviewStatus() {
       Review review = this.review;
       if (this.reviewAt == 0) {
-         return "The start. Step through with > or the arrows.";
+         return this.replayTimer.isRunning() ? "Sent to you: watch the game play back." : "The start. Step through with > or the arrows.";
       }
       int k = this.reviewAt - 1;
       if (this.reviewAt == review.length() && review.done()) {
@@ -1421,7 +1630,7 @@ public final class GameFrame extends JFrame {
 
    /** What the review calls a side: you and the computer in a game against it, else X and O. */
    private String side(boolean x) {
-      return this.mode.vsComputer() && !this.computerPlayedX ? (x ? "you" : "the computer") : x ? "X" : "O";
+      return this.mode.againstComputer() && !this.computerPlayedX ? (x == this.youX ? "you" : "the computer") : x ? "X" : "O";
    }
 
    private static String capital(String text) {
@@ -1436,6 +1645,9 @@ public final class GameFrame extends JFrame {
       if (this.mode == Mode.FRIEND) {
          return this.friendStatusText();
       }
+      if (this.mode == Mode.PUZZLE && !this.fromReview) {
+         return this.puzzleText();
+      }
       String winner = this.state.winner;
       if (this.watching) {
          return winner == null ? "Computer vs computer: click to take over."
@@ -1445,10 +1657,29 @@ public final class GameFrame extends JFrame {
          return winner == null ? (this.state.xTurn ? "X" : "O") + " to move, " + this.whereToPlay()
             : (GameState.DRAW.equals(winner) ? "A draw." : winner + " wins!") + " Click any cell to play again.";
       }
+      String mine = this.youX ? "X" : "O";
       if (winner != null) {
-         return ("X".equals(winner) ? "You win!" : "O".equals(winner) ? "The computer wins." : "A draw.") + " Click any cell to play again.";
+         return (GameState.DRAW.equals(winner) ? "A draw." : mine.equals(winner) ? "You win!" : "The computer wins.")
+            + " Click to play again as " + (this.youX ? "O" : "X") + ".";
       }
-      return this.state.xTurn ? "Your move (X), " + this.whereToPlay() : "The computer (O) is thinking...";
+      return this.state.xTurn == this.youX ? "Your move (" + mine + "), " + this.whereToPlay() : "The computer (" + (this.youX ? "O" : "X") + ") is thinking...";
+   }
+
+   /** Kept short, to fit over a phone-sized board: the line does not wrap. */
+   private String puzzleText() {
+      String winner = this.state.winner;
+      if (winner != null) {
+         return (this.puzzleOutcome > 0 ? "Solved!" : "X".equals(winner) ? "You win." : GameState.DRAW.equals(winner) ? "A draw." : "The computer wins.")
+            + " Click for the next puzzle.";
+      }
+      if (!this.state.xTurn) {
+         return this.puzzleOutcome < 0 ? "Not that one: the computer can get away." : "The computer looks for a way out...";
+      }
+      int played = this.puzzlePlayed();
+      return played == 0 ? "Win in two: find X's move that cannot fail."
+         : played == 2 && this.puzzleOutcome == 0 ? "No way out. Now win the game."
+         : played == 2 ? "It got away. Play on, or try a new puzzle."
+         : "Your move (X), " + this.whereToPlay();
    }
 
    /** Where the side to move may play, kept short to fit over a phone-sized board: "on the top right board." */

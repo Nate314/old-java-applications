@@ -380,16 +380,174 @@ public final class Progression {
 	public List<int[]> melody() {
 		List<int[]> notes = new ArrayList<>();
 		for (int[] note : melody) {
-			int pitch = note[1] + shift(position);
-			while (pitch < Look.LOW_NOTE) {
-				pitch += 12;
-			}
-			while (pitch > Look.HIGH_NOTE) {
-				pitch -= 12;
-			}
-			notes.add(new int[] { note[0], pitch, note[2] });
+			notes.add(new int[] { note[0], heard(note), note[2] });
 		}
 		return notes;
+	}
+
+	/** A kept note's pitch in this key, moved an octave at a time into the keyboard's C3 to C7. */
+	private int heard(int[] note) {
+		int pitch = note[1] + shift(position);
+		while (pitch < Look.LOW_NOTE) {
+			pitch += 12;
+		}
+		while (pitch > Look.HIGH_NOTE) {
+			pitch -= 12;
+		}
+		return pitch;
+	}
+
+	/** Takes out the note that starts at {@code slot} and sounds {@code pitch} in this key; false if there is none. */
+	public boolean removeNote(int slot, int pitch) {
+		return melody.removeIf(note -> note[0] == slot && heard(note) == pitch);
+	}
+
+	/** The note of the key nearest to {@code pitch} (which may fall between two notes) from {@code low} to {@code high}. */
+	public int nearestInKey(double pitch, int low, int high) {
+		java.util.Set<Integer> inKey = new java.util.HashSet<>();
+		for (int note : scale()) {
+			inKey.add(Math.floorMod(note, 12));
+		}
+		int best = -1;
+		for (int note = low; note <= high; note++) {
+			if (inKey.contains(note % 12) && (best < 0 || Math.abs(note - pitch) < Math.abs(best - pitch))) {
+				best = note;
+			}
+		}
+		return best;
+	}
+
+	/** One bar's rhythm, as note lengths in eighths (each adds up to a bar); the last bar uses an ending. */
+	private static final int[][] RHYTHMS = { { 2, 2, 2, 2 }, { 3, 1, 2, 2 }, { 2, 1, 1, 2, 2 }, { 4, 2, 2 }, { 2, 2, 4 }, { 3, 3, 2 },
+			{ 1, 1, 2, 4 }, { 2, 1, 1, 4 } };
+	private static final int[][] ENDINGS = { { 4, 4 }, { 2, 2, 4 }, { 8 }, { 2, 6 } };
+	/** The range a written tune keeps to (C4 to A5), where a flute sings. */
+	static final int TUNE_LOW = 60, TUNE_HIGH = 81;
+
+	/**
+	 * Writes a new melody over the chords, in place of the one there: a bar's rhythm (one rhythm for most bars and a
+	 * second for every fourth of a four-bar phrase, so it repeats as tunes do), a note of the bar's chord on every beat,
+	 * a note of the key between beats, mostly by step, and the last note long on the last chord's root.
+	 */
+	public void compose(java.util.Random random) {
+		melody.clear();
+		int bars = degrees.size();
+		int[] main = RHYTHMS[random.nextInt(RHYTHMS.length)], answer = RHYTHMS[random.nextInt(RHYTHMS.length)];
+		int[] ending = ENDINGS[random.nextInt(ENDINGS.length)];
+		java.util.Set<Integer> inKey = new java.util.HashSet<>();
+		for (int note : scale()) {
+			inKey.add(Math.floorMod(note, 12));
+		}
+		int previous = 67;
+		for (int bar = 0; bar < bars; bar++) {
+			java.util.Set<Integer> chord = new java.util.HashSet<>();
+			for (int note : triad(degrees.get(bar))) {
+				chord.add(Math.floorMod(note, 12));
+			}
+			int root = Math.floorMod(triad(degrees.get(bar))[0], 12);
+			int[] rhythm = bar == bars - 1 ? ending : bar % 4 == 2 ? answer : main;
+			for (int k = 0, eighth = 0; k < rhythm.length; eighth += rhythm[k++]) {
+				boolean last = bar == bars - 1 && k == rhythm.length - 1;
+				java.util.Set<Integer> allowed = last ? java.util.Collections.singleton(root) : eighth % 2 == 0 ? chord : inKey;
+				previous = nextNote(random, previous, allowed);
+				addNote(bar * EIGHTHS + eighth, previous, rhythm[k]);
+			}
+		}
+	}
+
+	/** A note in the tune's range from {@code allowed} pitch classes, near {@code previous}: steps most, leaps less. */
+	private static int nextNote(java.util.Random random, int previous, java.util.Set<Integer> allowed) {
+		List<Integer> notes = new ArrayList<>();
+		List<Integer> weights = new ArrayList<>();
+		int total = 0, nearest = -1;
+		for (int pitch = TUNE_LOW; pitch <= TUNE_HIGH; pitch++) {
+			if (!allowed.contains(pitch % 12)) {
+				continue;
+			}
+			int distance = Math.abs(pitch - previous);
+			if (nearest < 0 || distance < Math.abs(nearest - previous)) {
+				nearest = pitch;
+			}
+			int weight = distance == 0 ? 1 : distance <= 2 ? 6 : distance <= 4 ? 4 : distance <= 7 ? 1 : 0;
+			if (weight > 0) {
+				notes.add(pitch);
+				weights.add(weight);
+				total += weight;
+			}
+		}
+		if (total == 0) {
+			return nearest; // nothing within a fifth: the nearest there is
+		}
+		for (int i = 0, pick = random.nextInt(total);; pick -= weights.get(i++)) {
+			if (pick < weights.get(i)) {
+				return notes.get(i);
+			}
+		}
+	}
+
+	/**
+	 * The chords of the key that fit the melody best, one a bar for the bars there are (Write a tune the other way
+	 * round). Each eighth of a bar scores its sounding notes for the chord: plus when a note is in it, minus when not,
+	 * counting most on beat 1, then beat 3, then the other beats, least between beats, where passing notes go. The
+	 * chords that usually follow one another, a home chord to start and end, and the bar's own chord count a little,
+	 * a diminished chord a little against; the best whole run is found bar by bar. A bar with no notes keeps its chord.
+	 */
+	public int[] fitChords() {
+		int bars = degrees.size();
+		if (bars == 0) {
+			return new int[0];
+		}
+		int[][] score = new int[bars][8];
+		for (int bar = 0; bar < bars; bar++) {
+			for (int degree = 1; degree <= 7; degree++) {
+				java.util.Set<Integer> chord = new java.util.HashSet<>();
+				for (int note : triad(degree)) {
+					chord.add(Math.floorMod(note, 12));
+				}
+				int s = (degree == degrees.get(bar) ? 1 : 0) + (quality(degree).equals("dim") ? -6 : 0);
+				s += (bar == 0 || bar == bars - 1) && degree == 1 ? 4 : 0;
+				boolean heard = false;
+				for (int[] note : melody()) {
+					for (int e = Math.max(note[0], bar * EIGHTHS); e < Math.min(note[0] + note[2], (bar + 1) * EIGHTHS); e++) {
+						int at = e % EIGHTHS, weight = at == 0 ? 8 : at == 4 ? 6 : at % 2 == 0 ? 4 : 2;
+						s += chord.contains(note[1] % 12) ? weight : -weight;
+						heard = true;
+					}
+				}
+				score[bar][degree] = heard || degree == degrees.get(bar) ? s : -1000;
+			}
+		}
+		// Best total ending on each chord, bar by bar, and the chord before it.
+		int[][] best = new int[bars][8], from = new int[bars][8];
+		for (int degree = 1; degree <= 7; degree++) {
+			best[0][degree] = score[0][degree];
+		}
+		for (int bar = 1; bar < bars; bar++) {
+			for (int degree = 1; degree <= 7; degree++) {
+				best[bar][degree] = Integer.MIN_VALUE;
+				for (int before = 1; before <= 7; before++) {
+					int pull = 0;
+					for (int next : NEXT[before]) {
+						pull = next == degree ? 2 : pull;
+					}
+					int total = best[bar - 1][before] + pull + score[bar][degree];
+					if (total > best[bar][degree]) {
+						best[bar][degree] = total;
+						from[bar][degree] = before;
+					}
+				}
+			}
+		}
+		int[] fitted = new int[bars];
+		for (int degree = 1; degree <= 7; degree++) {
+			if (fitted[bars - 1] == 0 || best[bars - 1][degree] > best[bars - 1][fitted[bars - 1]]) {
+				fitted[bars - 1] = degree;
+			}
+		}
+		for (int bar = bars - 1; bar > 0; bar--) {
+			fitted[bar - 1] = from[bar][fitted[bar]];
+		}
+		return fitted;
 	}
 
 	/** The melody's notes that start at {@code slot}, as {slot, pitch, length}. */

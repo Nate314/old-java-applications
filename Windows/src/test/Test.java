@@ -17,6 +17,7 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import java.util.function.Supplier;
 
 /**
@@ -31,11 +32,16 @@ public class Test {
    static final String SHOW_SHORTCUTS = "Show shortcuts";
    static final String HIDE_SHORTCUTS = "Hide shortcuts";
    static final String KEY_SIZE = "Key size: ";
+   static final String NAME = " Windows";
+   static final String LET_GO_TUCK = " Tuck in";
+   /** How long the key stays out of its side after the pointer leaves it. */
+   static final int TUCK_BACK_MS = 1500;
    /** The dock a phone gets: at most this wide, the key this wide at its left, under a strip this tall. */
    static final int DOCK_WIDTH = 420;
    static final int DOCK_KEY = 144;
    static final int DOCK_STRIP = 32;
-   static final int DOCK_HEIGHT = 196;
+   /** Four rows of keys at least 44 px tall: E and D, R and Tab, the arrows, Practice, Show me, Scan to press and the backlight. */
+   static final int DOCK_HEIGHT = 240;
    /** The room the dock leaves under it, for the taskbar. */
    static final int DOCK_TASKBAR = 48;
 
@@ -107,12 +113,14 @@ public class Test {
       JFrame frame = new JFrame(TITLE);
       // After the first component: in the browser, that is what puts the saved files in place.
       Placement place = Placement.load(file);
+      WindowsKey.light(place.light);
       boolean dock = dock(screen.width, screen.height);
       // A finger does not hover, and the dock has no switch for it.
       java.util.function.BooleanSupplier hover = () -> place.hover && !dock;
       WindowsKey key = new WindowsKey(keys, hover);
       JPanel grip = new JPanel(new BorderLayout());
-      JLabel name = new JLabel(" Windows");
+      JLabel name = new JLabel(NAME);
+      name.setToolTipText("Drag to move. Let go partly off the left or right side to tuck it in there.");
       JButton close = stripButton(() -> "×");
       grip.setBackground(BAR);
       name.setForeground(new Color(170, 176, 190));
@@ -130,6 +138,16 @@ public class Test {
          place.save(file);
       }, key);
       shelf.setDock(dock);
+      shelf.setScanning(place.scan);
+      shelf.scanChanged = () -> {
+         place.scan = shelf.scanning();
+         place.save(file);
+      };
+      shelf.lightChanged = () -> {
+         place.light = WindowsKey.light;
+         place.save(file);
+         frame.repaint();
+      };
       shelf.setVisible(place.shelf);
       if (!place.slid) {
          key.teach(WindowsKey.LESSON_WAIT);
@@ -153,6 +171,10 @@ public class Test {
       };
       nameSize.run();
       JButton[] signs = dock ? new JButton[] {more, close} : new JButton[] {size, more, close};
+      JPanel top = new JPanel(new BorderLayout());
+      // Tucked into a side (place.tuck), the window is this tab there until it is brought out (out[0]).
+      EdgeTab tab = new EdgeTab();
+      boolean[] out = {false};
       // Sizes everything for the scale picked and puts the window back on the screen, its bottom right corner kept.
       Runnable fit = () -> {
          if (dock) {
@@ -171,6 +193,21 @@ public class Test {
             return;
          }
          double s = place.scale();
+         boolean tucked = place.tuck != 0 && !out[0];
+         top.setVisible(!tucked);
+         key.setVisible(!tucked);
+         tab.setVisible(tucked);
+         if (tucked) {
+            tab.side = place.tuck;
+            int tw = (int) Math.round(EdgeTab.WIDTH * s);
+            int th = (int) Math.round((HEIGHT - 24) * s);
+            tab.setPreferredSize(new Dimension(tw, th));
+            frame.setBounds(place.tuck < 0 ? 0 : screen.width - tw,
+               Math.max(0, Math.min(frame.getY() + frame.getHeight(), screen.height) - th), tw, th);
+            frame.validate();
+            frame.repaint();
+            return;
+         }
          int w = (int) Math.round(WIDTH * s);
          int h = (int) Math.round((shelf.isVisible() ? HEIGHT + ShortcutShelf.HEIGHT : HEIGHT) * s);
          grip.setPreferredSize(new Dimension(w, (int) Math.round(24 * s)));
@@ -181,7 +218,9 @@ public class Test {
          }
          name.setFont(new Font("SansSerif", Font.PLAIN, (int) Math.round(11 * s)));
          shelf.setPreferredSize(new Dimension(w, (int) Math.round(ShortcutShelf.HEIGHT * s)));
-         int x = Math.max(0, Math.min(frame.getX() + frame.getWidth() - w, screen.width - w));
+         // Brought out of a side, it lies against that side.
+         int x = place.tuck < 0 ? 0 : place.tuck > 0 ? screen.width - w
+            : Math.max(0, Math.min(frame.getX() + frame.getWidth() - w, screen.width - w));
          int y = Math.max(0, Math.min(frame.getY() + frame.getHeight(), screen.height) - h);
          frame.setBounds(x, y, w, h);
          frame.validate();
@@ -219,28 +258,78 @@ public class Test {
       buttons.add(close, BorderLayout.EAST);
       grip.add(name, BorderLayout.CENTER);
       grip.add(buttons, BorderLayout.EAST);
-      JPanel top = new JPanel(new BorderLayout());
       top.add(grip, BorderLayout.NORTH);
       top.add(shelf, BorderLayout.CENTER);
-      // No title bar, so the strip above the key moves the window.
+      boolean[] dragging = {false};
+      // Brought out of its side, the key goes back in a moment after the pointer leaves it (or a tap, which leaves at once).
+      Timer back = new Timer(TUCK_BACK_MS, e -> {
+         if (dragging[0] || key.isDown()) {
+            ((Timer) e.getSource()).restart();
+         } else if (place.tuck != 0 && out[0]) {
+            out[0] = false;
+            fit.run();
+         }
+      });
+      back.setRepeats(false);
+      tab.peek = () -> {
+         out[0] = true;
+         fit.run();
+         back.restart();
+      };
+      tab.untuck = () -> {
+         place.tuck = 0;
+         fit.run();
+         keep.run();
+         key.requestFocusInWindow();
+      };
+      tab.setVisible(false);
+      MouseAdapter stay = new MouseAdapter() {
+         @Override
+         public void mouseEntered(MouseEvent e) {
+            back.stop();
+         }
+
+         @Override
+         public void mouseExited(MouseEvent e) {
+            if (place.tuck != 0 && out[0]) {
+               back.restart();
+            }
+         }
+      };
+      for (java.awt.Component c : new java.awt.Component[] {grip, name, key, shelf, size, more, close}) {
+         c.addMouseListener(stay);
+      }
+      // No title bar, so the strip above the key moves the window; let go partly off a side, it tucks into it.
       MouseAdapter drag = new MouseAdapter() {
          private int x;
          private int y;
+         private boolean moved;
 
          @Override
          public void mousePressed(MouseEvent e) {
             this.x = e.getX();
             this.y = e.getY();
+            this.moved = false;
+            dragging[0] = true;
          }
 
          @Override
          public void mouseDragged(MouseEvent e) {
+            this.moved = true;
             frame.setLocation(frame.getX() + e.getX() - this.x, frame.getY() + e.getY() - this.y);
+            // Says what letting go here will do, so tucking is found by doing it.
+            name.setText(EdgeTab.side(frame.getX(), frame.getWidth(), screen.width) != 0 ? LET_GO_TUCK : NAME);
          }
 
          @Override
          public void mouseReleased(MouseEvent e) {
-            // Dropped partly off the screen, it comes back whole; then it is remembered there.
+            dragging[0] = false;
+            if (this.moved) {
+               place.tuck = EdgeTab.side(frame.getX(), frame.getWidth(), screen.width);
+               out[0] = false;
+               name.setText(NAME);
+            }
+            // Dropped partly off the top or bottom, it comes back whole; then it is remembered there.
             fit.run();
             keep.run();
          }
@@ -259,6 +348,7 @@ public class Test {
          name.addMouseMotionListener(drag);
          frame.add(top, BorderLayout.NORTH);
          frame.add(key, BorderLayout.CENTER);
+         frame.add(tab, BorderLayout.EAST);
       }
       frame.setAlwaysOnTop(true);
       // An on-screen key must not take the keyboard from the window it presses keys on.

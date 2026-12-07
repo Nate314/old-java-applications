@@ -58,6 +58,7 @@ public class CatchFeelCheck {
       panel.advance(CatchPanel.DRAIN);
       int after = draw(panel).getRGB(570, 16);
       check(!isRed(after) && !isBlue(after), "then drain away " + Integer.toHexString(after));
+      lasso(panel);
       paused(panel, CatchPanel.WIDTH, CatchPanel.HEIGHT);
       upright(none);
       System.out.println("CatchFeelCheck passed");
@@ -145,6 +146,53 @@ public class CatchFeelCheck {
       double clock = panel.game.secondsLeft();
       panel.advance(0.5);
       return panel.game.secondsLeft() < clock;
+   }
+
+   /** A drag round a gold star with the mouse: the loop shows while drawn, letting go catches the star and it flies into the count. */
+   private static void lasso(CatchPanel panel) {
+      panel.start(Night.DRIFT);
+      panel.advance(1.5);
+      // A star well inside the field, so the whole loop is on it.
+      CatchGame.Body gold = null;
+      for (int i = 0; i < 400 && gold == null; i++) {
+         panel.advance(0.05);
+         for (CatchGame.Body body : panel.game.bodies()) {
+            if (body.x > 60 && body.x < CatchPanel.WIDTH - 60 && body.y > 60 && body.y < CatchPanel.HEIGHT - HUD - 60) {
+               gold = body;
+            }
+         }
+      }
+      double[][] loop = CatchCheck.loop(gold.x, gold.y + HUD, 45);
+      long now = System.currentTimeMillis();
+      java.awt.event.MouseEvent press = new java.awt.event.MouseEvent(panel, java.awt.event.MouseEvent.MOUSE_PRESSED, now, 0, (int)loop[0][0], (int)loop[1][0], 1, false);
+      for (java.awt.event.MouseListener listener : panel.getMouseListeners()) {
+         listener.mousePressed(press);
+      }
+      int before = panel.game.caught();
+      for (int i = 1; i < loop[0].length; i++) {
+         java.awt.event.MouseEvent drag = new java.awt.event.MouseEvent(panel, java.awt.event.MouseEvent.MOUSE_DRAGGED, now, 0, (int)loop[0][i], (int)loop[1][i], 0, false);
+         for (java.awt.event.MouseMotionListener listener : panel.getMouseMotionListeners()) {
+            listener.mouseDragged(drag);
+         }
+      }
+      int lit = 0;
+      BufferedImage drawn = draw(panel);
+      for (int i = 0; i < loop[0].length; i++) {
+         lit += isPale(drawn.getRGB((int)loop[0][i], (int)loop[1][i])) ? 1 : 0;
+      }
+      check(lit > loop[0].length * 3 / 4, "the loop shows while it is drawn (" + lit + " of " + loop[0].length + ")");
+      check(panel.game.caught() == before, "nothing caught before letting go");
+      java.awt.event.MouseEvent release = new java.awt.event.MouseEvent(panel, java.awt.event.MouseEvent.MOUSE_RELEASED, now, 0, (int)loop[0][0], (int)loop[1][0], 1, false);
+      for (java.awt.event.MouseListener listener : panel.getMouseListeners()) {
+         listener.mouseReleased(release);
+      }
+      check(panel.game.caught() > before, "letting go of the loop catches the star in it");
+      panel.advance(CatchPanel.FLY + 0.01);
+      check(isGold(draw(panel).getRGB(panel.slotX(before), 23)), "the lassoed star lands in the count");
+   }
+
+   private static boolean isPale(int rgb) {
+      return (rgb >> 16 & 255) > 200 && (rgb >> 8 & 255) > 190;
    }
 
    private static void tap(CatchPanel panel, java.awt.Rectangle target) {

@@ -1,6 +1,7 @@
 package simplealgorithms;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 
@@ -8,33 +9,55 @@ import java.util.Random;
  * Sorting by weighing: boxes of hidden, different weights that can only be compared two at a time on a balance.
  * It keeps what the weighings so far prove (who is lighter than whom, through any chain), counts the orders of the
  * boxes that still fit those weighings, and finds the weighing that splits those orders most evenly.
+ * <p>
+ * A devil's set of boxes has no weights while it is weighed: each new weighing tips whichever way leaves more orders
+ * (the adversary of the lower-bound proof), so no one can sort it in fewer than {@link #fewestSure} weighings. Once
+ * one order is left it hands out its weights in that order, so they fit every answer it gave.
  */
 final class Weighing {
-	/** One weighing: the lighter and heavier box, and how many orders were possible before and after it. */
+	/** One weighing: the lighter and heavier box, how many orders were possible before and after it, and how many had it tipped the other way. */
 	static final class Result {
 		final int lighter;
 		final int heavier;
 		final long before;
 		final long after;
+		final long otherWay;
 
-		Result(int lighter, int heavier, long before, long after) {
+		Result(int lighter, int heavier, long before, long after, long otherWay) {
 			this.lighter = lighter;
 			this.heavier = heavier;
 			this.before = before;
 			this.after = after;
+			this.otherWay = otherWay;
 		}
 	}
 
 	final int n;
 	private final int[] weights;
+	/** The devil's tie-breaker, or null for boxes with real weights. */
+	private final Random devil;
 	/** lighter[a][b]: the weighings prove box a lighter than box b. */
 	private final boolean[][] lighter;
 	final List<Result> log = new ArrayList<>();
 
 	Weighing(int[] weights) {
+		this(weights, null);
+	}
+
+	private Weighing(int[] weights, Random devil) {
 		this.weights = weights.clone();
+		this.devil = devil;
 		n = weights.length;
 		lighter = new boolean[n][n];
+	}
+
+	/** n boxes for the devil: weights from 10 to 99 g that it puts in the boxes only once they are sorted. */
+	static Weighing devil(int n, Random random) {
+		return new Weighing(random(n, random).weights, random);
+	}
+
+	boolean isDevil() {
+		return devil != null;
 	}
 
 	/** n boxes with different weights from 10 to 99 grams, in random order. */
@@ -69,8 +92,16 @@ final class Weighing {
 	/** Puts a and b on the scale: records which is lighter, and everything that follows from it. */
 	Result weigh(int a, int b) {
 		int light = weights[a] < weights[b] ? a : b;
+		if (devil != null && !known(a, b)) {
+			long ifA = orders(a, b);
+			long ifB = orders(b, a);
+			light = ifA != ifB ? (ifA > ifB ? a : b) : devil.nextBoolean() ? a : b;
+		} else if (devil != null) {
+			light = lighter[a][b] ? a : b;
+		}
 		int heavy = light == a ? b : a;
 		long before = orders();
+		long otherWay = known(a, b) ? before : orders(heavy, light);
 		for (int x = 0; x < n; x++) {
 			if (x != light && !lighter[x][light]) {
 				continue;
@@ -81,8 +112,17 @@ final class Weighing {
 				}
 			}
 		}
-		Result result = new Result(light, heavy, before, orders());
+		Result result = new Result(light, heavy, before, orders(), otherWay);
 		log.add(result);
+		if (devil != null && result.after == 1) {
+			// Sorted: the devil's weights go into the boxes in the one order left, so they fit every answer.
+			int[] sortedWeights = weights.clone();
+			Arrays.sort(sortedWeights);
+			int[] rank = columns();
+			for (int box = 0; box < n; box++) {
+				weights[box] = sortedWeights[rank[box]];
+			}
+		}
 		return result;
 	}
 

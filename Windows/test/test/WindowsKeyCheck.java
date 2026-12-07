@@ -78,6 +78,29 @@ public class WindowsKeyCheck {
          mouse(key, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1);
          check(log.equals(List.of("+" + win, "-" + win)), "sliding back onto the key before letting go is a plain click: " + log);
          log.clear();
+         // The corners: up-left E, up-right R, down-left D, down-right Tab; mostly one way is still that arrow.
+         int[][] corners = {{-40, -35, KeyEvent.VK_E}, {40, -30, KeyEvent.VK_R}, {-35, 40, KeyEvent.VK_D}, {40, 40, KeyEvent.VK_TAB},
+            {40, -19, right}, {-19, 40, KeyEvent.VK_DOWN}};
+         for (int[] c : corners) {
+            mouse(key, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1);
+            drag(key, 50 + c[0], 50 + c[1]);
+            check(key.slide() == c[2], "a slide by " + c[0] + "," + c[1] + " picks " + KeyEvent.getKeyText(c[2]) + ": " + key.slide());
+            paint(key);
+            if (c[2] == KeyEvent.VK_E && System.getProperty("cornershot") != null) {
+               try {
+                  BufferedImage held = new BufferedImage(key.getWidth(), key.getHeight(), BufferedImage.TYPE_INT_ARGB);
+                  key.paint(held.getGraphics());
+                  javax.imageio.ImageIO.write(held, "png", new File(System.getProperty("cornershot")));
+               } catch (java.io.IOException e) {
+                  throw new RuntimeException(e);
+               }
+            }
+            key.dispatchEvent(new MouseEvent(key, MouseEvent.MOUSE_RELEASED, 0, 0, 50 + c[0], 50 + c[1], 1, false, MouseEvent.BUTTON1));
+            check(log.equals(List.of("+" + win, "+" + c[2], "-" + c[2], "-" + win)), "letting go there makes Win+that key: " + log);
+            log.clear();
+         }
+         check(WindowsKey.slideName(KeyEvent.VK_TAB).equals("Task view") && WindowsKey.slideName(KeyEvent.VK_LEFT).equals("Snap left"),
+            "a slide names what it does");
          // The slide lesson: a fingertip drawn holding the key and sliding it right, then left; it presses nothing.
          int loop = WindowsKey.LESSON_LOOP;
          check(WindowsKey.lesson(-1) == null && WindowsKey.lesson(2L * loop) == null, "no lesson before it starts or after it ends");
@@ -124,6 +147,59 @@ public class WindowsKeyCheck {
          mouse(taught, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1);
          mouse(taught, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1);
          check(slid[0] == 1, "a plain click is not a slide");
+         // Locked down by a double-click: Start and back, then Windows held until a click, the shelf adding only its key.
+         log.clear();
+         WindowsKey locking = new WindowsKey(keys);
+         locking.setSize(100, 106);
+         ShortcutShelf beside = new ShortcutShelf(keys, () -> false, () -> { }, locking);
+         beside.setSize(Test.WIDTH, ShortcutShelf.HEIGHT);
+         mouse(locking, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1);
+         mouse(locking, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1);
+         locking.dispatchEvent(new MouseEvent(locking, MouseEvent.MOUSE_PRESSED, 0, 0, 50, 50, 2, false, MouseEvent.BUTTON1));
+         locking.dispatchEvent(new MouseEvent(locking, MouseEvent.MOUSE_RELEASED, 0, 0, 50, 50, 2, false, MouseEvent.BUTTON1));
+         check(locking.locked() && locking.isDown() && beside.keyHeld() && log.equals(List.of("+" + win, "-" + win, "+" + win)),
+            "a double-click's first click is Start, its second puts the key down and it stays: " + log);
+         check(WindowsKey.LOCKED_NAME.equals(locking.getAccessibleContext().getAccessibleName()), "and says it is locked");
+         paint(locking);
+         if (System.getProperty("lockshot") != null) {
+            BufferedImage lockImage = new BufferedImage(100, 106, BufferedImage.TYPE_INT_ARGB);
+            locking.paint(lockImage.getGraphics());
+            try {
+               javax.imageio.ImageIO.write(lockImage, "png", new File(System.getProperty("lockshot")));
+            } catch (java.io.IOException e) {
+               throw new RuntimeException(e);
+            }
+         }
+         log.clear();
+         locking.lockFor(10);
+         for (int i : new int[] {0, 4}) {
+            java.awt.Rectangle r = beside.rect(i);
+            click(beside, r.x + r.width / 2, r.y + r.height / 2, r.x + r.width / 2, r.y + r.height / 2);
+         }
+         int e = KeyEvent.VK_E;
+         check(log.equals(List.of("+" + e, "-" + e, "+" + KeyEvent.VK_LEFT, "-" + KeyEvent.VK_LEFT)) && locking.isDown()
+            && locking.lockLeft() > WindowsKey.LOCK_MS - 1000, "locked, the shelf adds only its key, and each use keeps it locked: " + log);
+         log.clear();
+         mouse(locking, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1);
+         check(log.isEmpty() && locking.isDown(), "a press on the locked key sends nothing");
+         mouse(locking, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1);
+         int ctrl = KeyEvent.VK_CONTROL;
+         check(!locking.locked() && !locking.isDown() && log.equals(List.of("+" + ctrl, "-" + ctrl, "-" + win))
+            && WindowsKey.NAME.equals(locking.getAccessibleContext().getAccessibleName()), "a click lets go, Ctrl between so Start stays shut: " + log);
+         locking.lock();
+         log.clear();
+         locking.lockFrame();
+         check(locking.isDown() && log.isEmpty(), "locked, it waits");
+         locking.lockFor(-1);
+         locking.lockFrame();
+         check(!locking.isDown() && log.equals(List.of("+" + ctrl, "-" + ctrl, "-" + win)), "and lets go by itself once its time is up: " + log);
+         log.clear();
+         locking.lock();
+         mouse(locking, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1);
+         drag(locking, 50 + WindowsKey.SLIDE + 30, 50);
+         locking.dispatchEvent(new MouseEvent(locking, MouseEvent.MOUSE_RELEASED, 0, 0, 50 + WindowsKey.SLIDE + 30, 50, 1, false, MouseEvent.BUTTON1));
+         check(!locking.locked() && log.equals(List.of("+" + win, "+" + right, "-" + right, "+" + ctrl, "-" + ctrl, "-" + win)),
+            "a slide on the locked key snaps and lets go: " + log);
          log.clear();
          ShortcutShelf shelf = new ShortcutShelf(keys);
          shelf.setSize(Test.WIDTH, ShortcutShelf.HEIGHT);
@@ -157,8 +233,167 @@ public class WindowsKeyCheck {
             l.keyPressed(new KeyEvent(shelf, KeyEvent.KEY_PRESSED, 0, 0, KeyEvent.VK_UP, KeyEvent.CHAR_UNDEFINED));
             l.keyPressed(new KeyEvent(shelf, KeyEvent.KEY_PRESSED, 0, 0, KeyEvent.VK_UP, KeyEvent.CHAR_UNDEFINED));
          }
-         check(shelf.picked() == ShortcutShelf.HOVER_ROW, "Up from the first wraps round to the last, hover to press");
+         check(shelf.picked() == ShortcutShelf.LIGHT_ROW, "Up from the first wraps round to the last, the backlight");
          log.clear();
+         // Practice: the shelf asks for each shortcut by name and presses nothing while it does.
+         java.awt.Rectangle practiceRow = shelf.rect(ShortcutShelf.PRACTICE_ROW);
+         check(practiceRow.y > shelf.rect(ShortcutShelf.HOVER_ROW).y && practiceRow.y + practiceRow.height <= ShortcutShelf.HEIGHT
+            && shelf.at(practiceRow.x + 5, practiceRow.y + 5) == ShortcutShelf.PRACTICE_ROW, "the practice row is below hover to press, inside the shelf");
+         click(shelf, practiceRow.x + 5, practiceRow.y + 5, practiceRow.x + 5, practiceRow.y + 5);
+         check(shelf.practicing() && shelf.asked() >= 0 && log.isEmpty(), "a click on it starts practice, asking for a shortcut");
+         java.util.Set<Integer> seen = new java.util.HashSet<>();
+         int wrongOnce = shelf.asked();
+         java.awt.Rectangle wrongCap = shelf.rect((wrongOnce + 1) % ShortcutShelf.count());
+         click(shelf, wrongCap.x + 3, wrongCap.y + 3, wrongCap.x + 3, wrongCap.y + 3);
+         check(log.isEmpty() && shelf.said().equals("No: it is Win+" + ShortcutShelf.cap(wrongOnce)), "a wrong answer presses nothing and names the right one: " + shelf.said());
+         shelf.paint(new BufferedImage(Test.WIDTH, ShortcutShelf.HEIGHT, BufferedImage.TYPE_INT_ARGB).getGraphics());
+         shelf.next();
+         check(shelf.asked() != wrongOnce, "and that one comes back later, not at once");
+         for (int n = 0; n < 20 && shelf.asked() >= 0; n++) {
+            int q = shelf.asked();
+            seen.add(q);
+            java.awt.Rectangle r = shelf.rect(q);
+            click(shelf, r.x + 3, r.y + 3, r.x + 3, r.y + 3);
+            if (shelf.asked() >= 0) {
+               check(shelf.said().equals("Yes: Win+" + ShortcutShelf.cap(q)), "a right answer says so: " + shelf.said());
+            }
+         }
+         check(log.isEmpty() && seen.size() == ShortcutShelf.count(), "every shortcut was asked, nothing pressed: " + seen + " " + log);
+         check(shelf.said().equals((ShortcutShelf.count() - 1) + " of " + ShortcutShelf.count() + " first time"), "the score counts the one missed: " + shelf.said());
+         if (System.getProperty("practiceshot") != null) {
+            try {
+               BufferedImage image = new BufferedImage(Test.WIDTH, ShortcutShelf.HEIGHT, BufferedImage.TYPE_INT_ARGB);
+               shelf.paint(image.getGraphics());
+               javax.imageio.ImageIO.write(image, "png", new File(System.getProperty("practiceshot")));
+            } catch (java.io.IOException ex) {
+               throw new RuntimeException(ex);
+            }
+         }
+         shelf.next();
+         check(!shelf.practicing(), "after the score, practice ends");
+         click(shelf, practiceRow.x + 5, practiceRow.y + 5, practiceRow.x + 5, practiceRow.y + 5);
+         click(shelf, practiceRow.x + 5, practiceRow.y + 5, practiceRow.x + 5, practiceRow.y + 5);
+         check(!shelf.practicing() && log.isEmpty(), "a second click on the row stops it");
+
+         // Show me: the shelf presses each shortcut in turn, for real, lit and named, each pair undoing the one before.
+         java.awt.Rectangle tourRow = shelf.rect(ShortcutShelf.TOUR_ROW);
+         check(tourRow.y > practiceRow.y && tourRow.y + tourRow.height <= ShortcutShelf.HEIGHT
+            && shelf.at(tourRow.x + 5, tourRow.y + 5) == ShortcutShelf.TOUR_ROW, "the show me row is below practice, inside the shelf");
+         click(shelf, tourRow.x + 5, tourRow.y + 5, tourRow.x + 5, tourRow.y + 5);
+         check(shelf.touring() == 0 && log.equals(List.of("+" + win, "+" + KeyEvent.VK_E, "-" + KeyEvent.VK_E, "-" + win)),
+            "a click on it presses the first, Win+E, at once: " + log);
+         for (int n = 1; n < ShortcutShelf.TOUR.length; n++) {
+            shelf.tourNext();
+         }
+         List<String> tourWant = new java.util.ArrayList<>();
+         for (int code : new int[] {KeyEvent.VK_E, KeyEvent.VK_LEFT, KeyEvent.VK_RIGHT, KeyEvent.VK_UP, KeyEvent.VK_DOWN,
+            KeyEvent.VK_TAB, KeyEvent.VK_TAB, KeyEvent.VK_D, KeyEvent.VK_D, KeyEvent.VK_R}) {
+            tourWant.addAll(List.of("+" + win, "+" + code, "-" + code, "-" + win));
+         }
+         check(log.equals(tourWant) && shelf.touring() == ShortcutShelf.TOUR.length - 1,
+            "it presses E, then Left and Right, Up and Down, Tab twice, D twice, and last R: " + log);
+         check(ShortcutShelf.TOUR.length == ShortcutShelf.TOUR_SAID.length, "every step of the tour is named");
+         if (System.getProperty("tourshot") != null) {
+            try {
+               BufferedImage image = new BufferedImage(Test.WIDTH, ShortcutShelf.HEIGHT, BufferedImage.TYPE_INT_ARGB);
+               shelf.paint(image.getGraphics());
+               javax.imageio.ImageIO.write(image, "png", new File(System.getProperty("tourshot")));
+            } catch (java.io.IOException ex) {
+               throw new RuntimeException(ex);
+            }
+         }
+         log.clear();
+         shelf.tourNext();
+         check(shelf.touring() == -1 && log.isEmpty(), "after the last it ends, pressing nothing more");
+         click(shelf, tourRow.x + 5, tourRow.y + 5, tourRow.x + 5, tourRow.y + 5);
+         click(shelf, tourRow.x + 5, tourRow.y + 5, tourRow.x + 5, tourRow.y + 5);
+         check(shelf.touring() == -1, "a second click on the row stops it");
+         click(shelf, tourRow.x + 5, tourRow.y + 5, tourRow.x + 5, tourRow.y + 5);
+         log.clear();
+         java.awt.Rectangle byHand = shelf.rect(2);
+         click(shelf, byHand.x + 5, byHand.y + 5, byHand.x + 5, byHand.y + 5);
+         check(shelf.touring() == -1 && log.equals(List.of("+" + win, "+" + KeyEvent.VK_R, "-" + KeyEvent.VK_R, "-" + win)),
+            "a shortcut pressed by hand ends the tour and is pressed: " + log);
+         click(shelf, tourRow.x + 5, tourRow.y + 5, tourRow.x + 5, tourRow.y + 5);
+         click(shelf, practiceRow.x + 5, practiceRow.y + 5, practiceRow.x + 5, practiceRow.y + 5);
+         check(shelf.touring() == -1 && shelf.practicing(), "practice ends the tour");
+         click(shelf, practiceRow.x + 5, practiceRow.y + 5, practiceRow.x + 5, practiceRow.y + 5);
+         WindowsKey tourKey = new WindowsKey(keys);
+         ShortcutShelf tourShelf = new ShortcutShelf(keys, () -> false, () -> { }, tourKey);
+         tourShelf.tour(true);
+         mouse(tourKey, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1);
+         check(tourShelf.touring() == -1, "the key pressed ends the tour");
+         mouse(tourKey, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1);
+         tourShelf.tour(true);
+         tourShelf.setVisible(false);
+         tourShelf.tourNext();
+         check(tourShelf.touring() == -1, "the shelf folded away ends the tour");
+         log.clear();
+
+         // Scan to press: the key and each shortcut light in turn, and a click anywhere presses the one lit.
+         java.awt.Rectangle scanRow = shelf.rect(ShortcutShelf.SCAN_ROW);
+         check(scanRow.y > practiceRow.y && scanRow.y + scanRow.height <= ShortcutShelf.HEIGHT
+            && shelf.at(scanRow.x + 5, scanRow.y + 5) == ShortcutShelf.SCAN_ROW, "the scan row is below practice, inside the shelf");
+         WindowsKey scanKey = new WindowsKey(keys);
+         scanKey.setSize(Test.WIDTH, Test.HEIGHT - 24);
+         ShortcutShelf scanShelf = new ShortcutShelf(keys, () -> false, () -> { }, scanKey);
+         scanShelf.setSize(Test.WIDTH, ShortcutShelf.HEIGHT);
+         int[] kept = {0};
+         scanShelf.scanChanged = () -> kept[0]++;
+         check(scanShelf.scanned() == ShortcutShelf.SCAN_NONE, "scan to press starts off");
+         log.clear();
+         click(scanShelf, scanRow.x + 5, scanRow.y + 5, scanRow.x + 5, scanRow.y + 5);
+         check(scanShelf.scanning() && kept[0] == 1 && log.isEmpty() && scanShelf.scanned() == ShortcutShelf.SCAN_KEY,
+            "a click on its row turns it on, kept, pressing nothing, and the key is lit first");
+         paint(scanKey);
+         mouse(scanKey, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1);
+         check(log.isEmpty() && !scanKey.isDown(), "a press on the key is the switch, not the key going down");
+         mouse(scanKey, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1);
+         check(log.equals(List.of("+" + win, "-" + win)), "the switch with the key lit taps it, for Start: " + log);
+         log.clear();
+         for (int i = 0; i < ShortcutShelf.count(); i++) {
+            scanShelf.scanNext();
+            check(scanShelf.scanned() == i, "the scan lights shortcut " + i + " in turn: " + scanShelf.scanned());
+         }
+         scanShelf.scanNext();
+         check(scanShelf.scanned() == ShortcutShelf.SCAN_ROW, "then its own row");
+         scanShelf.scanNext();
+         check(scanShelf.scanned() == ShortcutShelf.SCAN_KEY, "then round again to the key");
+         scanShelf.scanNext();
+         scanShelf.scanNext();
+         scanShelf.scanNext();
+         check(scanShelf.scanned() == 2, "the third shortcut, R, is lit");
+         java.awt.Rectangle elsewhere = scanShelf.rect(6);
+         click(scanShelf, elsewhere.x + 3, elsewhere.y + 3, elsewhere.x + 3, elsewhere.y + 3);
+         check(log.equals(List.of("+" + win, "+" + KeyEvent.VK_R, "-" + KeyEvent.VK_R, "-" + win)) && scanShelf.scanned() == ShortcutShelf.SCAN_KEY,
+            "a click anywhere on the shelf presses the one lit, Win+R, and the turn starts again at the key: " + log);
+         if (System.getProperty("scanshot") != null) {
+            scanShelf.scanNext();
+            try {
+               BufferedImage image = new BufferedImage(Test.WIDTH, ShortcutShelf.HEIGHT, BufferedImage.TYPE_INT_ARGB);
+               scanShelf.paint(image.getGraphics());
+               javax.imageio.ImageIO.write(image, "png", new File(System.getProperty("scanshot")));
+            } catch (java.io.IOException ex) {
+               throw new RuntimeException(ex);
+            }
+         }
+         log.clear();
+         scanShelf.setVisible(false);
+         check(scanShelf.scanned() == ShortcutShelf.SCAN_NONE, "with the shelf folded away, nothing is lit");
+         mouse(scanKey, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1);
+         check(scanKey.isDown(), "and the key goes down as ever");
+         mouse(scanKey, MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1);
+         scanShelf.setVisible(true);
+         log.clear();
+         click(scanShelf, scanRow.x + 5, scanRow.y + 5, scanRow.x + 5, scanRow.y + 5);
+         check(!scanShelf.scanning() && kept[0] == 2 && log.isEmpty(), "a click on its own row turns it off, whatever is lit: " + log);
+         scanShelf.setScanning(true);
+         for (int i = 0; i <= ShortcutShelf.count(); i++) {
+            scanShelf.scanNext();
+         }
+         scanShelf.scanPress();
+         check(!scanShelf.scanning() && kept[0] == 3 && log.isEmpty(), "the switch with its own row lit turns it off too");
+
          java.awt.Rectangle hoverRow = shelf.rect(ShortcutShelf.HOVER_ROW);
          check(hoverRow.y > shelf.rect(ShortcutShelf.count() - 1).y && hoverRow.y + hoverRow.height <= ShortcutShelf.HEIGHT
             && shelf.at(hoverRow.x + 5, hoverRow.y + 5) == ShortcutShelf.HOVER_ROW, "the hover to press row is below the arrows, inside the shelf");
@@ -308,14 +543,66 @@ public class WindowsKeyCheck {
       left.shelf = true;
       left.hover = true;
       left.slid = true;
+      left.scan = true;
       left.save(file);
       Placement back = Placement.load(file);
-      check(back.x == 300 && back.bottom == 500 && back.size == 2 && back.shelf && back.hover && back.slid && back.scale() == 2, "a place comes back as it was saved");
+      check(back.x == 300 && back.bottom == 500 && back.size == 2 && back.shelf && back.hover && back.slid && back.scan && back.scale() == 2, "a place comes back as it was saved");
       check(!fresh.slid, "the slide lesson shows until the key has been slid");
-      check(!fresh.hover, "hover to press starts off");
+      check(!fresh.hover && !fresh.scan, "hover to press and scan to press start off");
       java.nio.file.Files.write(file.toPath(), "x=12\nbottom=oops\nsize=9\nshelf=on\njunk\n".getBytes("utf-8"));
       back = Placement.load(file);
       check(back.x == -1 && back.bottom == -1 && back.size == 0 && back.shelf, "damaged lines are skipped, half a place is none");
+      // The backlight: its row is the last, each click lights the caps in the next color and presses nothing, and it is kept.
+      check(WindowsKey.light == 0 && WindowsKey.LIT.equals(new java.awt.Color(96, 182, 255)) && fresh.light == 0, "the backlight starts blue");
+      left.light = 3;
+      left.save(file);
+      check(Placement.load(file).light == 3, "the backlight is kept: " + Placement.load(file).light);
+      java.nio.file.Files.write(file.toPath(), "light=99\n".getBytes("utf-8"));
+      check(Placement.load(file).light == 0, "a backlight out of range is blue");
+      SwingUtilities.invokeAndWait(() -> {
+         ShortcutShelf lighting = new ShortcutShelf(keys);
+         lighting.setSize(Test.WIDTH, ShortcutShelf.HEIGHT);
+         java.awt.Rectangle row = lighting.rect(ShortcutShelf.LIGHT_ROW);
+         check(row.y > lighting.rect(ShortcutShelf.SCAN_ROW).y && row.y + row.height <= ShortcutShelf.HEIGHT
+            && lighting.at(row.x + 5, row.y + 5) == ShortcutShelf.LIGHT_ROW, "the backlight row is below scan to press, inside the shelf");
+         int[] changed = {0};
+         lighting.lightChanged = () -> changed[0]++;
+         log.clear();
+         click(lighting, row.x + 5, row.y + 5, row.x + 5, row.y + 5);
+         check(WindowsKey.light == 1 && changed[0] == 1 && log.isEmpty() && !WindowsKey.LIT.equals(new java.awt.Color(96, 182, 255)),
+            "a click on it lights the caps green, kept, pressing nothing: " + WindowsKey.LIGHT_NAMES[WindowsKey.light] + " " + log);
+         lighting.dispatchEvent(new MouseEvent(lighting, MouseEvent.MOUSE_MOVED, 0, 0, row.x + 5, row.y + 5, 0, false, MouseEvent.NOBUTTON));
+         check(lighting.getToolTipText().startsWith("Backlight: Green"), "pointing at it names the light: " + lighting.getToolTipText());
+         BufferedImage before = new BufferedImage(Test.WIDTH, ShortcutShelf.HEIGHT, BufferedImage.TYPE_INT_ARGB);
+         lighting.paint(before.getGraphics());
+         for (int n = 2; n < WindowsKey.LIGHT_NAMES.length; n++) {
+            click(lighting, row.x + 5, row.y + 5, row.x + 5, row.y + 5);
+         }
+         check(WindowsKey.light == WindowsKey.LIGHT_NAMES.length - 1, "each click the next light, to the last: " + WindowsKey.light);
+         if (System.getProperty("lightshot") != null) {
+            try {
+               WindowsKey.light(2);
+               WindowsKey lightKey = new WindowsKey(keys);
+               lightKey.setSize(Test.WIDTH, Test.HEIGHT - 24);
+               BufferedImage image = new BufferedImage(Test.WIDTH, ShortcutShelf.HEIGHT + Test.HEIGHT - 24, BufferedImage.TYPE_INT_ARGB);
+               java.awt.Graphics g = image.getGraphics();
+               lighting.paint(g);
+               g.translate(0, ShortcutShelf.HEIGHT);
+               lightKey.paint(g);
+               javax.imageio.ImageIO.write(image, "png", new File(System.getProperty("lightshot")));
+               WindowsKey.light(WindowsKey.LIGHT_NAMES.length - 1);
+            } catch (java.io.IOException ex) {
+               throw new RuntimeException(ex);
+            }
+         }
+         click(lighting, row.x + 5, row.y + 5, row.x + 5, row.y + 5);
+         check(WindowsKey.light == 0 && WindowsKey.LIT.equals(new java.awt.Color(96, 182, 255)) && changed[0] == WindowsKey.LIGHT_NAMES.length,
+            "and after the last, blue again");
+         // The other caps are drawn in the light: the shelf in green differs from the shelf in blue.
+         BufferedImage after = new BufferedImage(Test.WIDTH, ShortcutShelf.HEIGHT, BufferedImage.TYPE_INT_ARGB);
+         lighting.paint(after.getGraphics());
+         check(differs(before, after, lighting.rect(0)), "the E cap's glow is drawn in the light");
+      });
       // A phone gets the dock: every shortcut a key a finger wide, none over another, each found where it is drawn.
       check(Test.dock(390, 776) && Test.dock(800, 366) && !Test.dock(800, 600) && !Test.dock(1920, 1080), "a phone's screen gets the dock, a bigger one the small key");
       for (int width : new int[] {360 - Test.DOCK_KEY, Test.DOCK_WIDTH - Test.DOCK_KEY}) {
@@ -343,8 +630,54 @@ public class WindowsKeyCheck {
             click(docked, r.x + r.width / 2, r.y + r.height / 2, r.x + r.width / 2, r.y + r.height / 2);
             check(sent.equals(List.of("+" + win, "+" + ShortcutShelf.code(i), "-" + ShortcutShelf.code(i), "-" + win)), "a tap on the dock's key " + i + " makes Win+it: " + sent);
          }
-         check(docked.rect(ShortcutShelf.HOVER_ROW).isEmpty() && docked.at(width / 2, Test.DOCK_HEIGHT - Test.DOCK_STRIP - 2) < ShortcutShelf.HOVER_ROW, "the dock has no hover to press switch");
+         check(docked.rect(ShortcutShelf.HOVER_ROW).isEmpty(), "the dock has no hover to press switch");
+         // Practice, Show me, Scan to press and the backlight: keys a finger wide too, side by side under the arrows, clear of the others.
+         for (int row : new int[] {ShortcutShelf.PRACTICE_ROW, ShortcutShelf.TOUR_ROW, ShortcutShelf.SCAN_ROW, ShortcutShelf.LIGHT_ROW}) {
+            java.awt.Rectangle r = docked.rect(row);
+            check(r.width >= 44 && r.height >= 44 && new java.awt.Rectangle(docked.getSize()).contains(r) && r.y > docked.rect(ShortcutShelf.count() - 1).y,
+               "the dock's row " + row + " is a finger wide, on the dock, under the arrows: " + r);
+            for (int j = 0; j < row; j++) {
+               check(!r.intersects(docked.rect(j)), "the dock's rows " + j + " and " + row + " do not overlap");
+            }
+            check(docked.at(r.x + r.width / 2, r.y + r.height / 2) == row, "the dock's row " + row + " is found where it is drawn");
+         }
+         java.awt.Rectangle p = docked.rect(ShortcutShelf.PRACTICE_ROW);
+         sent.clear();
+         click(docked, p.x + 5, p.y + 5, p.x + 5, p.y + 5);
+         check(docked.practicing() && docked.asked() >= 0 && sent.isEmpty(), "a tap on the dock's Practice asks for a shortcut and presses nothing");
          paint(docked);
+         click(docked, p.x + 5, p.y + 5, p.x + 5, p.y + 5);
+         check(!docked.practicing(), "a second tap stops practice");
+         java.awt.Rectangle t = docked.rect(ShortcutShelf.TOUR_ROW);
+         sent.clear();
+         click(docked, t.x + 5, t.y + 5, t.x + 5, t.y + 5);
+         check(docked.touring() == 0 && sent.equals(List.of("+" + win, "+" + KeyEvent.VK_E, "-" + KeyEvent.VK_E, "-" + win)),
+            "a tap on the dock's Show me starts the tour with Win+E: " + sent);
+         paint(docked);
+         click(docked, t.x + 5, t.y + 5, t.x + 5, t.y + 5);
+         check(docked.touring() == -1, "a second tap stops it");
+         java.awt.Rectangle s = docked.rect(ShortcutShelf.SCAN_ROW);
+         click(docked, s.x + 5, s.y + 5, s.x + 5, s.y + 5);
+         check(docked.scanning() && docked.scanned() == ShortcutShelf.SCAN_KEY, "a tap on the dock's Scan to press turns it on, ringing the key first");
+         paint(docked);
+         click(docked, s.x + 5, s.y + 5, s.x + 5, s.y + 5);
+         check(!docked.scanning(), "a tap on it again turns it off");
+         paint(docked);
+         java.awt.Rectangle l = docked.rect(ShortcutShelf.LIGHT_ROW);
+         sent.clear();
+         click(docked, l.x + 5, l.y + 5, l.x + 5, l.y + 5);
+         check(WindowsKey.light == 1 && sent.isEmpty(), "a tap on the dock's backlight lights it green, pressing nothing");
+         paint(docked);
+         WindowsKey.light(0);
+      }
+      // Let go partly off a side, the key tucks into it; wholly on the screen, it does not.
+      check(EdgeTab.side(-1, 116, 1000) == -1 && EdgeTab.side(885, 116, 1000) == 1 && EdgeTab.side(0, 116, 1000) == 0
+         && EdgeTab.side(884, 116, 1000) == 0, "a window let go partly off the left or right side tucks into it");
+      for (int side : new int[] {-1, 1, 0}) {
+         Placement in = new Placement();
+         in.tuck = side;
+         in.save(file);
+         check(Placement.load(file).tuck == side, "the side it is tucked into is kept: " + side);
       }
       if (!java.awt.GraphicsEnvironment.isHeadless()) {
          SwingUtilities.invokeAndWait(() -> {
@@ -451,11 +784,74 @@ public class WindowsKeyCheck {
             lost = Test.open(keys, file);
             check(lost.getX() == 0 && lost.getY() == 0, "and so is one above it: " + lost.getBounds());
             lost.dispose();
+            // Let go partly off the right side, it tucks into it as a slim tab, kept for the next start.
+            file.delete();
+            tucked[0] = Test.open(keys, file);
+            JFrame t = tucked[0];
+            t.addNotify();
+            t.validate();
+            java.awt.Component grip = ((java.awt.Container) t.getContentPane().getComponent(0)).getComponent(0);
+            int startX = t.getX();
+            grip.dispatchEvent(new MouseEvent(grip, MouseEvent.MOUSE_PRESSED, 0, MouseEvent.BUTTON1_DOWN_MASK, 5, 5, 1, false, MouseEvent.BUTTON1));
+            grip.dispatchEvent(new MouseEvent(grip, MouseEvent.MOUSE_DRAGGED, 0, MouseEvent.BUTTON1_DOWN_MASK, 5 + screen.width - startX - 40, 5, 1, false, MouseEvent.NOBUTTON));
+            check(EdgeTab.side(t.getX(), t.getWidth(), screen.width) == 1, "the drag took it past the right side: " + t.getBounds());
+            javax.swing.JLabel name = (javax.swing.JLabel) ((java.awt.Container) grip).getComponent(0);
+            check(Test.LET_GO_TUCK.equals(name.getText()), "the strip says letting go there tucks it: " + name.getText());
+            grip.dispatchEvent(new MouseEvent(grip, MouseEvent.MOUSE_RELEASED, 0, 0, 5 + screen.width - startX - 40, 5, 1, false, MouseEvent.BUTTON1));
+            EdgeTab edge = (EdgeTab) t.getContentPane().getComponent(2);
+            WindowsKey hidden = (WindowsKey) t.getContentPane().getComponent(1);
+            check(t.getWidth() == EdgeTab.WIDTH && t.getX() + t.getWidth() == screen.width && edge.isVisible() && !hidden.isVisible()
+               && Test.NAME.equals(name.getText()), "let go there, it is a tab at the right side: " + t.getBounds());
+            check(Placement.load(file).tuck == 1, "and that is kept");
+            t.validate();
+            if (System.getProperty("tuckshot") != null) {
+               shot(t, System.getProperty("tuckshot"));
+            }
+            paint(edge);
+            int tabBottom = t.getY() + t.getHeight();
+            click(edge, 5, 5, 5, 5);
+            check(hidden.isVisible() && !edge.isVisible() && t.getX() + t.getWidth() == screen.width && t.getY() + t.getHeight() == tabBottom
+               && t.getWidth() == Test.WIDTH, "a click on the tab brings the key out against that side: " + t.getBounds());
+            hidden.dispatchEvent(new MouseEvent(hidden, MouseEvent.MOUSE_ENTERED, 0, 0, 5, 5, 0, false, MouseEvent.NOBUTTON));
+            hidden.dispatchEvent(new MouseEvent(hidden, MouseEvent.MOUSE_EXITED, 0, 0, -1, -1, 0, false, MouseEvent.NOBUTTON));
+         });
+         // A moment after the pointer leaves it, it goes back in.
+         Thread.sleep(Test.TUCK_BACK_MS + 400);
+         SwingUtilities.invokeAndWait(() -> {
+            JFrame t = tucked[0];
+            EdgeTab edge = (EdgeTab) t.getContentPane().getComponent(2);
+            java.awt.Dimension screen = java.awt.Toolkit.getDefaultToolkit().getScreenSize();
+            check(edge.isVisible() && t.getWidth() == EdgeTab.WIDTH, "after the pointer leaves, it tucks back in: " + t.getBounds());
+            // Space or Enter on the tab brings it out for good.
+            for (java.awt.event.KeyListener l : edge.getKeyListeners()) {
+               l.keyReleased(new KeyEvent(edge, KeyEvent.KEY_RELEASED, 0, 0, KeyEvent.VK_ENTER, (char) 10));
+            }
+            check(!edge.isVisible() && t.getX() + t.getWidth() == screen.width && Placement.load(file).tuck == 0, "Enter on the tab brings it out for good");
+            // Let go partly off the left side, it tucks in there, and opens there next time.
+            java.awt.Component grip = ((java.awt.Container) t.getContentPane().getComponent(0)).getComponent(0);
+            grip.dispatchEvent(new MouseEvent(grip, MouseEvent.MOUSE_PRESSED, 0, MouseEvent.BUTTON1_DOWN_MASK, 5, 5, 1, false, MouseEvent.BUTTON1));
+            grip.dispatchEvent(new MouseEvent(grip, MouseEvent.MOUSE_DRAGGED, 0, MouseEvent.BUTTON1_DOWN_MASK, 5 - t.getX() - 30, 5, 1, false, MouseEvent.NOBUTTON));
+            grip.dispatchEvent(new MouseEvent(grip, MouseEvent.MOUSE_RELEASED, 0, 0, 5, 5, 1, false, MouseEvent.BUTTON1));
+            check(t.getX() == 0 && t.getWidth() == EdgeTab.WIDTH && edge.side == -1 && Placement.load(file).tuck == -1, "and tucks into the left side: " + t.getBounds());
+            t.dispose();
+            JFrame again = Test.open(keys, file);
+            check(again.getX() == 0 && again.getWidth() == EdgeTab.WIDTH, "opened again, it is still tucked in: " + again.getBounds());
+            again.dispose();
+            // A press on the strip that does not move it leaves it where it is.
+            file.delete();
+            JFrame still = Test.open(keys, file);
+            java.awt.Rectangle was = still.getBounds();
+            java.awt.Component g2 = ((java.awt.Container) still.getContentPane().getComponent(0)).getComponent(0);
+            click(g2, 5, 5, 5, 5);
+            check(still.getBounds().equals(was) && Placement.load(file).tuck == 0, "a press on the strip without a drag does not tuck it");
+            still.dispose();
          });
       }
       System.out.println("WindowsKeyCheck: all checks passed");
       System.exit(0);
    }
+
+   private static final JFrame[] tucked = new JFrame[1];
 
    private static void mouse(WindowsKey key, int id, int button) {
       key.dispatchEvent(new MouseEvent(key, id, 0, 0, 50, 50, 1, false, button));
@@ -502,6 +898,18 @@ public class WindowsKeyCheck {
    private static void paint(javax.swing.JComponent key) {
       BufferedImage image = new BufferedImage(key.getWidth(), key.getHeight(), BufferedImage.TYPE_INT_ARGB);
       key.paint(image.getGraphics());
+   }
+
+   /** Whether two pictures differ anywhere in r. */
+   private static boolean differs(BufferedImage a, BufferedImage b, java.awt.Rectangle r) {
+      for (int y = r.y; y < r.y + r.height; y++) {
+         for (int x = r.x; x < r.x + r.width; x++) {
+            if (a.getRGB(x, y) != b.getRGB(x, y)) {
+               return true;
+            }
+         }
+      }
+      return false;
    }
 
    private static void check(boolean ok, String what) {

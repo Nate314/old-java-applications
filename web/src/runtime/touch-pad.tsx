@@ -47,12 +47,14 @@ const PADS: Record<string, PadGroup[]> = {
     { piano: ['Z', 'S', 'X', 'D', 'C', 'V', 'G', 'B', 'H', 'N', 'J', 'M', ','], ownBelow: 940 },
     { buttons: [{ k: 'T', label: 'Song' }, { k: 'L', label: 'Listen' }, { k: 'R', label: 'Restart' },
                 { k: 'Space', label: 'Record' }, { k: 'Enter', label: 'Copy link' }, { k: 'I', label: 'Mic' },
-                { k: 'O', label: 'Looper' }, { k: 'P', label: 'Play loop' }] },
+                { k: 'O', label: 'Looper' }, { k: 'P', label: 'In time / Play loop' }] },
     { buttons: [{ k: 'ArrowLeft', label: 'Octave −' }, { k: 'ArrowRight', label: 'Octave +' },
-                { k: 'ArrowDown', label: 'Sound −' }, { k: 'ArrowUp', label: 'Sound +' }] }
+                { k: 'ArrowDown', label: 'Sound −' }, { k: 'ArrowUp', label: 'Sound +' }, { k: 'W', label: 'Duet' }, { k: 'E', label: 'By ear / Band' }] }
   ],
   SpriteFloatyStars: [
-    { title: 'Star Catcher', tint: 'gold', dpad: ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'], fire: 'Space', fireLabel: 'Catch' },
+    // SpriteFloatyStars: on a phone, either way up, Star Catcher is played by tapping the stars, so its net's D-pad
+    // would only stand under the stars' windows (which have their own buttons, SkyDock.java)
+    { title: 'Star Catcher', tint: 'gold', dpad: ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight'], fire: 'Space', fireLabel: 'Catch', ownBelow: 940 },
     { buttons: [{ k: 'N', label: 'Next' }, { k: 'R', label: 'Again' }, { k: 'M', label: 'Nights' },
                 { k: 'ArrowUp', label: 'Add star' }, { k: 'ArrowDown', label: 'Remove star' }, { k: 'T', label: 'Trails' },
                 { k: 'S', label: 'Music' }, { k: 'H', label: 'Help' }] }

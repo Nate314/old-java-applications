@@ -37,7 +37,7 @@ final class SkyPicker extends JPanel {
       "Stars burst from the middle and bounce, colored by where they are.",
       "The same burst, each star colored by the way it is going.",
       "Every star its own color, bouncing off the edges.",
-      "Stars that meet share their speed, so they drift together.",
+      "The stars wheel as one flock, a murmuration, swerving from a hawk.",
       "Click to place up to four suns; the stars fall round them.",
       "Type a message or draw a picture, and the stars swoop in to make it.",
    };
