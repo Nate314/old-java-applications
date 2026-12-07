@@ -3,3 +3,4 @@ web/target/
 web/*/target/
 web/*/*/target/
 .env
+.firebase/
