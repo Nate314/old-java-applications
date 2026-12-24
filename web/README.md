@@ -32,19 +32,15 @@ To build another checkout of the app sources (for example a branch checked out e
 mvn -f web/pom.xml package "-Drepo.dir=C:/path/to/other/checkout" "-Dsite.dir=C:/path/to/site"
 ```
 
-### GitHub Pages
+### Hosting
 
-The site only uses relative addresses (pages find `boot.js`, each other, the service worker and its scope relative to where they are served), so it works from a sub-path such as https://nate314.github.io/old-java-applications/ as well as from a server root. To build it for Pages locally, pass the Pages address as `site.url`, so the link preview tags (`og:url`, `og:image`) become absolute:
+The site is on Firebase Hosting at https://old-java-applications.nathangawith.com/. `.github/workflows/firebase-hosting.yml` builds and deploys it on every push to `master`, through the shared workflow in [deployment-templates](https://github.com/Nate314/deployment-templates). It checks out the full history (`fetch-depth: 0`, which the Then versions need) and passes the site's address as `site.url`, so the link preview tags (`og:url`, `og:image`) become absolute. The same build locally:
 
 ```powershell
-mvn -f web/pom.xml package "-Dsite.url=https://nate314.github.io/old-java-applications"
+mvn -f web/pom.xml package "-Dsite.url=https://old-java-applications.nathangawith.com"
 ```
 
-To try a sub-path locally, serve a folder that holds `web/target/site` under the name `old-java-applications` (a copy, or a directory junction made with `New-Item -ItemType Junction`) and open http://localhost:8000/old-java-applications/.
-
-`.github/workflows/pages.yml` does this on GitHub: on every push to `master` (and by hand from the Actions tab, `workflow_dispatch`) it checks out the full history (`fetch-depth: 0`, which the Then versions need), sets up JDK 21 (Temurin) and Maven 3.9.9, runs the build above, and publishes `web/target/site` with the official `actions/configure-pages`, `actions/upload-pages-artifact` and `actions/deploy-pages` actions.
-
-One-time setup, in the repository on GitHub: Settings > Pages > Build and deployment > Source: **GitHub Actions**. Until that is set the workflow's deploy step fails. Pushing to `master` (or running the workflow by hand) then publishes the site.
+The site only uses relative addresses (pages find `boot.js`, each other, the service worker and its scope relative to where they are served), so it also works from a sub-path. To try one locally, serve a folder that holds `web/target/site` under the name `old-java-applications` (a copy, or a directory junction made with `New-Item -ItemType Junction`) and open http://localhost:8000/old-java-applications/.
 
 ## Status
 
