@@ -109,9 +109,9 @@ Apps open without a wait: pointing at a link to an app (Switch app, Next, a gall
 
 The apps also play as they were first restored, before the reworks: 18 of them have a Then | Now switch (on their page and in the home page's player) that runs the code as it was on master after #9 (the recovered code with the light bug fixes of #6), compiled from the repo's git history at a pinned commit, with the known quirks its README still listed then (see [Then and now](web/README.md#then-and-now)). The build reads that history with `git`.
 
-The site can be hosted on GitHub Pages at https://nate314.github.io/old-java-applications/: `.github/workflows/pages.yml` builds and deploys it on every push to `master`, once Settings > Pages > Source is set to GitHub Actions (see [GitHub Pages](web/README.md#github-pages)).
+The site is hosted on Firebase Hosting at https://old-java-applications.nathangawith.com/: `.github/workflows/firebase-hosting.yml` builds and deploys it on every push to `master` (see [Hosting](web/README.md#hosting)).
 
-Every app there has a short link, such as https://nate314.github.io/old-java-applications/dino or `/mines`, `/flappy`, `/piano`, `/dino/watch`. Any other address that is not on the site shows a lost page with the closest apps, a search and Dino Game, instead of GitHub's plain 404 (see [Short links and the lost page](web/README.md#short-links-and-the-lost-page)).
+Every app there has a short link, such as https://old-java-applications.nathangawith.com/dino or `/mines`, `/flappy`, `/piano`, `/dino/watch`. Any other address that is not on the site shows a lost page with the closest apps, a search and Dino Game, instead of a plain 404 (see [Short links and the lost page](web/README.md#short-links-and-the-lost-page)).
 
 New visitors can take the tour: a button on the home page (or `/tour`) walks the player through all 20 apps, one stop at a time, each with one thing to try. The games that play themselves start with the computer playing, a stop moves on after 30 seconds unless the visitor starts playing, and the tour can be continued on a later visit (see [The tour](web/README.md#the-tour)).
 
